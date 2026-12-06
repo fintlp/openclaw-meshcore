@@ -72,16 +72,35 @@
       "blurb": "LoRa mesh messaging via MeshCore Companion Protocol over TCP.",
       "order": 69,
       "quickstartAllowFrom": true,
-      "cliAddOptions": [
-        {
-          "flags": "--host <host>",
-          "description": "MeshCore node host or IP (optionally host:5000)"
-        },
-        {
-          "flags": "--dm-policy <policy>",
-          "description": "pairing (default), allowlist, open, or disabled"
-        }
-      ]
+      "setup": {
+        "fields": [
+          {
+            "key": "host",
+            "kind": "string",
+            "cli": {
+              "flags": "--host <host>",
+              "description": "MeshCore node host or IP (optionally host:5000)"
+            }
+          },
+          {
+            "key": "dmPolicy",
+            "kind": "string",
+            "cli": {
+              "flags": "--dm-policy <policy>",
+              "description": "pairing (default), allowlist, open, or disabled"
+            }
+          },
+          {
+            "key": "useEnv",
+            "kind": "boolean",
+            "cli": {
+              "flags": "--use-env",
+              "description": "Take the node host from MESHCORE_HOST in the gateway environment",
+              "defaultValue": false
+            }
+          }
+        ]
+      }
     },
     "install": {
       "npmSpec": "@fintlp/openclaw-meshcore",

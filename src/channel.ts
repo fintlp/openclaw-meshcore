@@ -46,7 +46,7 @@ import {
 } from "./policy.js";
 import { probeMeshcore } from "./probe.js";
 import { resolveMeshcoreOutboundSessionRoute } from "./session-route.js";
-import { meshcoreSetupAdapter, meshcoreSetupWizard } from "./setup-surface.js";
+import { meshcoreSetupContract, meshcoreSetupWizard } from "./setup-surface.js";
 import type { CoreConfig, MeshcoreGroupConfig, MeshcoreProbe } from "./types.js";
 
 const meta = {
@@ -164,7 +164,7 @@ export const meshcorePlugin: ChannelPlugin<ResolvedMeshcoreAccount, MeshcoreProb
         ...meta,
         quickstartAllowFrom: true,
       },
-      setup: meshcoreSetupAdapter,
+      setupContract: meshcoreSetupContract,
       setupWizard: meshcoreSetupWizard,
       capabilities: {
         chatTypes: ["direct", "group"],
