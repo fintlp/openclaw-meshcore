@@ -8,13 +8,15 @@ The maintenance policy behind this matrix — tracked SDK surface, deprecation r
 
 | OpenClaw | Plugin | Status |
 |---|---|---|
+| 2026.12.3 | 2026.12.1 | 🟡 installed on the production host (2026-12-06): registered, `openclaw doctor --fix` exits 0; live DM round-trip still pending |
+| 2026.12.x | ≤ 2026.11.x | ❌ `openclaw doctor --fix` fails with ENOENT on `@serialport/parser-delimiter` (host bug openclaw/openclaw#207718); update the plugin to 2026.12.1 or newer |
 | 2026.10.5 | PR 2 (unreleased) | ✅ verified (2026-11-16: 717/717 tests, typecheck, dist build, manifest parity; no live-radio verification in this PR) |
 | 2026.11.3 | PR 2 (unreleased) | ✅ verified (2026-11-16: 717/717 tests, typecheck, dist build, manifest parity, lockfile-aligned build toolchain; no live-radio verification in this PR) |
 | 2026.10.5 | 2026.10.13 | ✅ verified (2026-10-20: 432/432 tests, typecheck, dist build; registered + connected on the production host after the 2026-10-20 restart) |
 | 2026.9.6 | 2026.10.1 | ✅ verified (2026-10-01 → 10-03) |
 | 2026.9.8 | 2026.10.1 | ✅ verified (2026-10-04) |
 
-Floor: OpenClaw ≥ 2026.10.1 (`peerDependencies`, install manifest; moved from ≥ 2026.5.26 in v2026.10.13 — the `runPassiveAccountLifecycle` replacement API does not exist on 2026.5.26). The floor moves only in a minor release with a changelog callout.
+Floor: OpenClaw ≥ 2026.10.5 (`peerDependencies`, `compat.pluginApi`, `install.minHostVersion`). It moved from ≥ 2026.10.1 in v2026.10.14; before that it moved from ≥ 2026.5.26 to ≥ 2026.10.1, because the `runPassiveAccountLifecycle` replacement API does not exist on 2026.5.26. The floor moves only in a minor release with a changelog callout. The ClawHub skill states the same floor, and `src/skills.test.ts` fails when the two disagree.
 
 ## Node firmware
 
