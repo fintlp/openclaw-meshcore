@@ -145,7 +145,13 @@ export async function startMeshcoreGatewayAccount(ctx: {
         }
         // Unconditional (m2): blanked bodies must not linger in the WAL for
         // the first retention window even when prune removed nothing.
-        durability.checkpoint();
+        // Guarded: this runs in a timer, so a SQLite error here would be an
+        // uncaught exception, and OpenClaw exits the whole gateway on that.
+        try {
+          durability.checkpoint();
+        } catch (err) {
+          ctx.log?.info?.(`[${account.accountId}] durability checkpoint failed: ${String(err)}`);
+        }
       }, 3_600_000)
     : null;
   pruneTimer?.unref?.();

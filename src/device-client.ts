@@ -74,7 +74,15 @@ export function attachSendConfirmedHandler(connection: TCPConnection, accountId:
   }
   connectionsWithSendConfirmedHandler.add(connection);
   connection.on(Constants.PushCodes.SendConfirmed, (payload: SendConfirmedPayload) => {
-    dispatchSendConfirmed(accountId, payload);
+    // meshcore.js calls listeners from a timer: a throw here would be an
+    // uncaught exception that exits the whole gateway.
+    try {
+      dispatchSendConfirmed(accountId, payload);
+    } catch (error) {
+      console.error(
+        `[${accountId}] SendConfirmed listener failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   });
 }
 

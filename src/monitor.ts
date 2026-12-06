@@ -573,6 +573,26 @@ export function monitorMeshcoreProvider(
       void disconnectMeshcoreDevice(account.accountId);
     };
 
+    // meshcore.js invokes every connection listener from its own setTimeout,
+    // so a synchronous throw in one of them is an uncaught exception, and
+    // OpenClaw exits the whole gateway on that (all channels go down). Every
+    // listener registered on the connection below goes through this guard.
+    const guardListener =
+      <A extends unknown[]>(name: string, fn: (...args: A) => void) =>
+      (...args: A): void => {
+        try {
+          fn(...args);
+        } catch (err) {
+          const line = `[${account.accountId}] ${name} listener failed: ${String(err)}`;
+          try {
+            logger.error?.(line);
+            runtime.error?.(line);
+          } catch {
+            // Logging must never turn a contained failure into a crash.
+          }
+        }
+      };
+
     const onContactMsgRecv = (message: Record<string, unknown>) => {
       opts.statusSink?.({
         lastEventAt: Date.now(),
@@ -747,13 +767,16 @@ export function monitorMeshcoreProvider(
     // are emitted as strings. Registering on the friendly names never fires.
     const EVENT_CONTACT_MSG_RECV = 7;
     const EVENT_CHANNEL_MSG_RECV = 8;
-    handle.connection.on(EVENT_CONTACT_MSG_RECV, onContactMsgRecv);
-    handle.connection.on(EVENT_CHANNEL_MSG_RECV, onChannelMsgRecv);
-    handle.connection.on("disconnected", onDisconnected);
+    const guardedOnContactMsgRecv = guardListener("contact message", onContactMsgRecv);
+    handle.connection.on(EVENT_CONTACT_MSG_RECV, guardedOnContactMsgRecv);
+    const guardedOnChannelMsgRecv = guardListener("channel message", onChannelMsgRecv);
+    handle.connection.on(EVENT_CHANNEL_MSG_RECV, guardedOnChannelMsgRecv);
+    const guardedOnDisconnected = guardListener("disconnect", onDisconnected);
+    handle.connection.on("disconnected", guardedOnDisconnected);
 
-    unsubscribers.push(() => handle.connection.off(EVENT_CONTACT_MSG_RECV, onContactMsgRecv));
-    unsubscribers.push(() => handle.connection.off(EVENT_CHANNEL_MSG_RECV, onChannelMsgRecv));
-    unsubscribers.push(() => handle.connection.off("disconnected", onDisconnected));
+    unsubscribers.push(() => handle.connection.off(EVENT_CONTACT_MSG_RECV, guardedOnContactMsgRecv));
+    unsubscribers.push(() => handle.connection.off(EVENT_CHANNEL_MSG_RECV, guardedOnChannelMsgRecv));
+    unsubscribers.push(() => handle.connection.off("disconnected", guardedOnDisconnected));
 
     // The gateway health monitor restarts channels whose transport looks idle
     // (stale-socket on a 30-min threshold). On a quiet mesh no DM/group frame
@@ -765,8 +788,9 @@ export function monitorMeshcoreProvider(
     const onRx = () => {
       opts.statusSink?.({ lastTransportActivityAt: Date.now() });
     };
-    handle.connection.on("rx", onRx);
-    unsubscribers.push(() => handle.connection.off("rx", onRx));
+    const guardedOnRx = guardListener("rx", onRx);
+    handle.connection.on("rx", guardedOnRx);
+    unsubscribers.push(() => handle.connection.off("rx", guardedOnRx));
 
     // Advert pushes carry full pubkeys (PushCodes.Advert = 0x80 in auto-add mode,
     // PushCodes.NewAdvert = 0x8A in manual-add mode) — cache them so 6-byte DM
@@ -852,10 +876,12 @@ export function monitorMeshcoreProvider(
       }
     };
 
-    handle.connection.on(EVENT_ADVERT, onLegacyAdvert);
-    handle.connection.on(EVENT_NEW_ADVERT, onNewAdvert);
-    unsubscribers.push(() => handle.connection.off(EVENT_ADVERT, onLegacyAdvert));
-    unsubscribers.push(() => handle.connection.off(EVENT_NEW_ADVERT, onNewAdvert));
+    const guardedOnLegacyAdvert = guardListener("advert", onLegacyAdvert);
+    handle.connection.on(EVENT_ADVERT, guardedOnLegacyAdvert);
+    const guardedOnNewAdvert = guardListener("new advert", onNewAdvert);
+    handle.connection.on(EVENT_NEW_ADVERT, guardedOnNewAdvert);
+    unsubscribers.push(() => handle.connection.off(EVENT_ADVERT, guardedOnLegacyAdvert));
+    unsubscribers.push(() => handle.connection.off(EVENT_NEW_ADVERT, guardedOnNewAdvert));
 
     // SendConfirmed pushes (0x82): update transport activity timestamp
     const onSendConfirmed = () => {
@@ -864,8 +890,9 @@ export function monitorMeshcoreProvider(
         lastTransportActivityAt: Date.now(),
       });
     };
-    handle.connection.on(Constants.PushCodes.SendConfirmed, onSendConfirmed);
-    unsubscribers.push(() => handle.connection.off(Constants.PushCodes.SendConfirmed, onSendConfirmed));
+    const guardedOnSendConfirmed = guardListener("send confirmed", onSendConfirmed);
+    handle.connection.on(Constants.PushCodes.SendConfirmed, guardedOnSendConfirmed);
+    unsubscribers.push(() => handle.connection.off(Constants.PushCodes.SendConfirmed, guardedOnSendConfirmed));
 
     // Periodically drain any queued messages (firmware may emit MsgWaiting push).
     const pollTimer = setInterval(() => {
