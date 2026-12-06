@@ -34,7 +34,7 @@ Get a user's OpenClaw agent onto their MeshCore mesh: reachable by DM from any n
 - **Minimum OpenClaw: 2026.10.5.** The plugin declares it in `peerDependencies`, `compat.pluginApi` and `install.minHostVersion`.
 - **OpenClaw 2026.12.x needs plugin 2026.12.1 or newer.** Older plugin versions make `openclaw doctor --fix` fail with an ENOENT on `@serialport/parser-delimiter`. Updating the plugin fixes it, no hand edit needed.
 - **OpenClaw 2026.10.5 or newer needs plugin 2026.10.13 or newer.** Older plugins fail to register at gateway boot with: The requested module 'openclaw/plugin-sdk/extension-shared' does not provide an export named 'runStoppablePassiveMonitor'.
-- Current matrix: docs/COMPATIBILITY.md in fintlp/openclaw-meshcore.
+- Current matrix: [docs/COMPATIBILITY.md](https://github.com/fintlp/openclaw-meshcore/blob/main/docs/COMPATIBILITY.md) in fintlp/openclaw-meshcore.
 
 ## Fast path (new install)
 
@@ -78,13 +78,13 @@ If the gateway runs under a service manager (launchd, systemd), stop and start i
 - `dmPolicy: "pairing"`: every new contact needs explicit approval. Approve with `openclaw pairing list meshcore` and `openclaw pairing approve meshcore <code>`, or in the Control UI.
 - `groupPolicy: "disabled"`: group monitoring is **opt-in**. No public-channel traffic is admitted or recorded until the operator enables it. To switch it on (gateway stopped): `openclaw config set channels.meshcore.groupPolicy '"allowlist"'` and `openclaw config set channels.meshcore.groups '{ "channel:0": {} }'`. To switch it off again: `groupPolicy '"disabled"'`. The default monitor mode is `digest`: admitted messages land in `~/.openclaw/state/meshcore-group-log.jsonl` without waking the agent. The digest stores full message text on disk in plain JSON, so treat it as sensitive. `session` mode routes each admitted message to an agent session; use it only with a tool-restricted agent.
 - **Groups are receive-only by code-level design.** Even with monitoring on, the agent can listen but never transmits on channels, in any policy or mode. LoRa airtime is a shared commons and there is no delete button on the airwaves. This rule is specific to MeshCore; the Meshtastic plugin has an explicit opt-in instead.
-- **DM identity is gated.** A DM whose six-byte key prefix resolves ambiguously (a conflicting contact-book row or a cross-account attempt) is refused before pairing and dispatch. Stored DMs are re-checked at gateway restart against the current key mapping and admission, so a key change blocks the replay of queued messages. Details: SECURITY.md.
+- **DM identity is gated.** A DM whose six-byte key prefix resolves ambiguously (a conflicting contact-book row or a cross-account attempt) is refused before pairing and dispatch. Stored DMs are re-checked at gateway restart against the current key mapping and admission, so a key change blocks the replay of queued messages. Details: [SECURITY.md](https://github.com/fintlp/openclaw-meshcore/blob/main/SECURITY.md).
 - **Native DM commands are default-deny** (since plugin 2026.11.1). `!status`, `!neighbours`, `!rstatus` and `!trace` stay off for everyone, including allowlisted peers, and there is no option to re-enable them. The only exception is a budgeted `!ping` for allowlisted verified full keys (`commandPingAllowFrom`, canonical `!` plus 64 hex characters, 3 replies per 10 minutes per account). OpenClaw host slash commands are disabled for all MeshCore DMs.
 - **Flood guards.** An account-wide guard caps outbound DM airtime at 20 packets per 10 minutes, and a per-session guard at 10 packets and 1270 bytes per 10 minutes, so one runaway session cannot drain the shared budget. Replies are chunked to mesh-safe sizes.
 
 ## Suggest a use (once connected)
 
-When the user asks "what can I do with this now?", offer a recipe from docs/USE-CASES.md in the plugin repo. Compressed:
+When the user asks "what can I do with this now?", offer a recipe from [docs/USE-CASES.md](https://github.com/fintlp/openclaw-meshcore/blob/main/docs/USE-CASES.md) in the plugin repo. Compressed:
 
 1. **Off-grid assistant** (default): a full agent session per admitted DM peer. Pair strangers deliberately.
 2. **Emergency / backup channel:** add `sendRetry.enabled: true`. Durability (on by default) replays undispatched messages after gateway updates or crashes, at-least-once, so a restart mid-turn can duplicate a reply. Honest limits: nothing is received while the gateway itself is down, and a follow-up queued behind a busy session is only as durable as the host process.
@@ -94,15 +94,15 @@ When the user asks "what can I do with this now?", offer a recipe from docs/USE-
 6. **Cross-channel bridge:** a mesh DM can trigger effects on the agent's other channels (WhatsApp, notes, reminders). Never for unpaired strangers, and the other channels' policies still apply.
 7. **Node map on demand:** see the next section.
 
-Before suggesting 1, 4, 5 or 6, point the user at docs/AGENT-SCOPING.md: a mesh DM opens a full agent session, so decide which tools mesh peers may use.
+Before suggesting 1, 4, 5 or 6, point the user at [docs/AGENT-SCOPING.md](https://github.com/fintlp/openclaw-meshcore/blob/main/docs/AGENT-SCOPING.md): a mesh DM opens a full agent session, so decide which tools mesh peers may use.
 
 ## Node map on demand
 
 The plugin keeps the contact book in `~/.openclaw/state/meshcore-advert-contacts.json` and the own node in `meshcore-node-status.json`. These are the real-world positions of other people's radios: treat the files and anything derived from them as sensitive.
 
-For "show me the mesh", prefer the local path: keep the user's own account only, skip entries at 0/0, place the own node from node status, use `lastAdvert` as last heard, build a GeoJSON FeatureCollection (coordinates `[lon, lat]`), write it to a local file and open it in a local or offline viewer. Nothing leaves the machine. The repo's `docs/recipes/meshcore-map.py` follows the same rules.
+For "show me the mesh", prefer the local path: keep the user's own account only, skip entries at 0/0, place the own node from node status, use `lastAdvert` as last heard, build a GeoJSON FeatureCollection (coordinates `[lon, lat]`), write it to a local file and open it in a local or offline viewer. Nothing leaves the machine. The repo script [docs/recipes/meshcore-map.py](https://github.com/fintlp/openclaw-meshcore/blob/main/docs/recipes/meshcore-map.py) follows the same rules.
 
-The zero-airtime shortcut is a `https://geojson.io/#data=data:application/json,<encodeURIComponent(json)>` link. Generate it only on an explicit owner request, and attach the warning: the fragment is never sent to geojson.io's server, but opening the link exposes every coordinate to the viewer's JavaScript and to basemap tile servers, and the full link stays in chat and browser history, so anyone holding it sees the stations. Owner only, never in reply to a mesh DM session. Full recipe: docs/USE-CASES.md, recipe 7.
+The zero-airtime shortcut is a `https://geojson.io/#data=data:application/json,<encodeURIComponent(json)>` link. Generate it only on an explicit owner request, and attach the warning: the fragment is never sent to geojson.io's server, but opening the link exposes every coordinate to the viewer's JavaScript and to basemap tile servers, and the full link stays in chat and browser history, so anyone holding it sees the stations. Owner only, never in reply to a mesh DM session. Full recipe: [docs/USE-CASES.md](https://github.com/fintlp/openclaw-meshcore/blob/main/docs/USE-CASES.md), recipe 7.
 
 ## Verify it works
 
@@ -113,4 +113,4 @@ The zero-airtime shortcut is a `https://geojson.io/#data=data:application/json,<
 
 ## Maintenance & support
 
-Maintained line: `fintlp/openclaw-meshcore`. Issues: https://github.com/fintlp/openclaw-meshcore/issues. Changes to this skill: skills/CHANGELOG.md in the same repo.
+Maintained line: `fintlp/openclaw-meshcore`. Issues: https://github.com/fintlp/openclaw-meshcore/issues. Changes to this skill: [skills/CHANGELOG.md](https://github.com/fintlp/openclaw-meshcore/blob/main/skills/CHANGELOG.md) in the same repo.

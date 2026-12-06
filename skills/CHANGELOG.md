@@ -12,10 +12,11 @@ Skills in this folder are published to ClawHub separately from the plugin, with 
 - Troubleshooting corrected: live identity refusals show in the channel log; dm-identity-* dead-letters apply to queued DMs re-checked after a restart.
 - GitHub is the source again: the 1.0.4 text that was only on ClawHub (the budgeted `!ping` exception, digest log path, host slash commands disabled) is merged back.
 - Shorter description (under 160 characters) and a homepage link.
+- Every reference to a repo file is now a full GitHub link. ClawHub's skill card for 1.0.4 marked the review as partial because of unresolved references.
 
 ## meshcore-connect 1.0.4 - 2026-11-16
 
-Published from a copy that was not committed to GitHub. Native DM commands default-deny since plugin 2026.11.1, with the budgeted `!ping` exception; repeater-monitor recipe updated; self-test points at dm-identity dead-letters.
+Published from a working copy that was never committed (checked 2026-12-06 against every commit on all branches; meshtastic-connect 1.0.4 matches commit 4c79eb8). Native DM commands default-deny since plugin 2026.11.1, with the budgeted `!ping` exception; repeater-monitor recipe updated; self-test points at dm-identity dead-letters.
 
 ## Earlier
 
