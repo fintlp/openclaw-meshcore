@@ -26,6 +26,7 @@ import { diagnoseMeshcoreProbeFailure, splitHostPort } from "./setup-detect.js";
 import { formatMeshcoreEndpoint } from "./transport.js";
 import {
   meshcoreSetupAdapter,
+  meshcoreSetupContract,
   parsePort,
   setMeshcoreGroupAccess,
   setMeshcoreGroupPolicy,
@@ -99,7 +100,7 @@ export function withDefaultRequireMention(cfg: CoreConfig, accountId: string): C
   return updateMeshcoreAccountConfig(cfg, accountId, { groups: nextGroups });
 }
 
-export { meshcoreSetupAdapter };
+export { meshcoreSetupAdapter, meshcoreSetupContract };
 
 export const meshcoreSetupWizard: ChannelSetupWizard = {
   channel,
