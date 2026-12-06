@@ -123,7 +123,6 @@ Rules:
 1. **GitHub first.** Publish only a SKILL.md that is merged on `main`, never a local edit. Pass the source flags so the ClawHub version points at the exact commit.
 2. **One changelog.** Add a section to `skills/CHANGELOG.md` before publishing (`## meshcore-connect <version> - <date>`). Its body is the `--changelog` text. There is no retroactive edit on ClawHub.
 3. **Keep it true to the plugin.** `src/skills.test.ts` checks the stated OpenClaw floor against package.json, the description length (under 160 characters, the OpenClaw guidance), the homepage link, the fences and the changelog section. When a plugin release changes a default, a limit, a CLI flag or the floor, update the skill in the same PR.
-4. **Bug and docs fixes may ship directly. New guidance that changes security advice needs the maintainer's go**, the same as the plugin.
 
 Flow (on the machine with the logged-in `clawhub` CLI, from a clean checkout of `main`). The `CHANGELOG.m[d]` glob is deliberate: some terminals mangle `.md` filenames on paste. Category slugs are what the ClawHub list shows as categories; check them in the dry-run output.
 
