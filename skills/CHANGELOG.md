@@ -1,0 +1,23 @@
+# Skills changelog
+
+Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
+
+## meshcore-connect 1.1.0 - 2026-12-07
+
+- Minimum OpenClaw corrected to 2026.10.5 (the live 1.0.4 still said 2026.10.1).
+- New: OpenClaw 2026.12.x needs plugin 2026.12.1 or newer, and an "Already installed? Update" section (stop the gateway, update, start, probe).
+- New: "Which mesh?" pointer to meshtastic-connect, and a short "What the user gets" section.
+- Node map: local file first; the geojson.io link only on explicit owner request, with the full privacy warning (same rule as meshtastic-connect 1.0.4).
+- Pairing approval commands, both flood guard layers with their numbers, and a pointer to docs/AGENT-SCOPING.md before suggesting a use.
+- Troubleshooting corrected: live identity refusals show in the channel log; dm-identity-* dead-letters apply to queued DMs re-checked after a restart.
+- GitHub is the source again: the 1.0.4 text that was only on ClawHub (the budgeted `!ping` exception, digest log path, host slash commands disabled) is merged back.
+- Shorter description (under 160 characters) and a homepage link.
+- Every reference to a repo file is now a full GitHub link. ClawHub's skill card for 1.0.4 marked the review as partial because of unresolved references.
+
+## meshcore-connect 1.0.4 - 2026-11-16
+
+Published from a working copy that was never committed (checked 2026-12-06 against every commit on all branches; meshtastic-connect 1.0.4 matches commit 4c79eb8). Native DM commands default-deny since plugin 2026.11.1, with the budgeted `!ping` exception; repeater-monitor recipe updated; self-test points at dm-identity dead-letters.
+
+## Earlier
+
+1.0.0 to 1.0.3 (2026-10-18 to 2026-10-21): first release as the ClawHub onboarding skill, OpenClaw 2026.10.5 compatibility note, use-case recipes.
