@@ -44,6 +44,9 @@
       "optional": true
     }
   },
+  "overrides": {
+    "@serialport/bindings-cpp": "13.0.1"
+  },
   "openclaw": {
     "extensions": [
       "./index.ts"
