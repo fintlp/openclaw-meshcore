@@ -7,6 +7,9 @@
   "channels": [
     "meshcore"
   ],
+  "skills": [
+    "./bundled-skills"
+  ],
   "configSchema": {
     "type": "object",
     "additionalProperties": false,

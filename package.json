@@ -14,7 +14,8 @@
     "openclaw.plugin.json",
     "npm-shrinkwrap.json",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "bundled-skills/**"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",

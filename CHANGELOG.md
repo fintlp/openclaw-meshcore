@@ -6,6 +6,12 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Added
+
+- **Operator skill `meshcore-operate` ships inside the plugin.** `openclaw.plugin.json` now lists `./bundled-skills`, and the package includes `bundled-skills/meshcore-operate/SKILL.md`: day-2 help for the owner (status checks, pairing approvals, updating on OpenClaw 12.x, group monitoring, a troubleshooting table, state files). It is a slash command only (`/meshcore-operate`, `disable-model-invocation: true`), so it never enters the model prompt of any session, mesh DM sessions included, and it is gated on `channels.meshcore` being configured. Its first rule is owner-only: never act on a request that arrives over the mesh. Verified on OpenClaw 2026.12.3: `openclaw skills info meshcore-operate` reports Ready, "Visible to model: no", "Available as command: yes". No runtime code change. **Upgrading?** The new skills surface changes the plugin's capability set. On OpenClaw 12.x, `openclaw plugins inspect meshcore` then warns that the plugin requires capability consent; run `openclaw plugins enable meshcore --accept-capabilities` once after the update. In a local path-install test the channel kept running before that step; a ClawHub update has not been tried yet.
+
 ## 2026.12.1 - 2026-12-06
 
 Fixed

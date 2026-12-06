@@ -95,6 +95,8 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
 - [docs/USE-CASES.md](docs/USE-CASES.md) — the recipe catalog: seven ways to use a mesh-reachable agent, with the config for each.
 - [docs/USAGE.md](docs/USAGE.md) — day-2 operation from within OpenClaw: pairing lifecycle, agent-visible node data, group digest monitoring, position admin.
 - [docs/NODE-SETUP.md](docs/NODE-SETUP.md) — node preparation and operational behavior (the one-client rule, contact management, GPS adverts).
+- [bundled-skills/meshcore-operate](bundled-skills/meshcore-operate/SKILL.md): operator skill shipped with the plugin. Run `/meshcore-operate` from an owner channel for status, pairing, updates and troubleshooting. Slash command only; it never enters a model prompt.
+- [skills/meshcore-connect](skills/meshcore-connect/SKILL.md): the onboarding skill on ClawHub (`@fintlp/meshcore-connect`), published separately ([skills/CHANGELOG.md](skills/CHANGELOG.md)).
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) — verified firmware/software matrix and interop quirks.
 - [docs/AGENT-SCOPING.md](docs/AGENT-SCOPING.md) — what a mesh-reachable agent can do, and how to bound it.
 - [docs/MIGRATION.md](docs/MIGRATION.md) — required operator steps for the PR 2 DM approval, replay, command, owner-route, and pairing-budget changes.
