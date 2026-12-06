@@ -6,11 +6,12 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
-## Unreleased
+## 2026.12.1 - 2026-12-06
 
 Fixed
 
 - **`openclaw doctor --fix` no longer fails on OpenClaw 2026.12.x because of this plugin (#103).** `serialport` 13.0.0 (via `@liamcottle/meshcore.js`) pulls in `@serialport/bindings-cpp` 13.0.0, which pins `@serialport/parser-readline` 12.0.0. npm then nests `parser-readline` 12.0.0 and `parser-delimiter` 12.0.0 side by side inside `bindings-cpp`. OpenClaw 2026.12.x rebuilds that nesting differently in its native capture, and Doctor's recovery copy fails with ENOENT on `.../native/admission-<id>/content/node_modules/@serialport/parser-delimiter` (host bug openclaw/openclaw#207718). A package.json `overrides` entry now resolves `@serialport/bindings-cpp` to 13.0.1, whose only dependency change is `parser-readline` 13.0.0, so no parser package is nested any more. The override also applies with npm 12, which ignores `npm-shrinkwrap.json`. A new guard test installs the packed tarball the way OpenClaw does and fails if a native package nests a dependency next to the package that needs it. No code change, minimum OpenClaw version unchanged. **Upgrading?** If you moved `parser-delimiter` by hand as a workaround, updating the plugin replaces that folder; no cleanup needed.
+- **A disk or SQLite error can no longer take the whole gateway down (#104).** The hourly durability checkpoint and every MeshCore connection listener now log failures instead of throwing, and node-status file writes are best effort.
 
 ## 2026.11.4 - 2026-11-19
 
