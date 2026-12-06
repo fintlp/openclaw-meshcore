@@ -84,6 +84,28 @@ function atomicWriteJson(path: string, data: unknown): void {
   renameSync(tmpPath, path);
 }
 
+let writeFailureWarned = false;
+
+/**
+ * The status snapshot is diagnostics only. Its writers run inside meshcore.js
+ * listener timers (disconnect) and connect paths, where a throw would be an
+ * uncaught exception that makes OpenClaw exit the whole gateway. A failed
+ * write (disk full, permissions, read-only volume) is logged once per process
+ * and otherwise ignored.
+ */
+function bestEffortWriteJson(path: string, data: unknown): void {
+  try {
+    atomicWriteJson(path, data);
+  } catch (error) {
+    if (!writeFailureWarned) {
+      writeFailureWarned = true;
+      console.warn(
+        `[meshcore] node-status write failed (${error instanceof Error ? error.message : String(error)}); continuing without updating ${path}`,
+      );
+    }
+  }
+}
+
 function readSnapshot(accountId?: string): Partial<NodeStatusSnapshot> {
   try {
     return JSON.parse(
@@ -161,7 +183,7 @@ export function writeNodeStatusSnapshot(
   batteryMv?: number,
 ): void {
   const prior = readSnapshot(accountId);
-  atomicWriteJson(
+  bestEffortWriteJson(
     getNodeStatusPath(accountId),
     buildNodeStatusSnapshot(selfInfo, {
       ...ops,
@@ -198,7 +220,7 @@ export function updateNodeStatusOps(
   if (ops.lastAdvertAt !== undefined) next.lastAdvertAt = ops.lastAdvertAt;
   if (ops.advertScope !== undefined) next.advertScope = ops.advertScope;
   if (ops.batteryMv !== undefined) next.batteryMv = ops.batteryMv;
-  atomicWriteJson(getNodeStatusPath(accountId), next);
+  bestEffortWriteJson(getNodeStatusPath(accountId), next);
 }
 
 /** @internal Read the persisted snapshot for tests/debugging. */
@@ -213,4 +235,5 @@ export function readNodeStatusSnapshot(accountId?: string): NodeStatusSnapshot |
 /** @internal Reset the test path only; does not delete the persisted file. */
 export function resetNodeStatusStateForTests(): void {
   testNodeStatusPath = undefined;
+  writeFailureWarned = false;
 }
