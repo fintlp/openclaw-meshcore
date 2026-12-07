@@ -77,3 +77,50 @@ describe("ClawHub skills", () => {
     });
   }
 });
+
+// Operator skills that ship inside the plugin package (openclaw.plugin.json "skills").
+// They load into agent sessions while the plugin is enabled, so they stay out of the
+// model prompt (slash command only) and are gated on the channel config subtree.
+describe("bundled operator skills", () => {
+  const bundledDir = path.join(repoRoot, "bundled-skills");
+  const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, "openclaw.plugin.json"), "utf8")) as {
+    skills?: string[];
+  };
+  const files = (JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")) as { files?: string[] })
+    .files ?? [];
+  const bundled = fs
+    .readdirSync(bundledDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+
+  it("are declared in the manifest and shipped in the package", () => {
+    expect(manifest.skills).toEqual(["./bundled-skills"]);
+    expect(files).toContain("bundled-skills/**");
+    expect(files.some((entry) => entry.startsWith("skills"))).toBe(false);
+    expect(bundled).toEqual(["meshcore-operate"]);
+  });
+
+  for (const name of bundled) {
+    const text = fs.readFileSync(path.join(bundledDir, name, "SKILL.md"), "utf8");
+    const fields = frontmatter(text);
+
+    it(`${name}: name, description, homepage`, () => {
+      expect(fields.name).toBe(name);
+      expect(fields.description!.length).toBeLessThan(160);
+      expect(fields.homepage).toMatch(/^https:\/\/github\.com\/fintlp\//);
+    });
+
+    it(`${name}: slash command only, gated on channels.meshcore`, () => {
+      expect(fields["disable-model-invocation"]).toBe("true");
+      const metadata = JSON.parse(fields.metadata ?? "{}") as {
+        openclaw?: { requires?: { config?: string[] } };
+      };
+      expect(metadata.openclaw?.requires?.config).toEqual(["channels.meshcore"]);
+    });
+
+    it(`${name}: keeps the owner-only rule and balanced fences`, () => {
+      expect(text).toContain("## Owner-only rule (read first)");
+      expect((text.match(/^```/gm) ?? []).length % 2).toBe(0);
+    });
+  }
+});
