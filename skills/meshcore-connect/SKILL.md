@@ -32,6 +32,7 @@ Get a user's OpenClaw agent onto their MeshCore mesh: reachable by DM from any n
 ## Compatibility (read before installing)
 
 - **Minimum OpenClaw: 2026.10.5.** The plugin declares it in `peerDependencies`, `compat.pluginApi` and `install.minHostVersion`.
+- **Use plugin 2026.12.3 or newer before running `openclaw channels status --probe` on a live gateway.** In older versions the probe runs inside the gateway and closes the running channel's connection to the node (the node serves one companion client at a time), so the channel restarts after every probe.
 - **OpenClaw 2026.12.x needs plugin 2026.12.1 or newer.** Older plugin versions make `openclaw doctor --fix` fail with an ENOENT on `@serialport/parser-delimiter`. Updating the plugin fixes it, no hand edit needed.
 - **OpenClaw 2026.10.5 or newer needs plugin 2026.10.13 or newer.** Older plugins fail to register at gateway boot with: The requested module 'openclaw/plugin-sdk/extension-shared' does not provide an export named 'runStoppablePassiveMonitor'.
 - Current matrix: [docs/COMPATIBILITY.md](https://github.com/fintlp/openclaw-meshcore/blob/main/docs/COMPATIBILITY.md) in fintlp/openclaw-meshcore.
@@ -112,5 +113,7 @@ The zero-airtime shortcut is a `https://geojson.io/#data=data:application/json,<
 4. After a restart, queued DMs that fail the identity re-check are dead-lettered (`dm-identity-no-evidence`, `-ambiguous` or `-stale`) instead of replayed. Their senders have to resend.
 
 ## Maintenance & support
+
+Day-2 help: plugin 2026.12.2 and newer ship an owner-only `/meshcore-operate` command for status, pairing, updates and troubleshooting (on Telegram it shows as `/meshcore_operate`). It is never offered to the model.
 
 Maintained line: `fintlp/openclaw-meshcore`. Issues: https://github.com/fintlp/openclaw-meshcore/issues. Changes to this skill: [skills/CHANGELOG.md](https://github.com/fintlp/openclaw-meshcore/blob/main/skills/CHANGELOG.md) in the same repo.
