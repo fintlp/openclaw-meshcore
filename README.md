@@ -244,6 +244,19 @@ Minimal `channels.meshcore` config:
 
 You can also set the environment variable `MESHCORE_HOST` for the default account. (`192.0.2.10` above is an RFC 5737 documentation placeholder — use your node's real LAN address.)
 
+## Update
+
+Plugin code loads only at gateway boot, and OpenClaw 12.x refuses `plugins update` while the gateway runs:
+
+```bash
+openclaw gateway stop
+openclaw plugins update meshcore
+openclaw gateway start
+openclaw channels status --probe
+```
+
+Add `--accept-capabilities` when OpenClaw refuses the update with "requires capability consent" (a release added a capability, such as the bundled skill in 2026.12.2). Where launchd or systemd owns the gateway, stop and start it through the service manager. Update one plugin at a time and check status after each. On plugin versions before 2026.12.3, skip `--probe`: it knocked the running channel off the node.
+
 ## Config reference
 
 > To add or change a config field, see [`CONTRIBUTING.md`](CONTRIBUTING.md) —
