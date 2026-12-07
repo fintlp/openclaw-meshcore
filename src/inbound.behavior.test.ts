@@ -314,6 +314,66 @@ describe("meshcore inbound behavior", () => {
     expect(sendReply).not.toHaveBeenCalled();
   });
 
+  it("inbound turn budget: drops turns past perSender with one log line, before dispatch", async () => {
+    const inboundRunMock = vi.fn(async () => ({ dispatched: true }));
+    setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRunMock) as never);
+    const runtime = createRuntimeEnv();
+    const sendReply = vi.fn(async () => undefined);
+    const sender = "!aabbccdd11220000000000000000000000000000000000000000000000000000";
+    const account = createAccount({
+      config: {
+        dmPolicy: "allowlist",
+        allowFrom: [sender],
+        groupPolicy: "disabled",
+        groupAllowFrom: [],
+        channels: [0],
+        inboundTurnBudget: { perSender: 2, perAccount: 10 },
+      },
+    });
+    for (let i = 0; i < 4; i++) {
+      await handleMeshcoreInbound({
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-budget-${i}` }),
+        account,
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime,
+        sendReply,
+      });
+    }
+    expect(inboundRunMock).toHaveBeenCalledTimes(2);
+    expect(sendReply).not.toHaveBeenCalled();
+    const budgetLines = (runtime.log as ReturnType<typeof vi.fn>).mock.calls
+      .map((c) => String(c[0]))
+      .filter((line) => line.includes("drop inbound turn (sender budget)"));
+    expect(budgetLines).toHaveLength(1);
+    expect(budgetLines[0]).not.toContain(sender);
+  });
+
+  it("inbound turn budget: enabled false lets every admitted turn through", async () => {
+    const inboundRunMock = vi.fn(async () => ({ dispatched: true }));
+    setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRunMock) as never);
+    const sender = "!aabbccdd11220000000000000000000000000000000000000000000000000000";
+    const account = createAccount({
+      config: {
+        dmPolicy: "allowlist",
+        allowFrom: [sender],
+        groupPolicy: "disabled",
+        groupAllowFrom: [],
+        channels: [0],
+        inboundTurnBudget: { enabled: false, perSender: 1 },
+      },
+    });
+    for (let i = 0; i < 3; i++) {
+      await handleMeshcoreInbound({
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-nobudget-${i}` }),
+        account,
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        sendReply: vi.fn(async () => undefined),
+      });
+    }
+    expect(inboundRunMock).toHaveBeenCalledTimes(3);
+  });
+
   it("exposes meshSecurity in the SDK ChannelStructuredContext payload", async () => {
     const sendReply = vi.fn(async () => undefined);
     const inboundRunMock = vi.fn(async () => ({ dispatched: true }));

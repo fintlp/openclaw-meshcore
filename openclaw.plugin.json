@@ -508,6 +508,30 @@
               "session"
             ]
           },
+          "inboundTurnBudget": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "perSender": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "perAccount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              },
+              "windowMs": {
+                "type": "integer",
+                "minimum": 10000,
+                "maximum": 86400000
+              }
+            },
+            "additionalProperties": false
+          },
           "advertOnConnect": {
             "default": false,
             "type": "boolean"
@@ -1024,6 +1048,30 @@
                     "session"
                   ]
                 },
+                "inboundTurnBudget": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "perSender": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "perAccount": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10000
+                    },
+                    "windowMs": {
+                      "type": "integer",
+                      "minimum": 10000,
+                      "maximum": 86400000
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "commandRepliesEnabled": {
                   "default": true,
                   "type": "boolean"
@@ -1248,6 +1296,10 @@
         "advertLon": {
           "label": "Advertised Longitude",
           "help": "Override the node's advertised longitude in decimal degrees (-180..180). Both Advertised Latitude and Advertised Longitude must be set to apply; difference must exceed 1e-5° from the node's current position."
+        },
+        "inboundTurnBudget": {
+          "label": "MeshCore Inbound Turn Budget",
+          "help": "Caps admitted agent turns in a rolling window (default on: perSender 10, perAccount 30, windowMs 600000). Over budget, a message is dropped with one log line per sender and window: no agent turn, no reply, no airtime. Replays after a restart are not charged. Raise the limits only if your mesh traffic needs it."
         },
         "groupMonitorMode": {
           "label": "Group Monitor Mode",

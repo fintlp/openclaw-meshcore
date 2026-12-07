@@ -8,6 +8,10 @@ canonical source for that text.
 
 ## Unreleased
 
+Added
+
+- Inbound turn budget, `inboundTurnBudget`, on by default: at most 10 admitted agent turns per sender and 30 per account in a rolling 10 minutes. Over budget, a message is dropped after admission and before routing and the durability store: no agent turn, no reply, no airtime, and one log line per sender and window with a key fingerprint. Replays after a restart are not charged. This bounds model cost and agent load when a paired node, or a spoofer using its key prefix, floods the gateway. Settings: `enabled`, `perSender`, `perAccount`, `windowMs`; named accounts inherit the root and partial overrides deep-merge. Security-relevant: a new default limit on inbound traffic.
+
 Security
 
 - zod is now 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized collections). zod only validates operator-written config here, never mesh traffic, so exposure was low (#91).

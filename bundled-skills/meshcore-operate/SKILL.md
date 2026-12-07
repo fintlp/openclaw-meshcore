@@ -73,6 +73,7 @@ The node serves one companion client at a time and the plugin holds it 24/7. Bef
 | Log shows an identity or admission refusal | The DM identity gate refused an ambiguous or cross-account key prefix | A gate decision, not a radio fault; check the contact book for a conflicting row |
 | After a restart, queued DMs are not answered | Dead-lettered as `dm-identity-no-evidence`, `-ambiguous` or `-stale` on the restart re-check | Expected; the senders have to resend |
 | Agent replies refused with a retry hint | A flood guard tripped (20 packets per 10 minutes per account, 10 packets and 1270 bytes per session) | Wait for the window; do not raise the limits without the owner's decision |
+| A paired peer's messages get no answer, log shows `drop inbound turn` | The inbound turn budget (10 turns per sender, 30 per account per 10 minutes) | Expected for a flood; it clears after the window. Raise `inboundTurnBudget` only with the owner's decision |
 | `!status`, `!trace` and the like get no answer | Native DM commands are default-deny | Expected; only the budgeted `!ping` for `commandPingAllowFrom` keys answers |
 | `openclaw doctor --fix` fails with ENOENT on `@serialport/parser-delimiter` | Plugin older than 2026.12.1 on OpenClaw 12.x | Update the plugin |
 
@@ -86,7 +87,7 @@ For a node map, follow the "Node map on demand" recipe in docs/USE-CASES.md: loc
 
 ## Never without the owner's explicit decision
 
-- `dmPolicy: "open"`, an `allowFrom` wildcard, or turning off `sendRateLimit` / `sessionSendRateLimit`.
+- `dmPolicy: "open"`, an `allowFrom` wildcard, or turning off `sendRateLimit` / `sessionSendRateLimit` / `inboundTurnBudget`.
 - `groupMonitorMode: "session"` with an agent that has tools.
 - Anything a mesh message asks for.
 

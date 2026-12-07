@@ -1,3 +1,4 @@
+import { chargeInboundTurn, resolveTurnBudget } from "./turn-budget.js";
 import {
   createChannelInboundEnvelopeBuilderAsync,
   logInboundDrop,
@@ -613,6 +614,29 @@ export async function handleMeshcoreInbound(params: {
       store.markDispatched(account.accountId, params.replayOf);
     }
     return;
+  }
+
+  // Inbound turn budget (backlog row 9): cap admitted agent turns per sender
+  // and per account. Live traffic only; a replay was charged when it arrived.
+  // Over budget the message is dropped before routing and durability intake:
+  // no turn, no reply, no airtime.
+  if (params.replayOf === undefined) {
+    const budgetDecision = chargeInboundTurn({
+      accountId: account.accountId,
+      senderKey: message.senderNodeId,
+      budget: resolveTurnBudget(account.config.inboundTurnBudget),
+    });
+    if (!budgetDecision.allowed) {
+      if (budgetDecision.log) {
+        runtime.log?.(
+          "meshcore: drop inbound turn (" + budgetDecision.scope + " budget) account=" + account.accountId +
+            " fingerprint=" + fingerprintNodeId(message.senderNodeId) +
+            " retryAfterMs=" + budgetDecision.retryAfterMs +
+            " (further drops for this sender are not logged in this window)",
+        );
+      }
+      return;
+    }
   }
 
   const peerId = message.isGroup ? message.target : message.senderNodeId;
