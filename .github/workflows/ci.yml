@@ -18,3 +18,20 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # The plugin builds against a current OpenClaw (devDependency) but supports
+  # hosts down to the floor in peerDependencies. Run the test suite against
+  # the floor host too. No typecheck here: the floor host's SDK types pin an
+  # older zod than the plugin, which only differs at the type level.
+  test-floor-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --no-audit --no-fund openclaw@2026.10.5
+      - run: test "$(node -p "require('./node_modules/openclaw/package.json').version")" = "2026.10.5"
+      - run: npm test
