@@ -927,7 +927,10 @@ export function monitorMeshcoreProvider(
       },
     });
 
-    logger.info(
+    // console.log, not logger.info: child-logger info lines do not reach
+    // gateway.log (issue #14), and this line is the channel's liveness
+    // evidence. Same as openclaw-meshtastic.
+    console.log(
       `[${account.accountId}] connected to MeshCore at ${formatMeshcoreEndpoint({ host: account.host, port: account.port })}`,
     );
 

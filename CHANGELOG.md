@@ -6,6 +6,13 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Fixed
+
+- The "connected to MeshCore" line now reaches gateway.log. It used the plugin logger, whose info lines do not get there, so the log showed no sign of a successful connect. It now uses console.log, like openclaw-meshtastic.
+- Disconnect no longer leaves a 3 second timer running. The socket close is synchronous, so the timeout race around it is gone.
+
 ## 2026.12.3 - 2026-12-07
 
 Fixed

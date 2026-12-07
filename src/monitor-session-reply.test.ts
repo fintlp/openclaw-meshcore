@@ -139,4 +139,22 @@ describe("MeshCore production monitor producing-session replies", () => {
     abort.abort();
     await expect(monitor).resolves.toEqual({ stop: expect.any(Function) });
   });
+
+  it("logs the connected line with console.log so it reaches gateway.log", async () => {
+    const device = handle();
+    connectMock.mockResolvedValue(device);
+    const abort = new AbortController();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const monitor = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: { log: vi.fn(), error: vi.fn() } as never,
+      abortSignal: abort.signal,
+    });
+    await vi.waitFor(
+      () => expect(log).toHaveBeenCalledWith(expect.stringContaining("[default] connected to MeshCore at 192.0.2.10")),
+      { timeout: 5_000 },
+    );
+    abort.abort();
+    await expect(monitor).resolves.toEqual({ stop: expect.any(Function) });
+  });
 });
