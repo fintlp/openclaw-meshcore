@@ -352,6 +352,29 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
     expect(fakeMode.closeCalls.get(fakeMode.lastConnection as object)).toBe(1);
   });
 
+  it("disconnect closes the socket once and leaves no timer running", async () => {
+    await connectMeshcoreDevice({ accountId: "acct-disconnect-timer", host: "192.0.2.10", port: 5000 });
+    const connection = fakeMode.lastConnection as object;
+    vi.useFakeTimers();
+    try {
+      await disconnectMeshcoreDevice("acct-disconnect-timer");
+      expect(getMeshcoreDevice("acct-disconnect-timer")).toBeUndefined();
+      expect(fakeMode.closeCalls.get(connection)).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("disconnect swallows a throwing close()", async () => {
+    const handle = await connectMeshcoreDevice({ accountId: "acct-close-throws", host: "192.0.2.10", port: 5000 });
+    handle.connection.close = () => {
+      throw new Error("socket already destroyed");
+    };
+    await expect(disconnectMeshcoreDevice("acct-close-throws")).resolves.toBeUndefined();
+    expect(getMeshcoreDevice("acct-close-throws")).toBeUndefined();
+  });
+
   it("isolates a lost SelfInfo response so DeviceInfo, contacts, channels and battery still populate (issue #20)", async () => {
     fakeMode.mode = "no-self-info";
     const handle = await connectMeshcoreDevice({

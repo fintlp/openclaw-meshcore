@@ -673,8 +673,6 @@ export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Pro
   return handle;
 }
 
-const DISCONNECT_TIMEOUT_MS = 3_000;
-
 export async function disconnectMeshcoreDevice(accountId: string): Promise<void> {
   const handle = devices.get(accountId);
   if (!handle) {
@@ -683,18 +681,9 @@ export async function disconnectMeshcoreDevice(accountId: string): Promise<void>
   devices.delete(accountId);
   handle.connected = false;
   try {
-    await Promise.race([
-      new Promise<void>((resolve) => {
-        handle.connection.close();
-        resolve();
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error(`disconnect timeout (${DISCONNECT_TIMEOUT_MS}ms)`)),
-          DISCONNECT_TIMEOUT_MS,
-        ),
-      ),
-    ]);
+    // close() is synchronous in meshcore.js; a timeout race only left a
+    // 3 s timer running after every disconnect.
+    handle.connection.close();
   } catch {
     // Swallow — socket is already dead at this point.
   }
