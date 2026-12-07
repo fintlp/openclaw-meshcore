@@ -135,10 +135,12 @@ Flow (on the machine with the logged-in `clawhub` CLI, from a clean checkout of 
 ```bash
 git pull
 SHA=$(git rev-parse HEAD)
-VER=1.1.0
+VER=1.1.1
 NOTES=$(awk "/^## meshcore-connect $VER /{f=1;next} /^## /{f=0} f" skills/CHANGELOG.m[d])
-clawhub skill publish skills/meshcore-connect --slug meshcore-connect --owner fintlp --version "$VER" --changelog "$NOTES" --categories communication,integrations --topics meshcore,lora,mesh,off-grid --source-repo fintlp/openclaw-meshcore --source-commit "$SHA" --source-ref main --source-path skills/meshcore-connect --dry-run
+clawhub skill publish skills/meshcore-connect --slug meshcore-connect --name "MeshCore Connect" --owner fintlp --version "$VER" --changelog "$NOTES" --categories communication,integrations --topics meshcore,lora,mesh,off-grid --source-repo fintlp/openclaw-meshcore --source-commit "$SHA" --source-ref main --source-path skills/meshcore-connect --dry-run
 ```
+
+Display name: `--name` appears to take effect only when a skill is first created. On an update of an existing skill ClawHub keeps the stored name and ignores `--name`, even though the dry-run prints the new one (seen with clawhub CLI 0.27.0 on meshtastic-connect 1.1.1, which still shows the slug as its name). Pass `--name` anyway so a new listing starts right; change the name of an existing listing on ClawHub itself.
 
 Read the dry-run output, then run the same command without `--dry-run`. Afterwards:
 
