@@ -43,21 +43,27 @@ that is exactly what happened to our first attempt.
    `package-install-metadata-incomplete`.
 5. **Compat fields.** `openclaw.compat.pluginApi` and
    `openclaw.build.openclawVersion` (both `>=2026.5.26` / `2026.5.26` here).
-6. **Intentional warning we keep.** `channel-env-vars` (deprecation): the
-   legacy `channelEnvVars` manifest field must *stay* while the supported
-   host range (≥2026.5.26) still needs it. This warning is expected; do not
-   "fix" it by deleting the field.
+6. **No warning expected any more.** Earlier releases kept the legacy
+   `channelEnvVars` manifest field and got an intentional `channel-env-vars`
+   deprecation warning. The field was removed in v2026.10.20 (#32), and
+   2026.12.2 validated with 0 warnings. A warning now is worth reading.
 
 ## The release flow
 
 ```bash
 npm run build                       # fresh dist/ (prepack also does this)
-clawhub package validate .          # inspector: expect PASS, only the intentional warning above
+clawhub package validate .          # inspector: expect PASS with 0 warnings (see the timeout note below)
 clawhub package publish . --dry-run # shows exact payload + source commit; nothing is published
 # changelog: the versions page reads --changelog text (NO retroactive edit exists —
 # forget it and the release shows "No changelog provided" forever). Source: CHANGELOG.md.
 clawhub package publish . --changelog "$(awk '/^## <VERSION>/{f=1;next} /^## /{f=0} f' CHANGELOG.md)"
 ```
+
+- **Validate can time out on a slow connection.** Plain `validate` downloads
+  the OpenClaw npm archive (about 103 MB for 2026.10.5) and gives up with
+  "OpenClaw npm archive download timed out". After `npm ci`, point it at the
+  installed copy instead: `clawhub package validate . --openclaw ./node_modules/openclaw`
+  (this was used for 2026.12.2). The server-side inspector still runs on publish.
 
 - Keep CHANGELOG.md current as features land (it is the canonical source for
   the `--changelog` text); versions before 2026.10.4 predate the flag and
