@@ -42,7 +42,10 @@ that is exactly what happened to our first attempt.
    `openclaw.install.clawhubSpec` — otherwise
    `package-install-metadata-incomplete`.
 5. **Compat fields.** `openclaw.compat.pluginApi` and
-   `openclaw.build.openclawVersion` (both `>=2026.5.26` / `2026.5.26` here).
+   `openclaw.build.openclawVersion` (`>=2026.10.5` / `2026.12.3` here). `compat.pluginApi`
+   is the supported floor; `build.openclawVersion` is the host the plugin builds
+   and typechecks against (the `openclaw` devDependency). CI also runs the tests
+   on the floor host.
 6. **No warning expected any more.** Earlier releases kept the legacy
    `channelEnvVars` manifest field and got an intentional `channel-env-vars`
    deprecation warning. The field was removed in v2026.10.20 (#32), and

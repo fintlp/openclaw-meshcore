@@ -27,11 +27,11 @@
   "dependencies": {
     "@liamcottle/meshcore.js": "1.15.0",
     "@noble/curves": "1.9.7",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^25.9.1",
-    "openclaw": "2026.10.5",
+    "openclaw": "2026.12.3",
     "tsdown": "0.22.0",
     "tsx": "4.21.0",
     "typescript": "5.9.3",
@@ -113,7 +113,7 @@
       "pluginApi": ">=2026.10.5"
     },
     "build": {
-      "openclawVersion": "2026.10.5"
+      "openclawVersion": "2026.12.3"
     },
     "release": {
       "publishToClawHub": true,
