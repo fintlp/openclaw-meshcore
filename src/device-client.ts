@@ -529,6 +529,18 @@ export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Pro
     // connection (#22). try/catch rather than try/finally so the success path
     // keeps the early-capture listener attached until fetch() settles.
     selfInfoFetcher.dispose();
+    // Drop the never-connected handle so a later probe or send does not find
+    // a dead entry for this account (only if nothing replaced it meanwhile).
+    // Close the socket too: after a connect timeout it may still be pending
+    // and must not grab the node's single companion slot later.
+    if (devices.get(params.accountId) === handle) {
+      devices.delete(params.accountId);
+    }
+    try {
+      connection.close();
+    } catch {
+      // Socket never opened or is already gone.
+    }
     throw error;
   }
 
