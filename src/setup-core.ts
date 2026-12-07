@@ -1,4 +1,8 @@
-import type { ChannelSetupAdapter, ChannelSetupInput } from "openclaw/plugin-sdk/channel-setup";
+import {
+  defineChannelSetupContract,
+  type ChannelSetupAdapter,
+  type ChannelSetupInput,
+} from "openclaw/plugin-sdk/channel-setup";
 import type { DmPolicy } from "openclaw/plugin-sdk/config-contracts";
 import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "openclaw/plugin-sdk/routing";
 import {
@@ -183,6 +187,10 @@ export function setMeshcoreGroupAccess(
 }
 
 export const meshcoreSetupAdapter: ChannelSetupAdapter = {
+  // Declared (empty) so the host stops applying its legacy undeclared-adapter
+  // promotion keys to this channel. None of those keys exist in the MeshCore
+  // schema, so promotion behaviour is unchanged.
+  singleAccountKeysToMove: [],
   resolveAccountId: ({ accountId }) => normalizeAccountId(accountId),
   applyAccountName: ({ cfg, accountId, name }) =>
     applyAccountNameToChannelSection({
@@ -214,3 +222,40 @@ export const meshcoreSetupAdapter: ChannelSetupAdapter = {
     return updateMeshcoreAccountConfig(namedConfig as CoreConfig, accountId, patch);
   },
 };
+
+/**
+ * Channel-owned setup contract (replaces the deprecated `setup` adapter slot
+ * and the `openclaw.channel.cliAddOptions` manifest list, #107).
+ *
+ * The fields must stay in step with `openclaw.channel.setup.fields` in
+ * package.json: the CLI reads the manifest for `channels add --help` without
+ * loading the plugin, and this runtime copy parses the input. A test checks
+ * that both agree.
+ *
+ * Every value stays a string or boolean on purpose: the adapter keeps its
+ * lenient parsing (case-insensitive dmPolicy, host:port splitting), so CLI
+ * behaviour is unchanged. `useEnv` declares no envVars, so `--use-env` keeps
+ * today's semantics (the gateway's own environment provides MESHCORE_HOST,
+ * not the shell that runs `channels add`).
+ */
+export const meshcoreSetupContract = defineChannelSetupContract({
+  fields: {
+    host: {
+      kind: "string",
+      cli: { flags: "--host <host>", description: "MeshCore node host or IP (optionally host:5000)" },
+    },
+    dmPolicy: {
+      kind: "string",
+      cli: { flags: "--dm-policy <policy>", description: "pairing (default), allowlist, open, or disabled" },
+    },
+    useEnv: {
+      kind: "boolean",
+      cli: {
+        flags: "--use-env",
+        description: "Take the node host from MESHCORE_HOST in the gateway environment",
+        defaultValue: false,
+      },
+    },
+  },
+  legacyAdapter: meshcoreSetupAdapter,
+});

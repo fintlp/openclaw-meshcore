@@ -2,7 +2,7 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
-## meshcore-connect 1.1.0 - unreleased
+## meshcore-connect 1.1.0 - 2026-12-07
 
 - Minimum OpenClaw corrected to 2026.10.5 (the live 1.0.4 still said 2026.10.1).
 - New: OpenClaw 2026.12.x needs plugin 2026.12.1 or newer, and an "Already installed? Update" section (stop the gateway, update, start, probe).
