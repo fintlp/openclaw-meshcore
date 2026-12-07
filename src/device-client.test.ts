@@ -31,6 +31,8 @@ const fakeMode = vi.hoisted(() => ({
   selfInfoAdvLat: 0,
   selfInfoAdvLon: 0,
   setAdvertLatLongShouldFail: false,
+  lastConnection: undefined as unknown,
+  closeCalls: new WeakMap<object, number>(),
 }));
 
 vi.mock("@liamcottle/meshcore.js", async (importOriginal) => {
@@ -49,6 +51,7 @@ vi.mock("@liamcottle/meshcore.js", async (importOriginal) => {
       public port: number,
     ) {
       super();
+      fakeMode.lastConnection = this;
     }
 
     async connect() {
@@ -98,6 +101,7 @@ vi.mock("@liamcottle/meshcore.js", async (importOriginal) => {
     }
 
     close() {
+      fakeMode.closeCalls.set(this, (fakeMode.closeCalls.get(this) ?? 0) + 1);
       this.emit("disconnected");
     }
 
@@ -328,16 +332,24 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
       }),
     ).rejects.toThrow("ECONNREFUSED");
 
-    // The failed handle stays registered until the next attempt replaces it;
-    // its connection must NOT still carry the fetcher's early SelfInfo
+    // The failed connection must NOT still carry the fetcher's early SelfInfo
     // listener (the leak the reviewer flagged: fetch() never ran, so without
     // the dispose-on-failure path nothing ever removed it).
-    const handle = getMeshcoreDevice("acct-connect-error");
-    expect(handle).toBeDefined();
-    const connection = handle!.connection as unknown as EventEmitter;
+    const connection = fakeMode.lastConnection as EventEmitter;
     expect(connection.listenerCount(Constants.ResponseCodes.SelfInfo)).toBe(0);
 
-    await disconnectMeshcoreDevice("acct-connect-error");
+    // The never-connected handle is dropped, so a later probe or send cannot
+    // mistake it for a channel connection.
+    expect(getMeshcoreDevice("acct-connect-error")).toBeUndefined();
+  });
+
+  it("closes the failed socket so it cannot take the node's companion slot later", async () => {
+    fakeMode.mode = "connect-error";
+    await expect(
+      connectMeshcoreDevice({ accountId: "acct-connect-close", host: "127.0.0.1", port: 5000 }),
+    ).rejects.toThrow("ECONNREFUSED");
+
+    expect(fakeMode.closeCalls.get(fakeMode.lastConnection as object)).toBe(1);
   });
 
   it("isolates a lost SelfInfo response so DeviceInfo, contacts, channels and battery still populate (issue #20)", async () => {

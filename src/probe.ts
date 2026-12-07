@@ -1,5 +1,10 @@
 import { resolveMeshcoreAccount } from "./accounts.js";
-import { connectMeshcoreDevice, disconnectMeshcoreDevice } from "./device-client.js";
+import {
+  connectMeshcoreDevice,
+  disconnectMeshcoreDevice,
+  getMeshcoreDevice,
+  type MeshcoreDeviceHandle,
+} from "./device-client.js";
 import { bytesToHex } from "./protocol.js";
 import { formatMeshcoreEndpoint } from "./transport.js";
 import type { CoreConfig, MeshcoreProbe } from "./types.js";
@@ -9,6 +14,20 @@ function formatError(err: unknown): string {
     return err.message;
   }
   return typeof err === "string" ? err : JSON.stringify(err);
+}
+
+function describeSelfInfo(handle: MeshcoreDeviceHandle): MeshcoreProbe["selfInfo"] {
+  const pubkey = handle.selfInfo?.publicKey;
+  if (!pubkey) {
+    return undefined;
+  }
+  return {
+    nodeId: `!${bytesToHex(pubkey)}`,
+    longName: handle.selfInfo?.name ?? "",
+    firmwareVersion: handle.deviceInfo?.firmware_build_date ?? "",
+    hardwareModel: handle.deviceInfo?.manufacturerModel ?? "",
+    batteryMv: handle.batteryMv,
+  };
 }
 
 export async function probeMeshcore(
@@ -30,6 +49,27 @@ export async function probeMeshcore(
     };
   }
 
+  // The node serves one companion client at a time and the running channel
+  // holds that slot. connectMeshcoreDevice() replaces the handle registered
+  // for this account, so dialing here while the channel owns a handle would
+  // close the live connection and kick the channel off the node (each
+  // `openclaw channels status --probe` then forced a channel restart). When a
+  // handle exists in this process, report from it and never dial.
+  const live = getMeshcoreDevice(account.accountId);
+  if (live) {
+    if (!live.connected) {
+      return {
+        ...base,
+        error: "channel is connecting; probe skipped so it does not take the node's only companion slot",
+      };
+    }
+    return {
+      ...base,
+      ok: true,
+      selfInfo: describeSelfInfo(live),
+    };
+  }
+
   const started = Date.now();
   const timeoutMs = opts?.timeoutMs ?? 8_000;
   const controller = new AbortController();
@@ -45,7 +85,7 @@ export async function probeMeshcore(
     });
 
     const elapsed = Date.now() - started;
-    const pubkey = handle.selfInfo?.publicKey;
+    const selfInfo = describeSelfInfo(handle);
 
     await disconnectMeshcoreDevice(account.accountId);
 
@@ -53,15 +93,7 @@ export async function probeMeshcore(
       ...base,
       ok: true,
       latencyMs: elapsed,
-      selfInfo: pubkey
-        ? {
-            nodeId: `!${bytesToHex(pubkey)}`,
-            longName: handle.selfInfo?.name ?? "",
-            firmwareVersion: handle.deviceInfo?.firmware_build_date ?? "",
-            hardwareModel: handle.deviceInfo?.manufacturerModel ?? "",
-            batteryMv: handle.batteryMv,
-          }
-        : undefined,
+      selfInfo,
     };
   } catch (err) {
     return {

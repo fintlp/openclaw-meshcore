@@ -6,6 +6,12 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Fixed
+
+- **`openclaw channels status --probe` no longer knocks the running MeshCore channel off the node.** The probe runs inside the gateway and shared the per-account connection slot with the live channel: it closed the channel's connection, then dialed the node again. The node serves one companion client at a time and was still holding the old slot, so the probe failed with "MeshCore TCP socket closed before connected" and the channel restarted (auto-restart counter up by one per probe). The probe now reports from the channel's live connection when there is one and never dials the node in that case; while the channel is still connecting it reports "probe skipped" instead of taking the slot. Without a running channel (setup wizard, channel disabled) it dials and releases the node as before. A failed connect attempt also no longer leaves a dead handle behind, and its socket is closed so a late connect cannot take the node's slot. Found with the bundled operate skill, whose health check runs the probe. No config change, minimum OpenClaw version unchanged.
+
 ## 2026.12.2 - 2026-12-07
 
 Added
