@@ -98,6 +98,7 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
 - [bundled-skills/meshcore-operate](bundled-skills/meshcore-operate/SKILL.md): operator skill shipped with the plugin. Run `/meshcore-operate` from an owner channel for status, pairing, updates and troubleshooting. Telegram shows it as `/meshcore_operate`, because Telegram command names allow only letters, digits and underscores. Slash command only; it never enters a model prompt.
 - [skills/meshcore-connect](skills/meshcore-connect/SKILL.md): the onboarding skill on ClawHub (`@fintlp/meshcore-connect`), published separately ([skills/CHANGELOG.md](skills/CHANGELOG.md)).
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) — verified firmware/software matrix and interop quirks.
+- [docs/GROUP-LOG.md](docs/GROUP-LOG.md) — the group digest log: format, retention and size limits, and how to have your agent summarize it.
 - [docs/AGENT-SCOPING.md](docs/AGENT-SCOPING.md) — what a mesh-reachable agent can do, and how to bound it.
 - [docs/MIGRATION.md](docs/MIGRATION.md) — required operator steps for the PR 2 DM approval, replay, command, owner-route, and pairing-budget changes.
 - [docs/PUBLISHING.md](docs/PUBLISHING.md) — releasing this plugin to ClawHub: metadata contract, the entrypoint trap, and the release flow.
@@ -194,10 +195,11 @@ In every policy and every mode the plugin **never transmits to a group** — mon
 Example digest line:
 
 ```json
-{"ts":"2026-10-05T09:00:00.000Z","channel":"channel:0","senderPubkeyPrefix":"aabbccdd1122","name":"TestNode","text":"hello mesh"}
+{"ts":"2026-12-07T18:04:11.512Z","channel":"channel:0","senderPubkeyPrefix":"aabbccdd1122","name":"Hilltop","text":"hello mesh"}
 ```
 
-- The log is rotated at approximately 1000 lines, keeping the newest entries.
+- Entries older than `groupLog.retentionHours` (default 72) are dropped, and the file is kept under `groupLog.maxBytes` (default 5 MiB) by dropping the oldest entries. The file is readable by the gateway user only (mode 0600).
+- [docs/GROUP-LOG.md](docs/GROUP-LOG.md) has the full format, the limits and how to have your agent summarize the log.
 - **Privacy:** the digest stores the **full text** of admitted group messages, on disk, in plain JSON. This is more content than the gateway log keeps when `logInboundMessageContent` is disabled — treat the file as sensitive.
 - **Upgrading?** Digest is the default for every deployment, including existing ones. If you relied on group messages reaching agent sessions, set `groupMonitorMode: "session"` explicitly after upgrading.
 
@@ -287,6 +289,7 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `advertLat` | number (-90..90) | — | Override the node's advertised latitude. Requires `advertLon` and a difference >1e-5° from current position. |
 | `advertLon` | number (-180..180) | — | Override the node's advertised longitude. Requires `advertLat` and a difference >1e-5° from current position. |
 | `groupMonitorMode` | `"digest" \| "session"` | `"digest"` | How admitted group/broadcast messages (see `groupPolicy`) are handled. `"digest"` appends them to `state/meshcore-group-log.jsonl` without waking an agent session (the default); `"session"` routes each to an agent session like a DM. Groups remain receive-only in both modes. |
+| `groupLog` | object | `{ retentionHours: 72, maxBytes: 5242880 }` | Digest log limits. `retentionHours` (1 to 8760) drops older entries; `maxBytes` (64 KiB to 100 MiB) drops the oldest entries when the file grows past it. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
 | `advertOnConnect` | boolean | `false` | Send one self-advert immediately after the node connects. |
 | `advertIntervalHours` | number ≥ 0 | `0` | Hours between scheduled self-adverts while connected. `0` disables scheduled adverts. Values > 0 are clamped to a minimum of 1 hour. |
 | `advertScope` | `"zero-hop" \| "flood"` | `"zero-hop"` | Self-advert scope. `"zero-hop"` reaches only direct-range neighbours; `"flood"` propagates mesh-wide and consumes shared airtime on every relay. |

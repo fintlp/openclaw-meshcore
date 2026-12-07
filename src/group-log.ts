@@ -1,13 +1,25 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { pluginStateDir } from "./state-dir.js";
+
+const GROUP_LOG_BASENAME = "meshcore-group-log";
 
 /**
  * JSON-lines digest of admitted group/broadcast messages.
  *
  * In "digest" groupMonitorMode, monitored group messages are appended here
- * instead of being routed to agent sessions. The file is rotated at ~1000
- * lines, keeping the newest entries (issue #7).
+ * instead of being routed to agent sessions (issue #7). Entries older than
+ * groupLog.retentionHours are dropped, and the file is kept under
+ * groupLog.maxBytes by dropping the oldest entries.
  */
 export type GroupLogEntry = {
   /** ISO 8601 timestamp when the message was received by the gateway. */
@@ -24,69 +36,130 @@ export type GroupLogEntry = {
   accountId?: string;
 };
 
-const GROUP_LOG_MAX_LINES = 1000;
+/** Defaults for the digest log. Change them here; the config schema and docs follow these values. */
+export const DEFAULT_GROUP_LOG_RETENTION_HOURS = 72;
+export const DEFAULT_GROUP_LOG_MAX_BYTES = 5 * 1024 * 1024;
+/** Minimum interval between routine prune passes. An over-cap file is pruned at once. */
+export const GROUP_LOG_PRUNE_INTERVAL_MS = 10 * 60 * 1000;
+
+export type GroupLogLimits = {
+  /** Drop entries older than this. */
+  retentionHours: number;
+  /** Drop the oldest entries until the file is at most this size. */
+  maxBytes: number;
+};
+
+export function resolveGroupLogLimits(config?: {
+  retentionHours?: number;
+  maxBytes?: number;
+}): GroupLogLimits {
+  return {
+    retentionHours: config?.retentionHours ?? DEFAULT_GROUP_LOG_RETENTION_HOURS,
+    maxBytes: config?.maxBytes ?? DEFAULT_GROUP_LOG_MAX_BYTES,
+  };
+}
 
 let testGroupLogPath: string | undefined;
+const lastPruneAt = new Map<string, number>();
 
 /** @internal Test-only path override; avoids env-var races across parallel test files. */
 export function setGroupLogPathForTests(path: string | undefined): void {
   testGroupLogPath = path;
 }
 
-function getGroupLogPath(accountId?: string): string {
+export function getGroupLogPath(accountId?: string): string {
   if (testGroupLogPath) {
     return testGroupLogPath;
   }
-  const base = `${pluginStateDir()}/meshcore-group-log`;
+  const base = join(pluginStateDir(), GROUP_LOG_BASENAME);
   return accountId && accountId !== "default"
     ? `${base}.${accountId}.jsonl`
     : `${base}.jsonl`;
 }
 
-function atomicWriteLines(path: string, lines: string[]): void {
-  const tmpPath = `${path}.tmp`;
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(tmpPath, lines.length ? `${lines.join("\n")}\n` : "");
-  renameSync(tmpPath, path);
-}
-
-function isValidLogLine(line: string): boolean {
-  if (line.trim().length === 0) {
-    return false;
-  }
-  try {
-    JSON.parse(line);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function readLines(path: string): string[] {
+  let text: string;
   try {
-    const text = readFileSync(path, "utf8");
-    if (!text.trim()) {
-      return [];
-    }
-    return text.split("\n").filter((line) => line.trim().length > 0);
+    text = readFileSync(path, "utf8");
   } catch {
     return [];
   }
+  return text.split("\n").filter((line) => line.trim().length > 0);
 }
 
-/** Append a group message to the digest log, rotating to keep the newest valid lines. */
-export function appendGroupLogEntry(entry: GroupLogEntry, accountId?: string): void {
+function entryTime(line: string): number | undefined {
+  try {
+    const parsed = JSON.parse(line) as { ts?: unknown };
+    const t = typeof parsed.ts === "string" ? Date.parse(parsed.ts) : Number.NaN;
+    return Number.isFinite(t) ? t : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Rewrite the log without entries older than the retention window, then drop
+ * the oldest entries until it fits maxBytes. Corrupt lines (for example a torn
+ * last line after a power cut) are dropped. Atomic: temp file plus rename.
+ */
+export function pruneGroupLogFile(path: string, limits: GroupLogLimits, now = Date.now()): void {
+  lastPruneAt.set(path, now);
+  if (!existsSync(path)) {
+    return;
+  }
+  const cutoff = now - limits.retentionHours * 3_600_000;
+  const kept: string[] = [];
+  for (const line of readLines(path)) {
+    const t = entryTime(line);
+    if (t !== undefined && t >= cutoff) {
+      kept.push(line);
+    }
+  }
+  let total = kept.reduce((sum, line) => sum + Buffer.byteLength(line, "utf8") + 1, 0);
+  let drop = 0;
+  while (total > limits.maxBytes && drop < kept.length) {
+    total -= Buffer.byteLength(kept[drop]!, "utf8") + 1;
+    drop += 1;
+  }
+  const lines = kept.slice(drop);
+  const tmpPath = `${path}.tmp`;
+  rmSync(tmpPath, { force: true });
+  writeFileSync(tmpPath, lines.length ? `${lines.join("\n")}\n` : "", { mode: 0o600 });
+  renameSync(tmpPath, path);
+}
+
+/** Prune one account's log now (called at channel start). */
+export function pruneGroupLog(accountId: string | undefined, limits: GroupLogLimits, now = Date.now()): void {
+  pruneGroupLogFile(getGroupLogPath(accountId), limits, now);
+}
+
+/**
+ * Append a group message to the digest log. The line is appended, never the
+ * whole file rewritten. A prune pass runs on the first write, at most every
+ * GROUP_LOG_PRUNE_INTERVAL_MS after that, and at once when the file is over
+ * maxBytes. Throws on I/O errors; callers must catch (never into the gateway).
+ */
+export function appendGroupLogEntry(
+  entry: GroupLogEntry,
+  accountId?: string,
+  limits: GroupLogLimits = resolveGroupLogLimits(),
+  now = Date.now(),
+): void {
   const path = getGroupLogPath(accountId);
-  const lines = readLines(path).filter(isValidLogLine);
   const payload: GroupLogEntry = { ...entry };
   if (accountId && accountId !== "default") {
     payload.accountId = accountId;
   }
-  lines.push(JSON.stringify(payload));
-  if (lines.length > GROUP_LOG_MAX_LINES) {
-    lines.splice(0, lines.length - GROUP_LOG_MAX_LINES);
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, `${JSON.stringify(payload)}\n`, { mode: 0o600 });
+  const last = lastPruneAt.get(path);
+  if (
+    last === undefined ||
+    now - last >= GROUP_LOG_PRUNE_INTERVAL_MS ||
+    statSync(path).size > limits.maxBytes
+  ) {
+    pruneGroupLogFile(path, limits, now);
   }
-  atomicWriteLines(path, lines);
 }
 
 /** @internal Read all entries for tests/debugging. */
@@ -102,7 +175,8 @@ export function readGroupLogEntries(accountId?: string): GroupLogEntry[] {
   return entries;
 }
 
-/** @internal Reset the test path only; does not delete the persisted file. */
+/** @internal Reset the test path and in-memory state; does not delete the persisted file. */
 export function resetGroupLogStateForTests(): void {
   testGroupLogPath = undefined;
+  lastPruneAt.clear();
 }

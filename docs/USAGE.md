@@ -160,7 +160,9 @@ code, regardless of policy. What you *can* do is listen:
   appended to `meshcore-group-log.jsonl` **without waking an agent per
   message**. Ask your agent "what has the mesh been saying?" and it reads
   the log. No per-message sessions, no token burn, no accidental public
-  replies.
+  replies. The log keeps 72 hours and at most 5 MiB by default
+  (`groupLog.retentionHours`, `groupLog.maxBytes`). Format and agent tips:
+  [GROUP-LOG.md](GROUP-LOG.md).
 - `groupMonitorMode: "session"` — routes admitted group messages to agent
   sessions like DMs. Replies still never transmit. Use with a
   tool-restricted agent (README safety section explains why).
