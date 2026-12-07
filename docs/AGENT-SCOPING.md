@@ -70,10 +70,14 @@ Match order is channel+id, id, e164, username, name, then wildcard — put speci
   },
   bindings: [
     { agentId: "mesh", match: { channel: "meshcore", accountId: "*" } },
-    { agentId: "main", match: { channel: "*", accountId: "*" } },
+    // One line per other channel you run. There is no channel wildcard.
+    { agentId: "main", match: { channel: "whatsapp", accountId: "*" } },
+    { agentId: "main", match: { channel: "telegram", accountId: "*" } },
   ],
 }
 ```
+
+`match.channel` must name a channel. `channel: "*"` is not a wildcard: OpenClaw (checked on 2026.10.5 and 2026.12.3) files bindings under the literal channel name, so such an entry never matches. With two or more agents and `ownership: "explicit"`, a message on a channel without a matching binding goes to `agents.defaults.systemAgent` if that is set, and otherwise fails with an agent-selection error. Bind every channel you run, then send a test message on each one.
 
 - **Group sessions** (only if you have opted in to group monitoring — `groupPolicy` is `"disabled"` by default — *and* enabled agent dispatch via `groupMonitorMode: "session"`): full per-group control —
 
