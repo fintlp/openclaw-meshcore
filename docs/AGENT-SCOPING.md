@@ -59,25 +59,26 @@ Match order is channel+id, id, e164, username, name, then wildcard — put speci
 {
   agents: {
     ownership: "explicit",
+    defaults: { systemAgent: { agentId: "main" } }, // channels without a binding go here
     entries: {
       main: { workspace: "~/.openclaw/workspace" },
       mesh: {
         workspace: "~/.openclaw/workspace-mesh",
         tools: { deny: ["exec", "process", "write", "edit", "apply_patch", "gateway", "sessions_spawn"] },
-        systemPrompt: "You are the mesh-facing persona. Terse. No system changes, ever.",
       },
     },
   },
   bindings: [
     { agentId: "mesh", match: { channel: "meshcore", accountId: "*" } },
-    // One line per other channel you run. There is no channel wildcard.
-    { agentId: "main", match: { channel: "whatsapp", accountId: "*" } },
-    { agentId: "main", match: { channel: "telegram", accountId: "*" } },
   ],
 }
 ```
 
-`match.channel` must name a channel. `channel: "*"` is not a wildcard: OpenClaw (checked on 2026.10.5 and 2026.12.3) files bindings under the literal channel name, so such an entry never matches. With two or more agents and `ownership: "explicit"`, a message on a channel without a matching binding goes to `agents.defaults.systemAgent` if that is set, and otherwise fails with an agent-selection error. Bind every channel you run, then send a test message on each one.
+Checked with `openclaw config validate` and the route resolver on OpenClaw 2026.10.5 and 2026.12.3:
+
+- **Every other channel needs a home.** With two or more agents and `ownership: "explicit"`, a message on a channel without a binding goes to `agents.defaults.systemAgent`. Without that setting it fails with an agent-selection error, and heartbeats stay off. Set `systemAgent` as above, or bind each channel by name.
+- **`channel: "*"` is not a wildcard.** Bindings are filed under the literal channel name, so `match: { channel: "*" }` passes validation but never matches anything. Only `accountId` takes `"*"`.
+- **Agent entries have no `systemPrompt` key.** Validation rejects it. Put the mesh persona ("terse, no system changes, ever") in the mesh workspace's `SOUL.md` or `AGENTS.md` instead.
 
 - **Group sessions** (only if you have opted in to group monitoring — `groupPolicy` is `"disabled"` by default — *and* enabled agent dispatch via `groupMonitorMode: "session"`): full per-group control —
 
