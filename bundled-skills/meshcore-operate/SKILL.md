@@ -74,6 +74,7 @@ The node serves one companion client at a time and the plugin holds it 24/7. Bef
 | After a restart, queued DMs are not answered | Dead-lettered as `dm-identity-no-evidence`, `-ambiguous` or `-stale` on the restart re-check | Expected; the senders have to resend |
 | Agent replies refused with a retry hint | A flood guard tripped (20 packets per 10 minutes per account, 10 packets and 1270 bytes per session) | Wait for the window; do not raise the limits without the owner's decision |
 | `!status`, `!trace` and the like get no answer | Native DM commands are default-deny | Expected; only the budgeted `!ping` for `commandPingAllowFrom` keys answers |
+| Log warns that `channel:N` "is open" or "has a key the plugin could not read" | `groupPolicy` admits a group on a channel with a publicly known key (built-in public key, hashtag, all-zero) or with a secret the node did not report cleanly | Expected warning, groups stay receive-only. Anyone in range can read that channel and post under any name, so treat its messages as public and unauthenticated. Status lists it under `openGroups` |
 | `openclaw doctor --fix` fails with ENOENT on `@serialport/parser-delimiter` | Plugin older than 2026.12.1 on OpenClaw 12.x | Update the plugin |
 
 ## State files (all under `~/.openclaw/state`, all sensitive)
