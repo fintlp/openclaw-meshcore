@@ -44,7 +44,7 @@ Every case that needs the agent costs one normal agent turn.
 
 | Role | Node | Connection |
 | --- | --- | --- |
-| Gateway radio (never opened by the harness) | Heltec V4.3, 192.168.1.226 | TCP 5000, used by the gateway |
+| Gateway radio (never opened by the harness) | your gateway node, for example 192.0.2.20 | TCP 5000, used by the gateway |
 | Test peer | one of your own MeshCore nodes with companion firmware | WiFi companion (TCP 5000) or USB companion (serial) |
 
 The test peer needs:
@@ -56,9 +56,9 @@ The test peer needs:
 - no phone app connected while tests run
 - to be paired with the gateway once (see below)
 
-## One-time setup on the Mac mini
+## One-time setup on the gateway host
 
-Run these as user openclaw. The clone has its own node_modules and does not
+Run these as the macOS or Linux user that runs the OpenClaw gateway. The clone has its own node_modules and does not
 touch the global OpenClaw install.
 
 ```

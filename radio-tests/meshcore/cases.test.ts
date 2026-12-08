@@ -21,8 +21,8 @@ function setup(react: React) {
   const logFile = join(dir, "gateway.log");
   writeFileSync(logFile, "");
   const cfg = ConfigSchema.parse({
-    gateway: { publicKey: GW, host: "192.168.1.226", logFile, stateDir: join(dir, "state") },
-    peer: { transport: "tcp", host: "192.168.1.231" },
+    gateway: { publicKey: GW, host: "192.0.2.20", logFile, stateDir: join(dir, "state") },
+    peer: { transport: "tcp", host: "192.0.2.41" },
   });
   const heard: HeardMessage[] = [];
   const gatewaySays = (text: string): void => {

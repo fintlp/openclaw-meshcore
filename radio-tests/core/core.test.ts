@@ -103,9 +103,9 @@ describe("replay ledger", () => {
 
 describe("safety", () => {
   it("refuses a peer at the gateway radio's address or on port 18789", async () => {
-    await expect(assertPeerIsNotGateway({ peer: { transport: "tcp", host: "192.168.1.226", port: 5000 }, gatewayHosts: ["192.168.1.226"], forbiddenSerialPaths: [] })).rejects.toThrow(SafetyStop);
+    await expect(assertPeerIsNotGateway({ peer: { transport: "tcp", host: "192.0.2.20", port: 5000 }, gatewayHosts: ["192.0.2.20"], forbiddenSerialPaths: [] })).rejects.toThrow(SafetyStop);
     await expect(assertPeerIsNotGateway({ peer: { transport: "tcp", host: "127.0.0.1", port: 18789 }, gatewayHosts: [], forbiddenSerialPaths: [] })).rejects.toThrow(/18789/);
-    await expect(assertPeerIsNotGateway({ peer: { transport: "tcp", host: "192.168.1.230", port: 4403 }, gatewayHosts: ["192.168.1.225"], forbiddenSerialPaths: [] })).resolves.toBeUndefined();
+    await expect(assertPeerIsNotGateway({ peer: { transport: "tcp", host: "192.0.2.40", port: 4403 }, gatewayHosts: ["192.0.2.10"], forbiddenSerialPaths: [] })).resolves.toBeUndefined();
   });
 
   it("refuses a forbidden serial port", async () => {

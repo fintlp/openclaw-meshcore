@@ -1,5 +1,5 @@
 /**
- * The MeshCore test peer: one of Peter's own companion nodes, never the
+ * The MeshCore test peer: one of the operator's own companion nodes, never the
  * gateway's (a MeshCore node serves one companion client at a time, so a
  * second client on the gateway's node would push the gateway off). It uses
  * the same @liamcottle/meshcore.js the plugin uses, over TCP 5000 (WiFi
