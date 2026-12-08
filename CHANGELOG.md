@@ -14,6 +14,7 @@ Security
 
 Changed
 
+- Emoji reactions from MeshCore apps (the MeshCore One and meshcore-open text formats) no longer start an agent turn (#136, port of openclaw-meshtastic #95). An admitted DM reaction becomes a note the agent sees on its next turn, through the host's system events. Nothing is sent, and a reaction never triggers a pairing challenge. Group reactions are dropped. See docs/USAGE.md, Reactions.
 - The plugin now builds and typechecks against OpenClaw 2026.12.3, which bundles the same zod. The minimum OpenClaw version stays 2026.10.5, and CI also runs the full test suite on 2026.10.5.
 
 Fixed
