@@ -66,8 +66,8 @@ export const meshcoreChannelConfigUiHints = {
     help: "When true, Gateway logs include up to 80 characters of inbound mesh text. Default is false (metadata only: sender, target, message id, length).",
   },
   outboundSignedPlain: {
-    label: "Outbound SignedPlain",
-    help: "When true, outbound direct messages are sent as SignedPlain (txtType 2) instead of Plain. The effective text chunk limit is reduced by 4 bytes to reserve space for the sender-prefix field. Group sends always stay Plain. Default false.",
+    label: "Outbound SignedPlain (deprecated)",
+    help: "Deprecated and ignored. MeshCore companion firmware rejects SignedPlain (txtType 2) sends, so DMs always go out as Plain. Setting it to true only logs a warning. Remove it from your config.",
   },
   advertLat: {
     label: "Advertised Latitude",
@@ -82,8 +82,12 @@ export const meshcoreChannelConfigUiHints = {
     help: "Caps admitted agent turns. Default on and derived from the airtime budget: perSender = sessionSendRateLimit.maxSends, perAccount = the effective sendRateLimit.maxSends, each over its own window (10 per sender and 34 per account per 10 minutes on EU narrow by default). perSender, perAccount and windowMs can only make it tighter. Over budget, a message is dropped with one log line per sender and window: no agent turn, no reply, no airtime. Replays after a restart are not charged.",
   },
   groupMonitorMode: {
-    label: "Group Monitor Mode",
-    help: '"digest" (default) writes admitted group messages to state/meshcore-group-log.jsonl without waking sessions. "session" routes them to agent sessions as before. Groups remain receive-only in both modes.',
+    label: "MeshCore Group Monitor Mode",
+    help: '"digest" (default) writes admitted channel messages to state/meshcore-group-log.jsonl without waking an agent session. "session" routes each one to an agent session. Only applies when groupPolicy admits channel traffic (default "disabled").',
+  },
+  groupLog: {
+    label: "MeshCore Group Log Limits",
+    help: "Digest log limits. retentionHours (default 72) drops older entries; maxBytes (default 5242880, 5 MiB) drops the oldest entries when the file grows past it. The log keeps full message text on disk, readable by the gateway user only.",
   },
   advertOnConnect: {
     label: "Advert on Connect",

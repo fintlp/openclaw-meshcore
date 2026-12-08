@@ -16,19 +16,33 @@ Added
 - The airtime limits can be loosened as well as tightened (other regions, licensed amateur operation): `dutyCyclePercent` and `nodeCeilingPercent` accept values up to 100 and `floodWeight` goes down to 1. The defaults stay 9, 10 and 2. Loosening lets a misbehaving session use far more airtime, so it is the operator's decision and a security change; the README explains it.
 - With the airtime budget on, the default `sendRateLimit.maxSends` is no longer a fixed 20 per 10 minutes: it is the number of full-size packets that fit the budget's share of that window on the node's settings (34 on EU narrow, 2 on SF12 at 62.5 kHz). An explicit `sendRateLimit.maxSends` still wins, and with `airtimeBudget.enabled: false` the old 20 applies. The pairing partition and the inbound turn budget follow the new value.
 - Inbound turn budget, `inboundTurnBudget`, on by default: the number of admitted agent turns follows the airtime budget. Per sender it is capped at the per-session send limit (`sessionSendRateLimit`, 10 packets per 10 minutes by default), per account at the account send limit (`sendRateLimit`, which follows the airtime budget), each over its own window, because every answered turn costs at least one packet. `inboundTurnBudget` can only make it tighter. Over budget, a message is dropped after admission and before routing and the durability store: no agent turn, no reply, no airtime, and one log line per sender and window with a key fingerprint. Replays after a restart are not charged. This bounds model cost and agent load when a paired node, or a spoofer using its key prefix, floods the gateway. Settings: `enabled`, `perSender`, `perAccount` (clamped to the airtime value), `windowMs` (can only lengthen); named accounts inherit the root and partial overrides deep-merge. Security-relevant: a new default limit on inbound traffic.
+- Group log limits, `groupLog.retentionHours` (default 72) and `groupLog.maxBytes` (default 5 MiB), for the digest log `meshcore-group-log.jsonl`. Older entries are dropped, and the oldest entries go first when the file is over the cap. New lines are appended instead of rewriting the whole file per message; cleanup runs at channel start, at most every 10 minutes, and at once when the file is over the cap, and replaces the file atomically. The file is created with mode 0600. Format, limits, agent tips and privacy notes: docs/GROUP-LOG.md. The bundled operate skill tells the agent to summarize the log for the owner only and never repost it.
+- SECURITY.md "Data at rest" now lists where message text and metadata are stored, including OpenClaw's own session transcripts.
 
 Security
 
 - zod is now 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized collections). zod only validates operator-written config here, never mesh traffic, so exposure was low (#91).
+- A DM to a full public key is now refused when another known contact (the node's synced contact list or the account contact book) shares its first 6 key bytes. The companion firmware picks the DM recipient by that 6-byte prefix, so such a message could have been encrypted to and delivered to the other contact. The refusal happens before any radio frame and before the session send budget is charged. Abbreviated targets were already refused when ambiguous (#130).
 
 Changed
 
+- Emoji reactions from MeshCore apps (the MeshCore One and meshcore-open text formats) no longer start an agent turn (#136, port of openclaw-meshtastic #95). An admitted DM reaction becomes a note the agent sees on its next turn, through the host's system events. Nothing is sent, and a reaction never triggers a pairing challenge. Group reactions are dropped. See docs/USAGE.md, Reactions.
 - The plugin now builds and typechecks against OpenClaw 2026.12.3, which bundles the same zod. The minimum OpenClaw version stays 2026.10.5, and CI also runs the full test suite on 2026.10.5.
 
 Fixed
 
+- `outboundSignedPlain` is deprecated and ignored (#128). MeshCore companion firmware only sends Plain and CLI text types and rejects SignedPlain (`txtType 2`) with ERR_CODE_UNSUPPORTED_CMD, so with the option on every DM failed. SignedPlain is also not a signature: it is a room-server relay frame carrying the author's key prefix. DMs now always go out as Plain, at the full chunk limit. Setting the option to `true` logs one warning per account. The option is off by default, so default configs are unchanged.
 - The "connected to MeshCore" line now reaches gateway.log. It used the plugin logger, whose info lines do not get there, so the log showed no sign of a successful connect. It now uses console.log, like openclaw-meshtastic.
 - Disconnect no longer leaves a 3 second timer running. The socket close is synchronous, so the timeout race around it is gone.
+- A digest log write failure (full disk, permissions) is now logged and contained in the digest hook. Before, it surfaced as an inbound handler error.
+
+Upgrade note
+
+- The digest log no longer keeps the newest 1000 lines. It keeps 72 hours, up to 5 MiB. Set `groupLog.retentionHours` if you want a longer history.
+
+Docs
+
+- New README section "Network exposure": the TCP companion port has no login and stock builds allow private-key export, so the node belongs on an isolated network segment. The encryption note now states the protocol plainly (X25519 over the Ed25519 identity keys, AES-128 ECB, 2-byte MAC, no replay protection), and the SignedPlain text no longer calls the author's key prefix "signature bytes" (#129).
 
 ## 2026.12.3 - 2026-12-07
 

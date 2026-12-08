@@ -166,7 +166,7 @@ signature or cryptographic proof of origin.
 
 `inboundTurnBudget` (default on, derived from the airtime budget: per sender the `sessionSendRateLimit` packet count, per account the effective `sendRateLimit` packet count, each over its window; explicit values can only tighten it) caps how many agent turns mesh traffic can start. It runs after admission and before routing and durability intake, on live traffic only, and drops excess messages silently on the air with one fingerprint-only log line per sender and window. It bounds model cost and agent load from a flooding paired node or a key-prefix spoofer; it is not an identity control. `enabled: false` turns it off.
 
-`sessionSendRateLimit` is enforced inside the plugin's low-level send path after final SignedPlain/chunk-numbering packet computation, trimmed UTF-8 byte measurement, and target identity resolution (which may first connect to the node and sync contacts), before any radio frame and before the unchanged account guard. Defaults are 10 packets and 1270 bytes per resolved account + producing session per 10 minutes. Named accounts inherit the root object, while explicit partial overrides deep-merge field-by-field; only an explicit account `enabled: true` reverses a root opt-out. Synchronous admission charging makes concurrent bursts atomic and is deliberately not refunded after later delivery failure. Excess throws a typed error carrying `retryAfterMs` and emits exactly one metadata-only plugin warning (no body, session key, or full target); the host `onError` may additionally log that typed failure. Nothing is queued. One producing key shares its budget across fanout, so `dmScope: "main"` can be a tighter shared DM cap. Oversized single sends must be split or tuned because waiting alone will not admit them. Pairing/native replies remain exempt. Delivery retries spend the account budget per attempt while the session layer charges the admitted send once. Missing, empty, and whitespace-only keys are account-only. On 2026.10.5, host-driven adapter sends without a producing key are account-only, but plugin auto-replies still carry the route key and remain session-limited. Disabling this layer never affects account, pairing, native-ping, pacing, or retry guards. Usage is in memory and resets on restart. The entry registers no global message hooks, so it cannot flip Telegram's provider-preview gate or suppress legacy auto-replies with a lost cancellation reason.
+`sessionSendRateLimit` is enforced inside the plugin's low-level send path after final chunk-numbering packet computation, trimmed UTF-8 byte measurement, and target identity resolution (which may first connect to the node and sync contacts), before any radio frame and before the unchanged account guard. Defaults are 10 packets and 1270 bytes per resolved account + producing session per 10 minutes. Named accounts inherit the root object, while explicit partial overrides deep-merge field-by-field; only an explicit account `enabled: true` reverses a root opt-out. Synchronous admission charging makes concurrent bursts atomic and is deliberately not refunded after later delivery failure. Excess throws a typed error carrying `retryAfterMs` and emits exactly one metadata-only plugin warning (no body, session key, or full target); the host `onError` may additionally log that typed failure. Nothing is queued. One producing key shares its budget across fanout, so `dmScope: "main"` can be a tighter shared DM cap. Oversized single sends must be split or tuned because waiting alone will not admit them. Pairing/native replies remain exempt. Delivery retries spend the account budget per attempt while the session layer charges the admitted send once. Missing, empty, and whitespace-only keys are account-only. On 2026.10.5, host-driven adapter sends without a producing key are account-only, but plugin auto-replies still carry the route key and remain session-limited. Disabling this layer never affects account, pairing, native-ping, pacing, or retry guards. Usage is in memory and resets on restart. The entry registers no global message hooks, so it cannot flip Telegram's provider-preview gate or suppress legacy auto-replies with a lost cancellation reason.
 
 ### Pairing and reply load containment
 
@@ -224,6 +224,12 @@ Hardening follow-up: DM ingress matching still includes `senderName` as a
 compatibility candidate, although names cannot become canonical DM approvals.
 Dropping that candidate is deferred and must not be mistaken for sender proof.
 
+The companion link itself is outside this plugin's control: TCP port 5000 has
+no authentication, a new client replaces the current one, and stock companion
+builds allow private-key export. Anyone who can reach the port can take over
+the node's identity. Isolate the node on the network so only the gateway host
+reaches port 5000 (see the README section "Network exposure").
+
 ### Data at rest
 
 The inbound durability log (issue #48, default on) stores admitted message
@@ -237,6 +243,19 @@ host session store. Wire encryption (SignedPlain, channel PSKs) is unchanged
 — the log never holds keys. Set `durability.enabled: false` to opt out, and
 delete the `.sqlite` file and its `-wal`/`-shm` sidecars to remove any kept
 copy.
+
+What is stored where (paths under `~/.openclaw`):
+
+| Data | Where | Holds message text? | How long |
+|---|---|---|---|
+| Direct messages the agent handled | OpenClaw session store, `agents/<agentId>/agent/openclaw-agent.sqlite`, archives in `agents/<agentId>/sessions/` | Yes, full text and the agent's replies | Host policy `session.maintenance`: DM sessions are archived after 30 days idle by default and archives are kept until disk-budget cleanup. Not controlled by this plugin. |
+| Pending inbound messages | `state/meshcore-durability-<accountId>.sqlite` (plus `-wal`/`-shm`) | Only until the turn completes, then blanked | Metadata 30 days / 50 000 events. File mode is not set by the plugin (your umask). |
+| Group log (digest mode, opt-in) | `state/meshcore-group-log.jsonl` | Yes, full channel text | `groupLog.retentionHours` (72) and `groupLog.maxBytes` (5 MiB). Mode 0600. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
+| Gateway log | OpenClaw log files | No by default; up to 80 characters per message with `logInboundMessageContent: true` | Host log rotation |
+| Pairing requests and approved senders | `state/openclaw.sqlite` (host) | No | Until removed |
+| Contact book, node status | `state/meshcore-advert-contacts.json`, `state/meshcore-node-status.json` | No | Capped, see README |
+
+The model provider also receives every message the agent handles, under its own retention terms. An agent with file or memory tools can copy content elsewhere; that is outside the plugin's control.
 
 Hardening pointers:
 

@@ -3,6 +3,7 @@ import {
   type MessageReceipt,
 } from "openclaw/plugin-sdk/channel-outbound";
 import { resolveMeshcoreAccount } from "./accounts.js";
+import { getContactBookEntries } from "./contact-book.js";
 import {
   attachSendConfirmedHandler,
   connectMeshcoreDevice,
@@ -41,6 +42,48 @@ import {
   resolveSendRetryConfig,
 } from "./send-retry.js";
 
+const DM_WIRE_PREFIX_BYTES = 6;
+
+/**
+ * Refuse a DM whose 6-byte wire prefix also matches a different known
+ * contact (live radio snapshot or account contact book). The companion
+ * firmware looks the recipient up by that prefix (CMD_SEND_TXT_MSG) and
+ * takes the first match, so with a collision the
+ * message could be encrypted to and delivered to the other contact.
+ * Contacts without a valid 32-byte key are ignored here.
+ */
+export function assertUnambiguousDmWirePrefix(
+  pubkey: Uint8Array,
+  contacts: readonly { publicKey: Uint8Array }[] | undefined,
+): void {
+  if (!contacts || pubkey.length < DM_WIRE_PREFIX_BYTES) return;
+  for (const contact of contacts) {
+    const key = contact?.publicKey;
+    if (!(key instanceof Uint8Array) || key.length !== pubkey.length) continue;
+    let samePrefix = true;
+    for (let i = 0; i < DM_WIRE_PREFIX_BYTES; i += 1) {
+      if (key[i] !== pubkey[i]) {
+        samePrefix = false;
+        break;
+      }
+    }
+    if (!samePrefix) continue;
+    let sameKey = true;
+    for (let i = DM_WIRE_PREFIX_BYTES; i < key.length; i += 1) {
+      if (key[i] !== pubkey[i]) {
+        sameKey = false;
+        break;
+      }
+    }
+    if (!sameKey) {
+      throw new Error(
+        "refused ambiguous MeshCore target: another live contact shares the first 6 key bytes; " +
+          "the node resolves DM recipients by that prefix",
+      );
+    }
+  }
+}
+
 function createAbortError(reason: unknown): Error {
   if (reason instanceof Error) {
     return reason;
@@ -58,12 +101,9 @@ function raceSendTextMessage(
   pubkey: Uint8Array,
   chunk: string,
   signal: AbortSignal | undefined,
-  txtType?: number,
 ): Promise<{ expectedAckCrc?: number; estTimeout?: number }> {
-  const sendPromise =
-    txtType !== undefined
-      ? connection.sendTextMessage(pubkey, chunk, txtType)
-      : connection.sendTextMessage(pubkey, chunk);
+  // DMs always go out as Plain (#128).
+  const sendPromise = connection.sendTextMessage(pubkey, chunk);
   if (!signal) {
     return sendPromise;
   }
@@ -140,14 +180,28 @@ type SendMeshcoreResult = {
 // on the wire; chunking larger silently loses each chunk's tail at the joins.
 export const MESHCORE_WIRE_CHUNK_LIMIT = 127;
 
-// SignedPlain (txtType 2) payloads begin with a 4-byte sender_prefix field
-// inside the wire text frame. The library passes the supplied text through to
-// sendCommandSendTxtMsg unchanged; whether the node firmware prepends the
-// prefix automatically or expects the caller to reserve the first 4 bytes is
-// not statically provable. Shrink the effective text budget conservatively.
-// TODO: verify with a live SignedPlain DM that the recipient parses the prefix
-// correctly (issue #40).
-const MESHCORE_SIGNED_PLAIN_PREFIX_LENGTH = 4;
+// outboundSignedPlain is deprecated and ignored (#128). The companion
+// firmware only sends PLAIN, CLI_DATA and CLI_COMMAND for CMD_SEND_TXT_MSG and
+// answers txt_type 2 with ERR_CODE_UNSUPPORTED_CMD (meshcore-dev/MeshCore
+// examples/companion_radio/MyMesh.cpp, also companion v1.16.0), so every DM
+// would fail. SignedPlain is a room-server relay frame whose 4 bytes are the
+// author's key prefix, not a signature. DMs always go out as Plain.
+const outboundSignedPlainWarned = new Set<string>();
+
+function warnOutboundSignedPlainIgnored(accountId: string): void {
+  if (outboundSignedPlainWarned.has(accountId)) {
+    return;
+  }
+  outboundSignedPlainWarned.add(accountId);
+  console.warn(
+    `[meshcore] [${accountId}] outboundSignedPlain is deprecated and ignored: companion firmware rejects SignedPlain sends, so DMs go out as Plain. Remove the setting.`,
+  );
+}
+
+/** @internal Reset the once-per-account deprecation warning; tests only. */
+export function _resetOutboundSignedPlainWarningForTests(): void {
+  outboundSignedPlainWarned.clear();
+}
 
 function recordMeshcoreOutboundActivity(accountId: string): void {
   try {
@@ -325,17 +379,14 @@ export function chunkMeshcoreOutboundText(
   text: string,
   config: Pick<
     MeshcoreAccountConfig,
-    "textChunkLimit" | "outboundSignedPlain" | "chunkNumbering"
+    "textChunkLimit" | "chunkNumbering"
   >,
 ): string[] {
   // Values above the firmware cap are clamped in both paths.
-  const plainChunkLimit = Math.min(
+  const chunkLimit = Math.min(
     config.textChunkLimit ?? MESHCORE_WIRE_CHUNK_LIMIT,
     MESHCORE_WIRE_CHUNK_LIMIT,
   );
-  const chunkLimit = config.outboundSignedPlain === true
-    ? Math.max(1, plainChunkLimit - MESHCORE_SIGNED_PLAIN_PREFIX_LENGTH)
-    : plainChunkLimit;
   return chunkTextWithNumbering(text, chunkLimit, config.chunkNumbering ?? true);
 }
 
@@ -364,7 +415,9 @@ export async function sendMessageMeshcore(
   }
 
   const target = resolveTarget(to, opts);
-  const outboundSignedPlain = account.config.outboundSignedPlain === true;
+  if (account.config.outboundSignedPlain === true) {
+    warnOutboundSignedPlainIgnored(account.accountId);
+  }
   const chunks = chunkMeshcoreOutboundText(text, account.config);
   if (chunks.length === 0) {
     throw new Error("Message must be non-empty for MeshCore sends");
@@ -398,6 +451,16 @@ export async function sendMessageMeshcore(
   // one that might still be sitting in the account registry. Unresolved,
   // ambiguous, or stale (cache-only) targets fail without session charge.
   const pubkey = nodeIdToPubkey(nodeId, account.accountId, handle);
+  // The companion firmware resolves a DM recipient by the first 6 key bytes
+  // only. A full-key target is refused (without session charge) when another
+  // live contact shares that prefix, so the node cannot address the wrong peer.
+  // The live snapshot is only as fresh as the last contact sync: a contact the
+  // node adds later (0x8A new-advert push) lands in the account contact book
+  // only, so that book is checked too.
+  assertUnambiguousDmWirePrefix(pubkey, [
+    ...(handle.contacts ?? []),
+    ...getContactBookEntries(account.accountId),
+  ]);
 
   // Final-cost admission after target resolution and before the first actual
   // radio frame, always before the old account guard. Pairing is exempt.
@@ -413,8 +476,6 @@ export async function sendMessageMeshcore(
     });
   }
 
-  // Only DMs may be signed; groups are receive-only and stay Plain.
-  const txtType = outboundSignedPlain ? 2 : undefined;
 
   const pacingConfig = resolveSendPacingConfig(
     account.config.sendPacing as Record<string, unknown> | undefined,
@@ -514,7 +575,6 @@ export async function sendMessageMeshcore(
               pubkey,
               chunk,
               abortController.signal,
-              txtType,
             );
             lastMessageId = String(response.expectedAckCrc ?? response.estTimeout ?? Date.now());
             lastAckCode = response.expectedAckCrc;
