@@ -43,6 +43,22 @@ describe("classifyMeshcoreChannelSecret (#131)", () => {
     );
   });
 
+  it("detects a hashtag key from the raw name even when display cleanup would change it", () => {
+    for (const raw of [" #spaced ", "#tab\there", "#" + "x".repeat(40)]) {
+      const key = hashtagKey(raw);
+      expect(classifyMeshcoreChannelSecret({ name: raw, secret: key })).toBe("hashtag");
+      const label = labelMeshcoreChannel({ index: 1, name: raw, secret: key });
+      expect(label.keyClass).toBe("hashtag");
+      expect(label.access).toBe("open");
+      expect(label.name).toBe(cleanMeshcoreChannelName(raw));
+    }
+    // NUL padding from the fixed 32 byte name field is ignored for hashing.
+    expect(classifyMeshcoreChannelSecret({ name: "#test\u0000\u0000", secret: HASHTAG_TEST_KEY })).toBe(
+      "hashtag",
+    );
+    expect(classifyMeshcoreChannelSecret({ name: 42, secret: HASHTAG_TEST_KEY })).toBe("private");
+  });
+
   it("does not call a key hashtag-derived when it belongs to another name", () => {
     expect(classifyMeshcoreChannelSecret({ name: "#other", secret: HASHTAG_TEST_KEY })).toBe("private");
   });

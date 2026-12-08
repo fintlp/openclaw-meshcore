@@ -96,13 +96,28 @@ function readSecret(raw: unknown): Uint8Array | undefined {
   }
 }
 
-/** Names whose SHA-256 could be the hashtag key: as given, with a leading "#", and lower case. */
-function hashtagCandidates(name: string): string[] {
-  if (!name) {
+/**
+ * Names whose SHA-256 could be the hashtag key: as given, with a leading "#",
+ * and lower case. Tried on the raw name from the node (only NUL padding
+ * removed) and on the cleaned display name, so a stored name with spaces or
+ * other characters the display cleanup strips is still detected.
+ */
+function hashtagCandidates(rawName: unknown): string[] {
+  if (typeof rawName !== "string") {
     return [];
   }
-  const base = name.startsWith("#") ? name : `#${name}`;
-  return Array.from(new Set([name, base, base.toLowerCase()]));
+  const names = new Set([rawName, rawName.replace(/\u0000+$/u, ""), cleanMeshcoreChannelName(rawName)]);
+  const out = new Set<string>();
+  for (const name of names) {
+    if (!name) {
+      continue;
+    }
+    const base = name.startsWith("#") ? name : `#${name}`;
+    out.add(name);
+    out.add(base);
+    out.add(base.toLowerCase());
+  }
+  return Array.from(out);
 }
 
 /**
@@ -110,7 +125,8 @@ function hashtagCandidates(name: string): string[] {
  * its own reference afterwards. Never throws.
  */
 export function classifyMeshcoreChannelSecret(params: {
-  name: string;
+  /** Raw name as the node reports it; it is not cleaned before hashing. */
+  name: unknown;
   secret: unknown;
 }): MeshcoreChannelKeyClass {
   const secret = readSecret(params.secret);
@@ -155,8 +171,9 @@ export function labelMeshcoreChannel(params: {
   name: unknown;
   secret: unknown;
 }): MeshcoreChannelLabel {
+  // Classify on the raw name; clean it only for display.
+  const keyClass = classifyMeshcoreChannelSecret({ name: params.name, secret: params.secret });
   const name = cleanMeshcoreChannelName(params.name);
-  const keyClass = classifyMeshcoreChannelSecret({ name, secret: params.secret });
   return { index: params.index, name, keyClass, access: accessForKeyClass(keyClass) };
 }
 
