@@ -21,6 +21,10 @@ Fixed
 - The "connected to MeshCore" line now reaches gateway.log. It used the plugin logger, whose info lines do not get there, so the log showed no sign of a successful connect. It now uses console.log, like openclaw-meshtastic.
 - Disconnect no longer leaves a 3 second timer running. The socket close is synchronous, so the timeout race around it is gone.
 
+Docs
+
+- New README section "Network exposure": the TCP companion port has no login and stock builds allow private-key export, so the node belongs on an isolated network segment. The encryption note now states the protocol plainly (X25519 over the Ed25519 identity keys, AES-128 ECB, 2-byte MAC, no replay protection), and the SignedPlain text no longer calls the author's key prefix "signature bytes" (#129).
+
 ## 2026.12.3 - 2026-12-07
 
 Fixed
