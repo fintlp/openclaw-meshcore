@@ -1,21 +1,21 @@
 # Use cases & recipes
 
-What to actually do with a mesh-reachable agent — each recipe names the scenario, the config that makes it work, what the agent can and cannot do in it, and where to read next. The README's "What you can do with it" is the pitch; this is the cookbook.
+What to actually do with a mesh-reachable agent: each recipe names the scenario, the config that makes it work, what the agent can and cannot do in it, and where to read next. The README's "What you can do with it" is the pitch; this is the cookbook.
 
-Agent-facing note: the same recipes live in compressed form in the bundled meshcore-connect skill (what a fresh OpenClaw instance reads when a user asks for mesh ideas). Keep the two in sync — they live in the same repo for exactly that reason.
+Agent-facing note: the same recipes live in compressed form in the bundled meshcore-connect skill (what a fresh OpenClaw instance reads when a user asks for mesh ideas). Keep the two in sync: they live in the same repo for exactly that reason.
 
 ---
 
 ## 1. Off-grid messaging assistant (the default)
 
-Your agent — same one that knows your notes, calendar, home automation — answering DMs from a EUR 25 LoRa handheld with no internet in the path.
+Your agent (same one that knows your notes, calendar, home automation) answering DMs from a EUR 25 LoRa handheld with no internet in the path.
 
 ~~~jsonc
 // nothing to configure beyond onboarding
 { "channels": { "meshcore": { "host": "192.168.1.20", "dmPolicy": "pairing" } } }
 ~~~
 
-- **Can:** full agent session per admitted peer (tools, memory, skills — whatever your agent has).
+- **Can:** full agent session per admitted peer (tools, memory, skills, whatever your agent has).
 - **Cannot:** speak in group channels (code-enforced); reach a peer the node cannot hear.
 - **Read next:** docs/AGENT-SCOPING.md before letting strangers past pairing.
 
@@ -27,13 +27,13 @@ When the internet dies, the mesh does not. A powered node in the attic keeps the
 {
   "channels": { "meshcore": {
     "host": "192.168.1.20",
-    "sendRetry": { "enabled": true, "maxAttempts": 3 }   // durability is on by default — the point of this recipe
+    "sendRetry": { "enabled": true, "maxAttempts": 3 }   // durability is on by default, the point of this recipe
   } }
 }
 ~~~
 
 - **Can:** survive gateway updates/crashes mid-conversation (undispatched inbound messages replay at-least-once), retransmit DMs the mesh never confirmed.
-- **Cannot:** receive anything while the gateway itself is down — durability covers the receive-to-dispatch gap, not a dead gateway. Pair with a UPS for the full story.
+- **Cannot:** receive anything while the gateway itself is down, durability covers the receive-to-dispatch gap, not a dead gateway. Pair with a UPS for the full story.
 - **Read next:** README durability + sendRetry sections.
 
 ## 3. Unattended-node & repeater monitor
@@ -51,21 +51,21 @@ A node on a hill (or in the attic) you can interrogate: how is it doing, what do
 }
 ~~~
 
-- **Can:** keep a digest log of heard channel traffic that you can ask the agent to summarize, and answer your DMs about it (a full agent session per paired peer). The native `!status` / `!neighbours` / `!rstatus` / `!trace` commands are default-deny in this release, so they do not answer — see README "DM commands".
-- **Cannot:** manage a repeater that refuses remote ops (firmware-dependent); transmit to the channel it monitors — the plugin never transmits to a group in any policy or mode.
-- **Note:** group monitoring is opt-in (default `groupPolicy: "disabled"`); this recipe deliberately enables it in digest mode. The digest stores full message text on disk in plain JSON — treat `meshcore-group-log.jsonl` as sensitive.
+- **Can:** keep a digest log of heard channel traffic that you can ask the agent to summarize, and answer your DMs about it (a full agent session per paired peer). The native `!status` / `!neighbours` / `!rstatus` / `!trace` commands are default-deny in this release, so they do not answer: see README "DM commands".
+- **Cannot:** manage a repeater that refuses remote ops (firmware-dependent); transmit to the channel it monitors, the plugin never transmits to a group in any policy or mode.
+- **Note:** group monitoring is opt-in (default `groupPolicy: "disabled"`); this recipe deliberately enables it in digest mode. The digest stores full message text on disk in plain JSON: treat `meshcore-group-log.jsonl` as sensitive.
 - **Read next:** README "DM commands"; telemetry roadmap is issue #13.
 
 ## 4. Field-expedition comms hub
 
-Gateway at base camp, handhelds in the field. Everyone DMs the hub; the hub answers in DM — weather, schedules, "where is everybody".
+Gateway at base camp, handhelds in the field. Everyone DMs the hub; the hub answers in DM: weather, schedules, "where is everybody".
 
 ~~~jsonc
 {
   "channels": { "meshcore": {
     "host": "<base-camp-node>",
     "dmPolicy": "pairing",
-    // group monitoring stays off (opt-in, default "disabled") — to also listen:
+    // group monitoring stays off (opt-in, default "disabled"): to also listen:
     // "groupPolicy": "allowlist", "groups": { "channel:0": {} }, "groupMonitorMode": "digest"
     "sendPacing": { "mode": "ack" }
   } }
@@ -73,7 +73,7 @@ Gateway at base camp, handhelds in the field. Everyone DMs the hub; the hub answ
 ~~~
 
 - **Can:** brief N people independently at DM pace; remember per-person context across the trip (sessions per sender).
-- **Cannot:** broadcast to the group at once (by design — and on a busy expedition channel, you do not want it to).
+- **Cannot:** broadcast to the group at once (by design, and on a busy expedition channel, you do not want it to).
 - **Read next:** README "Safety by default".
 
 ## 5. Festival / mesh-community bot
@@ -90,21 +90,21 @@ A pairing-gated assistant on your event's mesh. Strangers get a challenge; you a
 }
 ~~~
 
-- **Can:** greet (capped pairing auto-replies), answer approved guests fully, prove to the crowd it cannot spam the public channel — that boundary is code, not a promise.
+- **Can:** greet (capped pairing auto-replies), answer approved guests fully, prove to the crowd it cannot spam the public channel, that boundary is code, not a promise.
 - **Cannot:** be a public-address bot (see recipe 4); lift the three-new-challenge pairing budget or its size-aware radio partition for strangers (by design).
 - **Read next:** docs/AGENT-SCOPING.md layers 1-2.
 
 ## 6. Cross-channel bridge (the quiet superpower)
 
-A DM from the mesh can produce effects on any other OpenClaw channel the agent has — the reply can land on WhatsApp, the note in Obsidian, the reminder in iCloud.
+A DM from the mesh can produce effects on any other OpenClaw channel the agent has: the reply can land on WhatsApp, the note in Obsidian, the reminder in iCloud.
 
 ~~~jsonc
 // no meshcore-specific config; this is the agent using its normal tools
 ~~~
 
-- **Can:** "text my partner that I am at the trailhead" from a node with no SIM — the agent relays through its other channels.
+- **Can:** "text my partner that I am at the trailhead" from a node with no SIM, the agent relays through its other channels.
 - **Cannot:** bypass the other channels' own policies (WhatsApp allowlists etc. still apply); do any of this for unpaired strangers.
-- **Read next:** docs/AGENT-SCOPING.md — this power is exactly why layer 1 exists.
+- **Read next:** docs/AGENT-SCOPING.md. This power is exactly why layer 1 exists.
 
 ## 7. Node map on demand ("show me the mesh")
 
