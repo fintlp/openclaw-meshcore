@@ -110,7 +110,7 @@ Class: **S** security (who can reach the agent or what it may do), **A** airtime
 | `contactBookMaxEntries` | `500` | Cap on the stored contact book of other people's nodes | P |
 | `transport`, `host`, `port`, `channels` | `"tcp"`, port 5000 | How the gateway reaches the node (TCP is the only transport), and which channel slots it listens on. A wrong value takes the channel down | C |
 | `enabled` | `true` | Switches the whole channel off and on. Off stops receiving and sending on this node | C |
-| `accounts`, `defaultAccount` | none | More node connections. Each named account inherits the top-level settings and can override them for itself | C |
+| `accounts`, `defaultAccount` | none | More node connections. Each named account inherits the top-level settings and can override them for itself. `durability`, `sessionSendRateLimit`, `inboundTurnBudget`, `airtimeBudget` and `groupLog` merge field by field; any other object set on an account, such as `sendRateLimit`, `sendPacing` or `sendRetry`, replaces the top-level one as a whole | C |
 | `outboundSignedPlain` | `false` | Deprecated and ignored. The companion firmware sends DMs only as Plain | - |
 | `name`, `defaultTo`, `mentionPatterns`, `markdown`, `historyLimit`, `dmHistoryLimit`, `contextVisibility`, `dms`, `responsePrefix`, `mediaMaxMb` | host defaults | Standard OpenClaw channel settings, handled by the host. See the README configuration table | - |
 
