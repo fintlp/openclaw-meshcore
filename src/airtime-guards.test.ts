@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MeshcoreConfigSchema } from "./config-schema.js";
 import {
   AIRTIME_BUDGET_DEFAULTS,
   airtimeUsedMs,
@@ -98,3 +99,21 @@ describe("startNodeAirtimeSampler", () => {
     expect(startNodeAirtimeSampler({ connection: {}, accountId: "s4" })).toBeTypeOf("function");
   });
 });
+
+describe("loosening the limits", () => {
+  afterEach(() => clearAirtimeState());
+
+  it("accepts values above the EU868 defaults, up to 100, in config and at runtime", () => {
+    const loose = resolveAirtimeBudget({ dutyCyclePercent: 50, nodeCeilingPercent: 60, floodWeight: 1 });
+    expect(loose).toMatchObject({ dutyCyclePercent: 50, nodeCeilingPercent: 60, floodWeight: 1 });
+    recordNodeTxCounter("default", 0, NOW - 30 * 60_000);
+    recordNodeTxCounter("default", 1_440, NOW); // 40% of an hour
+    expect(() => assertAirtimeBudget({ ...base, budget: loose, packetMs: [600_000], now: NOW })).not.toThrow();
+    expect(
+      MeshcoreConfigSchema.safeParse({ airtimeBudget: { dutyCyclePercent: 100, nodeCeilingPercent: 100, floodWeight: 1 } })
+        .success,
+    ).toBe(true);
+    expect(MeshcoreConfigSchema.safeParse({ airtimeBudget: { dutyCyclePercent: 101 } }).success).toBe(false);
+  });
+});
+
