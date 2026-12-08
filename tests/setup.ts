@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach } from "vitest";
+import { clearAirtimeState } from "../src/airtime-budget.js";
 import { clearTurnBudgetState } from "../src/turn-budget.js";
 
 const inheritedTmpdir = process.env.TMPDIR ?? tmpdir();
@@ -63,4 +64,5 @@ export const testTmpDir = tmpDir;
 // so suites that dispatch many turns from one sender stay independent.
 beforeEach(() => {
   clearTurnBudgetState();
+  clearAirtimeState();
 });

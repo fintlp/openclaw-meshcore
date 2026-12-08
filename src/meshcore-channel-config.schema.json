@@ -487,6 +487,25 @@
         "session"
       ]
     },
+    "airtimeBudget": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "dutyCyclePercent": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "windowMs": {
+          "type": "integer",
+          "minimum": 60000,
+          "maximum": 86400000
+        }
+      },
+      "additionalProperties": false
+    },
     "inboundTurnBudget": {
       "type": "object",
       "properties": {
@@ -1026,6 +1045,25 @@
               "digest",
               "session"
             ]
+          },
+          "airtimeBudget": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "dutyCyclePercent": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 100
+              },
+              "windowMs": {
+                "type": "integer",
+                "minimum": 60000,
+                "maximum": 86400000
+              }
+            },
+            "additionalProperties": false
           },
           "inboundTurnBudget": {
             "type": "object",
@@ -1635,6 +1673,25 @@
             "digest",
             "session"
           ]
+        },
+        "airtimeBudget": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "dutyCyclePercent": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            },
+            "windowMs": {
+              "type": "integer",
+              "minimum": 60000,
+              "maximum": 86400000
+            }
+          },
+          "additionalProperties": false
         },
         "inboundTurnBudget": {
           "type": "object",

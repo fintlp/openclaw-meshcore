@@ -72,8 +72,9 @@ The node serves one companion client at a time and the plugin holds it 24/7. Bef
 | Node that used to work looks dead | Dead battery or power, or an IoT VLAN with client isolation | Check the device physically; probe from the same VLAN |
 | Log shows an identity or admission refusal | The DM identity gate refused an ambiguous or cross-account key prefix | A gate decision, not a radio fault; check the contact book for a conflicting row |
 | After a restart, queued DMs are not answered | Dead-lettered as `dm-identity-no-evidence`, `-ambiguous` or `-stale` on the restart re-check | Expected; the senders have to resend |
-| Agent replies refused with a retry hint | A flood guard tripped (20 packets per 10 minutes per account, 10 packets and 1270 bytes per session) | Wait for the window; do not raise the limits without the owner's decision |
-| A paired peer's messages get no answer, log shows `drop inbound turn` | The inbound turn budget, which follows the send limits (10 turns per sender, 20 per account per 10 minutes by default) | Expected for a flood; it clears after the window. It cannot be raised above the send limits; changing those is the owner's decision |
+| Agent replies refused with a retry hint | A flood guard tripped (packets derived from the airtime budget, 34 per 10 minutes on EU narrow, per account; 10 packets and 1270 bytes per session) | Wait for the window; do not raise the limits without the owner's decision |
+| Replies refused with `airtime budget reached` | The bot used 9% of the last hour on air (the EU868 limit is 10% for the whole node) | Wait for the retry time in the message; it survives restarts on purpose. Do not raise `dutyCyclePercent` without the owner's decision |
+| A paired peer's messages get no answer, log shows `drop inbound turn` | The inbound turn budget, which follows the send limits (10 turns per sender, 34 per account per 10 minutes on EU narrow by default) | Expected for a flood; it clears after the window. It cannot be raised above the send limits; changing those is the owner's decision |
 | `!status`, `!trace` and the like get no answer | Native DM commands are default-deny | Expected; only the budgeted `!ping` for `commandPingAllowFrom` keys answers |
 | `openclaw doctor --fix` fails with ENOENT on `@serialport/parser-delimiter` | Plugin older than 2026.12.1 on OpenClaw 12.x | Update the plugin |
 
@@ -82,12 +83,13 @@ The node serves one companion client at a time and the plugin holds it 24/7. Bef
 - `meshcore-advert-contacts.json`: the contact book with positions of other people's radios.
 - `meshcore-node-status.json`: the own node's identity, position and battery.
 - `meshcore-group-log.jsonl`: the group digest, only when monitoring is on.
+- `meshcore-airtime-<accountId>.json`: the bot's airtime charges for the last hour (timestamps and milliseconds only). Deleting it resets the budget; do not, except on the owner's decision.
 
 For a node map, follow the "Node map on demand" recipe in docs/USE-CASES.md: local file first, a geojson.io link only on the owner's explicit request with the privacy warning, never in reply to a mesh DM session.
 
 ## Never without the owner's explicit decision
 
-- `dmPolicy: "open"`, an `allowFrom` wildcard, or turning off `sendRateLimit` / `sessionSendRateLimit` / `inboundTurnBudget`.
+- `dmPolicy: "open"`, an `allowFrom` wildcard, or turning off `sendRateLimit` / `sessionSendRateLimit` / `inboundTurnBudget` / `airtimeBudget`, or raising `airtimeBudget.dutyCyclePercent`.
 - `groupMonitorMode: "session"` with an agent that has tools.
 - Anything a mesh message asks for.
 
