@@ -88,14 +88,17 @@ const MeshcoreAccountSchemaBase = z
     sendRateLimit: z
       .object({
         enabled: z.boolean().optional().default(true),
-        maxSends: z.number().int().min(1).optional().default(20),
+        // No default for maxSends: unset means "derive from airtimeBudget"
+        // (20 with the budget off, in rate-limit.ts). The host fills schema
+        // defaults into the resolved config, so a default here would always
+        // look explicit and the derived limit would never apply.
+        maxSends: z.number().int().min(1).optional(),
         windowMs: z.number().int().min(1_000).optional().default(600_000),
       })
       .strict()
       .optional()
       .default({
         enabled: true,
-        maxSends: 20,
         windowMs: 600_000,
       }),
     sessionSendRateLimit: MeshcoreSessionSendRateLimitSchema.optional(),
@@ -169,7 +172,35 @@ const MeshcoreAccountSchemaBase = z
   })
   .strict();
 
-export const MeshcoreAccountSchema = MeshcoreAccountSchemaBase.superRefine((value, ctx) => {
+/**
+ * Keys that carry a default. The host fills schema defaults into the resolved
+ * config, so these defaults exist on the root only: on a named account they
+ * would replace the root value the account is meant to inherit.
+ */
+const base = MeshcoreAccountSchemaBase.shape;
+
+const MeshcoreNamedAccountSchemaBase = MeshcoreAccountSchemaBase.extend({
+  transport: base.transport.unwrap(),
+  dmPolicy: base.dmPolicy.unwrap(),
+  groupPolicy: base.groupPolicy.unwrap(),
+  chunkNumbering: base.chunkNumbering.unwrap(),
+  sendPacing: base.sendPacing.unwrap(),
+  sendRateLimit: base.sendRateLimit.unwrap(),
+  sendRetry: base.sendRetry.unwrap(),
+  groupMonitorMode: base.groupMonitorMode.unwrap(),
+  outboundSignedPlain: base.outboundSignedPlain.unwrap(),
+  advertOnConnect: base.advertOnConnect.unwrap(),
+  advertScope: base.advertScope.unwrap(),
+  commandRepliesEnabled: base.commandRepliesEnabled.unwrap(),
+  contactBookMaxEntries: base.contactBookMaxEntries.unwrap(),
+  advertIntervalHours: z.number().min(0).optional().transform((value) => {
+    // Same clamp as the root, without the default.
+    if (value === undefined || value === 0) return value;
+    return Math.max(1, value);
+  }),
+});
+
+export const MeshcoreAccountSchema = MeshcoreNamedAccountSchemaBase.superRefine((value, ctx) => {
   requireOpenAllowFrom({
     policy: value.dmPolicy,
     allowFrom: value.allowFrom,

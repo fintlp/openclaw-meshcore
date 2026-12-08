@@ -2,7 +2,12 @@ import { Constants } from "@liamcottle/meshcore.js";
 import { startNodeAirtimeSampler } from "./node-airtime-sampler.js";
 import { resolveLoggerBackedRuntime } from "openclaw/plugin-sdk/extension-shared";
 import type { ChannelAccountSnapshot } from "openclaw/plugin-sdk/status-helpers";
-import { resolveMeshcoreAccount } from "./accounts.js";
+import { resolveMeshcoreAccount, type ResolvedMeshcoreAccount } from "./accounts.js";
+import {
+  formatMeshcoreOpenChannelWarning,
+  resolveMeshcoreAdmittedOpenChannels,
+  type MeshcoreChannelLabel,
+} from "./channel-class.js";
 import { shouldSkipConnectAdvert, startAdvertScheduler } from "./advert-scheduler.js";
 import { createAccountStatusSink } from "./channel-api.js";
 import {
@@ -376,6 +381,43 @@ export function formatInboundLogLine(params: {
     return `${meta} (${params.message.text.length} chars)`;
   }
   return `${meta}: ${params.message.text.slice(0, 80)}`;
+}
+
+const lastOpenChannelWarning = new Map<string, string>();
+
+/**
+ * Logs one warning per admitted open channel (#131). Repeated identically on
+ * every reconnect would be noise, so the same set is logged once per account
+ * per process. console.warn: child-logger lines do not reach gateway.log
+ * (issue #14) and this line is security evidence. Never throws.
+ */
+export function warnAdmittedOpenChannels(params: {
+  cfg: CoreConfig;
+  account: ResolvedMeshcoreAccount;
+  labels: readonly MeshcoreChannelLabel[] | undefined;
+  warn?: (line: string) => void;
+}): string[] {
+  try {
+    const open = resolveMeshcoreAdmittedOpenChannels(params);
+    const key = open.map((label) => `${label.index}:${label.keyClass}`).join(",");
+    if ((lastOpenChannelWarning.get(params.account.accountId) ?? "") === key) {
+      return [];
+    }
+    lastOpenChannelWarning.set(params.account.accountId, key);
+    const lines = open.map((label) => formatMeshcoreOpenChannelWarning(params.account.accountId, label));
+    const warn = params.warn ?? ((line: string) => console.warn(line));
+    for (const line of lines) {
+      warn(line);
+    }
+    return lines;
+  } catch {
+    return [];
+  }
+}
+
+/** @internal Test helper. */
+export function resetOpenChannelWarningsForTests(): void {
+  lastOpenChannelWarning.clear();
 }
 
 export function monitorMeshcoreProvider(
@@ -961,6 +1003,11 @@ export function monitorMeshcoreProvider(
     console.log(
       `[${account.accountId}] connected to MeshCore at ${formatMeshcoreEndpoint({ host: account.host, port: account.port })}`,
     );
+
+    // Open channel warning (#131): an admitted group on a channel with a
+    // publicly known key (public, hashtag-derived or zero secret). Visibility
+    // only: admission and transmit behaviour do not change.
+    warnAdmittedOpenChannels({ cfg, account, labels: handle.channels });
 
     // Start scheduled/connected adverts after the handshake (position admin
     // already applied during connect). This respects the configured scope and

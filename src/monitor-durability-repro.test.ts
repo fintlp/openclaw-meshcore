@@ -586,7 +586,7 @@ describe("monitor durability replay repros", () => {
       body: message.text,
       rawJson: JSON.stringify(message),
     });
-    expect(duplicate).toEqual({ id: intake.id, duplicate: true });
+    expect(duplicate).toEqual({ id: intake.id, duplicate: true, replay: false });
     handleMeshcoreInboundMock.mockImplementation(async (params: any) => {
       if (params.replayOf !== undefined && !params.abortSignal?.aborted) {
         params.durability.markDispatched(params.account.accountId, params.replayOf);
