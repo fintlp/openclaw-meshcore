@@ -196,6 +196,22 @@ export type MeshcoreProbe = BaseProbeResult<string> & {
     hardwareModel: string;
     batteryMv?: number;
   };
+  /**
+   * Listened mesh channels with their key label (#131). "open" means the key
+   * is publicly known (built-in public key, hashtag-derived or all-zero).
+   * Never carries key material.
+   */
+  channels?: MeshcoreProbeChannel[];
+  /** Admitted group targets on open channels, e.g. ["channel:0"]. */
+  openGroups?: string[];
+};
+
+export type MeshcoreProbeChannel = {
+  target: string;
+  name: string;
+  access: "open" | "private" | "unknown";
+  keyClass: "public-key" | "hashtag" | "zero-secret" | "private" | "unknown";
+  admitted: boolean;
 };
 
 export type { MeshcoreConfig };
