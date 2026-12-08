@@ -198,6 +198,19 @@ Group monitoring is **opt-in**: the default `groupPolicy: "disabled"` drops ever
 - `groupMonitorMode: "digest"` (default) — admitted messages are appended as JSON lines to `~/.openclaw/state/meshcore-group-log.jsonl` and **no agent session is woken** per message. Ask your agent "what has the mesh been saying?" when you want a summary.
 - `groupMonitorMode: "session"` — routes each admitted group message to an agent session like a DM. Replies still never transmit. Use only with a tool-restricted agent (see the safety section above).
 
+#### Open channels
+
+Encrypted on air does not always mean private. On connect the plugin reads each channel slot from the node and gives it one label:
+
+- `public-key`: the built-in public channel key `8b3387e9c5cdea6ac9e5edbaa115cd72`.
+- `hashtag`: the key is the first 16 bytes of SHA-256 of the name, for example `#test`. Anyone who knows or guesses the name can work it out.
+- `zero-secret`: a slot with an all-zero secret. Every node can read it.
+- `private`: any other key. `unknown` means the node sent no secret or a malformed one.
+
+The first three count as **open**: any node in range can read the channel and post there under any name. When `groupPolicy` admits a group on an open channel, the gateway logs one warning per channel at connect (not repeated on reconnect), the status summary lists it under `openGroups`, the probe shows every listened channel with its label, and the directory shows the group as `channel:0 (open)`. An admitted `unknown` channel gets the same warning with its own wording, is listed under `openGroups`, and shows in the directory as `channel:N (key unreadable)`, because the plugin cannot rule out a public key. Nothing else changes: admission works as before and groups stay receive-only.
+
+The plugin keeps only the label and the name. Each channel secret is compared once on connect, then zeroed and dropped. Secrets are never logged, kept on the connection, or written to disk.
+
 In every policy and every mode the plugin **never transmits to a group** — monitoring only changes inbound routing.
 
 Example digest line:

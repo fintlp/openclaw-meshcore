@@ -230,6 +230,26 @@ builds allow private-key export. Anyone who can reach the port can take over
 the node's identity. Isolate the node on the network so only the gateway host
 reaches port 5000 (see the README section "Network exposure").
 
+### Open channels and channel secrets
+
+MeshCore channels share one 16 byte secret per slot. The built-in public
+channel key, hashtag keys (first 16 bytes of SHA-256 of "#name") and all-zero
+secrets are known to everyone, so traffic on those channels is public and the
+sender name is not proof of anything (meshcore-dev/MeshCore
+`docs/companion_protocol.md`). On connect the plugin labels each slot as
+`public-key`, `hashtag`, `zero-secret`, `private` or `unknown` (missing or
+malformed data). When `groupPolicy` admits a group on an open channel, the
+gateway logs a warning, and status and the directory mark the group "open".
+An admitted `unknown` channel is treated the same way (fail closed), since the
+plugin cannot rule out a public key.
+This adds visibility only. Group traffic never carries commands and groups stay
+receive-only (#131).
+
+The plugin does not keep channel secrets. Each secret from the node is copied,
+compared, zeroed and dropped during connect. Only the slot index, the name and
+the label stay in memory. Secrets are never logged, put in status or probe
+output, or written to disk.
+
 ### Data at rest
 
 The inbound durability log (issue #48, default on) stores admitted message
