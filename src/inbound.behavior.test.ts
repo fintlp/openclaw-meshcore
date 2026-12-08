@@ -1764,7 +1764,7 @@ describe("group tool-policy route and command activation hardening", () => {
     setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRun) as never);
     shouldHandleTextCommandsMock.mockReturnValue(true);
     hasControlCommandMock.mockImplementation((body) => body.startsWith("/status"));
-    matchesMentionPatternsMock.mockImplementation((body) => body.includes("@verax"));
+    matchesMentionPatternsMock.mockImplementation((body) => body.includes("@mybot"));
     const onAdmittedGroup = vi.fn();
     const account = params.disabled
       ? createAccount({
@@ -1841,16 +1841,16 @@ describe("group tool-policy route and command activation hardening", () => {
   });
 
   it("dispatches a genuinely mentioned slash command as plain text with command authority suppressed", async () => {
-    const r = await runGroupCommand({ text: "/status @verax", mentioned: true });
+    const r = await runGroupCommand({ text: "/status @mybot", mentioned: true });
 
     expect(r.inboundRun).toHaveBeenCalledTimes(1);
     const inbound = r.inboundRun.mock.calls[0][0];
     const turn = inbound.adapter.resolveTurn();
     expect(turn.ctxPayload).toEqual(
       expect.objectContaining({
-        Body: "/status @verax",
-        RawBody: "/status @verax",
-        CommandBody: "/status @verax",
+        Body: "/status @mybot",
+        RawBody: "/status @mybot",
+        CommandBody: "/status @mybot",
         CommandAuthorized: false,
         CommandInterpretationSuppressed: true,
         GroupSubject: "channel:0",
@@ -1862,11 +1862,11 @@ describe("group tool-policy route and command activation hardening", () => {
   });
 
   it("keeps digest mode as one admitted entry with no route or agent turn", async () => {
-    const r = await runGroupCommand({ text: "/status @verax", mentioned: true, digest: true });
+    const r = await runGroupCommand({ text: "/status @mybot", mentioned: true, digest: true });
 
     expect(r.onAdmittedGroup).toHaveBeenCalledTimes(1);
     expect(r.onAdmittedGroup).toHaveBeenCalledWith(
-      expect.objectContaining({ text: "/status @verax", isGroup: true }),
+      expect.objectContaining({ text: "/status @mybot", isGroup: true }),
     );
     expect(r.inboundRun).not.toHaveBeenCalled();
     expect(resolveAgentRoute).not.toHaveBeenCalled();
@@ -1874,7 +1874,7 @@ describe("group tool-policy route and command activation hardening", () => {
 
   it("keeps a disabled group from both digest intake and agent dispatch", async () => {
     const r = await runGroupCommand({
-      text: "/status @verax",
+      text: "/status @mybot",
       mentioned: true,
       disabled: true,
       digest: true,
@@ -2204,7 +2204,7 @@ describe("issue #77: inbound group lookups use the host-aware group map", () => 
       "meshcore: drop channel channel:0 (missing-mention)",
     );
     matchesMentionPatternsMock.mockReturnValue(true);
-    const mentioned = await run(config, "@verax hello");
+    const mentioned = await run(config, "@mybot hello");
     expect(mentioned.inboundRun).toHaveBeenCalledTimes(1);
   });
 

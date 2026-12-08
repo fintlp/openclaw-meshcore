@@ -7,7 +7,7 @@
 export type CorpusEntry = { text: string; spaces: boolean; combining: boolean };
 
 export const UNICODE_CORPUS: Record<string, CorpusEntry> = {
-  german: { text: "Grüße aus Weinitzen! Über Österreichs Hügel weht Föhn, die Straße nach Graz ist frei.", spaces: true, combining: false },
+  german: { text: "Grüße aus dem Tal! Über die Hügel weht Föhn, die Straße zum Pass ist frei.", spaces: true, combining: false },
   french: { text: "Voix ambiguë d'un cœur qui, au zéphyr, préfère les jattes de kiwis.", spaces: true, combining: false },
   polish: { text: "Zażółć gęślą jaźń. Pchnąć w tę łódź jeża lub ośm skrzyń fig.", spaces: true, combining: false },
   czech: { text: "Příliš žluťoučký kůň úpěl ďábelské ódy.", spaces: true, combining: false },
