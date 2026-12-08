@@ -508,6 +508,22 @@
               "session"
             ]
           },
+          "groupLog": {
+            "type": "object",
+            "properties": {
+              "retentionHours": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8760
+              },
+              "maxBytes": {
+                "type": "integer",
+                "minimum": 65536,
+                "maximum": 104857600
+              }
+            },
+            "additionalProperties": false
+          },
           "advertOnConnect": {
             "default": false,
             "type": "boolean"
@@ -1024,6 +1040,22 @@
                     "session"
                   ]
                 },
+                "groupLog": {
+                  "type": "object",
+                  "properties": {
+                    "retentionHours": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8760
+                    },
+                    "maxBytes": {
+                      "type": "integer",
+                      "minimum": 65536,
+                      "maximum": 104857600
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "commandRepliesEnabled": {
                   "default": true,
                   "type": "boolean"
@@ -1250,8 +1282,12 @@
           "help": "Override the node's advertised longitude in decimal degrees (-180..180). Both Advertised Latitude and Advertised Longitude must be set to apply; difference must exceed 1e-5° from the node's current position."
         },
         "groupMonitorMode": {
-          "label": "Group Monitor Mode",
-          "help": "\"digest\" (default) writes admitted group messages to state/meshcore-group-log.jsonl without waking sessions. \"session\" routes them to agent sessions as before. Groups remain receive-only in both modes."
+          "label": "MeshCore Group Monitor Mode",
+          "help": "\"digest\" (default) writes admitted channel messages to state/meshcore-group-log.jsonl without waking an agent session. \"session\" routes each one to an agent session. Only applies when groupPolicy admits channel traffic (default \"disabled\")."
+        },
+        "groupLog": {
+          "label": "MeshCore Group Log Limits",
+          "help": "Digest log limits. retentionHours (default 72) drops older entries; maxBytes (default 5242880, 5 MiB) drops the oldest entries when the file grows past it. The log keeps full message text on disk, readable by the gateway user only."
         },
         "advertOnConnect": {
           "label": "Advert on Connect",
