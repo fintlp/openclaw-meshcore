@@ -99,6 +99,15 @@ const MeshcoreAccountSchemaBase = z
         windowMs: 600_000,
       }),
     sessionSendRateLimit: MeshcoreSessionSendRateLimitSchema.optional(),
+    inboundTurnBudget: z
+      .object({
+        enabled: z.boolean().optional(),
+        perSender: z.number().int().min(1).max(1_000).optional(),
+        perAccount: z.number().int().min(1).max(10_000).optional(),
+        windowMs: z.number().int().min(10_000).max(86_400_000).optional(),
+      })
+      .strict()
+      .optional(),
     sendRetry: z
       .object({
         enabled: z.boolean().optional().default(false),

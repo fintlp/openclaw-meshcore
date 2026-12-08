@@ -73,6 +73,10 @@ export const meshcoreChannelConfigUiHints = {
     label: "Advertised Longitude",
     help: "Override the node's advertised longitude in decimal degrees (-180..180). Both Advertised Latitude and Advertised Longitude must be set to apply; difference must exceed 1e-5° from the node's current position.",
   },
+  inboundTurnBudget: {
+    label: "MeshCore Inbound Turn Budget",
+    help: "Caps admitted agent turns. Default on and derived from the airtime budget: perSender = sessionSendRateLimit.maxSends, perAccount = sendRateLimit.maxSends, each over its own window (10 and 20 per 10 minutes by default). perSender, perAccount and windowMs can only make it tighter. Over budget, a message is dropped with one log line per sender and window: no agent turn, no reply, no airtime. Replays after a restart are not charged.",
+  },
   groupMonitorMode: {
     label: "MeshCore Group Monitor Mode",
     help: '"digest" (default) writes admitted channel messages to state/meshcore-group-log.jsonl without waking an agent session. "session" routes each one to an agent session. Only applies when groupPolicy admits channel traffic (default "disabled").',

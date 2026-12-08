@@ -1,3 +1,5 @@
+import { resolveSessionSendRateLimitConfig } from "./session-rate-limit.js";
+import { chargeInboundTurn, resolveTurnBudget, type AirtimeTurnLimits } from "./turn-budget.js";
 import {
   createChannelInboundEnvelopeBuilderAsync,
   logInboundDrop,
@@ -209,6 +211,25 @@ function validDmApprovals(params: {
     });
   }
   return [...partition.canonical, ...(wildcard ? ["*"] : [])];
+}
+
+/**
+ * The airtime budget the inbound turn budget derives from: every answered
+ * turn costs at least one packet, so the per-session send limit caps turns
+ * per sender and the account send limit caps turns per account.
+ */
+function airtimeTurnLimits(cfg: {
+  sendRateLimit?: unknown;
+  sessionSendRateLimit?: unknown;
+}): AirtimeTurnLimits {
+  const account = resolveSendRateLimitConfig(cfg.sendRateLimit as Record<string, unknown> | undefined);
+  const session = resolveSessionSendRateLimitConfig(
+    cfg.sessionSendRateLimit as Record<string, unknown> | undefined,
+  );
+  return {
+    sender: session.enabled ? { max: session.maxSends, windowMs: session.windowMs } : undefined,
+    account: account.enabled ? { max: account.maxSends, windowMs: account.windowMs } : undefined,
+  };
 }
 
 export async function handleMeshcoreInbound(params: {
@@ -658,6 +679,29 @@ export async function handleMeshcoreInbound(params: {
       store.markDispatched(account.accountId, params.replayOf);
     }
     return;
+  }
+
+  // Inbound turn budget (backlog row 9): cap admitted agent turns per sender
+  // and per account. Live traffic only; a replay was charged when it arrived.
+  // Over budget the message is dropped before routing and durability intake:
+  // no turn, no reply, no airtime.
+  if (params.replayOf === undefined) {
+    const budgetDecision = chargeInboundTurn({
+      accountId: account.accountId,
+      senderKey: message.senderNodeId,
+      budget: resolveTurnBudget(account.config.inboundTurnBudget, airtimeTurnLimits(account.config)),
+    });
+    if (!budgetDecision.allowed) {
+      if (budgetDecision.log) {
+        runtime.log?.(
+          "meshcore: drop inbound turn (" + budgetDecision.scope + " budget) account=" + account.accountId +
+            " fingerprint=" + fingerprintNodeId(message.senderNodeId) +
+            " retryAfterMs=" + budgetDecision.retryAfterMs +
+            " (further drops for this sender are not logged in this window)",
+        );
+      }
+      return;
+    }
   }
 
   const peerId = message.isGroup ? message.target : message.senderNodeId;

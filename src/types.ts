@@ -74,6 +74,13 @@ export type MeshcoreAccountConfig = {
   advertLon?: number;
   /** Group/broadcast monitoring mode. "digest" appends admitted group messages to a JSONL log without waking sessions (default). "session" routes them to agent sessions as before. */
   groupMonitorMode?: "digest" | "session";
+  /** Cap on admitted agent turns. Default on, derived from the send limits (sessionSendRateLimit per sender, sendRateLimit per account); explicit values can only tighten it. */
+  inboundTurnBudget?: {
+    enabled?: boolean;
+    perSender?: number;
+    perAccount?: number;
+    windowMs?: number;
+  };
   /** Digest log limits (digest mode only). Defaults: 72 hours, 5 MiB per account file. */
   groupLog?: {
     /** Drop entries older than this many hours (default 72). */

@@ -487,6 +487,30 @@
         "session"
       ]
     },
+    "inboundTurnBudget": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "perSender": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "perAccount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "windowMs": {
+          "type": "integer",
+          "minimum": 10000,
+          "maximum": 86400000
+        }
+      },
+      "additionalProperties": false
+    },
     "groupLog": {
       "type": "object",
       "properties": {
@@ -1018,6 +1042,30 @@
               "digest",
               "session"
             ]
+          },
+          "inboundTurnBudget": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "perSender": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "perAccount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              },
+              "windowMs": {
+                "type": "integer",
+                "minimum": 10000,
+                "maximum": 86400000
+              }
+            },
+            "additionalProperties": false
           },
           "groupLog": {
             "type": "object",
@@ -1619,6 +1667,30 @@
             "digest",
             "session"
           ]
+        },
+        "inboundTurnBudget": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "perSender": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "perAccount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "windowMs": {
+              "type": "integer",
+              "minimum": 10000,
+              "maximum": 86400000
+            }
+          },
+          "additionalProperties": false
         },
         "groupLog": {
           "type": "object",
