@@ -220,6 +220,12 @@ Hardening follow-up: DM ingress matching still includes `senderName` as a
 compatibility candidate, although names cannot become canonical DM approvals.
 Dropping that candidate is deferred and must not be mistaken for sender proof.
 
+The companion link itself is outside this plugin's control: TCP port 5000 has
+no authentication, a new client replaces the current one, and stock companion
+builds allow private-key export. Anyone who can reach the port can take over
+the node's identity. Isolate the node on the network so only the gateway host
+reaches port 5000 (see the README section "Network exposure").
+
 ### Data at rest
 
 The inbound durability log (issue #48, default on) stores admitted message
