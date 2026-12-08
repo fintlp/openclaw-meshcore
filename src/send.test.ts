@@ -382,6 +382,20 @@ describe("sendMessageMeshcore", () => {
     expect(sendTextMessage).toHaveBeenCalledTimes(2);
   });
 
+  it("refuses a message whole once the airtime budget is spent, before touching the radio", async () => {
+    const sendTextMessage = vi.fn(async () => ({ expectedAckCrc: 1 }));
+    getMeshcoreDeviceMock.mockReturnValue(createDeviceHandle(sendTextMessage));
+    // 0.1% of 10 minutes = 600 ms: one short EU narrow DM (~0.5 s) fits, a second does not.
+    const cfg = createConfig({
+      airtimeBudget: { dutyCyclePercent: 0.1, windowMs: 600_000 },
+      sendRateLimit: { maxSends: 100 },
+    });
+
+    await sendMessageMeshcore(TEST_NODE_ID, "hi", { cfg });
+    await expect(sendMessageMeshcore(TEST_NODE_ID, "again", { cfg })).rejects.toThrow(/airtime budget reached/);
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the full chunk limit even when outboundSignedPlain is set (#128)", async () => {
     const sendTextMessage = vi.fn(async () => ({ expectedAckCrc: 1 }));
     getMeshcoreDeviceMock.mockReturnValue(createDeviceHandle(sendTextMessage));

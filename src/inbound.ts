@@ -61,7 +61,8 @@ import {
   shouldRefuseMainScopedGroupRoute,
   type MeshcoreGroupPolicy,
 } from "./inbound-decisions.js";
-import { resolveSendRateLimitConfig } from "./rate-limit.js";
+import { packetsThatFit } from "./airtime-budget.js";
+import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
 import {
   buildMeshcorePairingReplyText,
@@ -213,22 +214,53 @@ function validDmApprovals(params: {
   return [...partition.canonical, ...(wildcard ? ["*"] : [])];
 }
 
+/** The account send limit in force (maxSends follows the airtime budget unless set). */
+function effectiveAccountSendLimit(accountId: string, cfg: {
+  sendRateLimit?: unknown;
+  airtimeBudget?: unknown;
+  textChunkLimit?: number;
+}) {
+  const airtime = resolveAccountAirtime(accountId, cfg.airtimeBudget);
+  const chunkLimitBytes = fullChunkBytes(cfg.textChunkLimit);
+  return {
+    airtime,
+    chunkLimitBytes,
+    limit: effectiveSendRateLimitConfig({ sendRateLimit: cfg.sendRateLimit, airtime, chunkLimitBytes }),
+  };
+}
+
 /**
  * The airtime budget the inbound turn budget derives from: every answered
  * turn costs at least one packet, so the per-session send limit caps turns
- * per sender and the account send limit caps turns per account.
+ * per sender and the effective account send limit (which follows the airtime
+ * budget) caps turns per account. With the packet limit off and the airtime
+ * budget on, the account cap is the full-size packets that fit the budget.
  */
-function airtimeTurnLimits(cfg: {
-  sendRateLimit?: unknown;
-  sessionSendRateLimit?: unknown;
-}): AirtimeTurnLimits {
-  const account = resolveSendRateLimitConfig(cfg.sendRateLimit as Record<string, unknown> | undefined);
+function airtimeTurnLimits(
+  accountId: string,
+  cfg: {
+    sendRateLimit?: unknown;
+    sessionSendRateLimit?: unknown;
+    airtimeBudget?: unknown;
+    textChunkLimit?: number;
+  },
+): AirtimeTurnLimits {
+  const { airtime, chunkLimitBytes, limit: account } = effectiveAccountSendLimit(accountId, cfg);
   const session = resolveSessionSendRateLimitConfig(
     cfg.sessionSendRateLimit as Record<string, unknown> | undefined,
   );
+  let accountLimit: AirtimeTurnLimits["account"];
+  if (account.enabled) {
+    accountLimit = { max: account.maxSends, windowMs: account.windowMs };
+  } else if (airtime.budget.enabled) {
+    accountLimit = {
+      max: packetsThatFit(airtime.budget, airtime.budget.windowMs, fullPacketMs(airtime.radio, chunkLimitBytes)),
+      windowMs: airtime.budget.windowMs,
+    };
+  }
   return {
     sender: session.enabled ? { max: session.maxSends, windowMs: session.windowMs } : undefined,
-    account: account.enabled ? { max: account.maxSends, windowMs: account.windowMs } : undefined,
+    account: accountLimit,
   };
 }
 
@@ -578,9 +610,7 @@ export async function handleMeshcoreInbound(params: {
   }
 
   if (access.ingress.admission === "pairing-required") {
-    const sendRateLimit = resolveSendRateLimitConfig(
-      account.config.sendRateLimit as Record<string, unknown> | undefined,
-    );
+    const sendRateLimit = effectiveAccountSendLimit(account.accountId, account.config).limit;
     const senderIdLine = "Your MeshCore node id: " + message.senderNodeId;
     const requiredPackets = countMeshcorePairingReplyPackets({
       senderIdLine,
@@ -689,7 +719,7 @@ export async function handleMeshcoreInbound(params: {
     const budgetDecision = chargeInboundTurn({
       accountId: account.accountId,
       senderKey: message.senderNodeId,
-      budget: resolveTurnBudget(account.config.inboundTurnBudget, airtimeTurnLimits(account.config)),
+      budget: resolveTurnBudget(account.config.inboundTurnBudget, airtimeTurnLimits(account.accountId, account.config)),
     });
     if (!budgetDecision.allowed) {
       if (budgetDecision.log) {
