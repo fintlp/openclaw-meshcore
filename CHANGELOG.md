@@ -31,6 +31,7 @@ Changed
 
 Fixed
 
+- `streaming.block.enabled` now switches block streaming for MeshCore replies. The plugin only read the older top-level `blockStreaming` key, so the host's standard setting was ignored. `streaming.block.enabled` wins when both are set; `blockStreaming` still works. Unset still means the host default.
 - `outboundSignedPlain` is deprecated and ignored (#128). MeshCore companion firmware only sends Plain and CLI text types and rejects SignedPlain (`txtType 2`) with ERR_CODE_UNSUPPORTED_CMD, so with the option on every DM failed. SignedPlain is also not a signature: it is a room-server relay frame carrying the author's key prefix. DMs now always go out as Plain, at the full chunk limit. Setting the option to `true` logs one warning per account. The option is off by default, so default configs are unchanged.
 - The "connected to MeshCore" line now reaches gateway.log. It used the plugin logger, whose info lines do not get there, so the log showed no sign of a successful connect. It now uses console.log, like openclaw-meshtastic.
 - Disconnect no longer leaves a 3 second timer running. The socket close is synchronous, so the timeout race around it is gone.
