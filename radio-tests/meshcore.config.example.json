@@ -1,0 +1,34 @@
+{
+  "gateway": {
+    "publicKey": "0000000000000000000000000000000000000000000000000000000000000000",
+    "host": "192.168.1.226",
+    "port": 5000,
+    "accountId": "default",
+    "logFile": "~/.openclaw/logs/gateway.log",
+    "stateDir": "~/.openclaw/state",
+    "launchdLabel": "ai.openclaw.gateway"
+  },
+  "peer": {
+    "transport": "tcp",
+    "host": "192.168.1.228",
+    "port": 5000
+  },
+  "forbidden": {
+    "hosts": ["192.168.1.225"],
+    "serialPaths": []
+  },
+  "limits": {
+    "peerTxSecondsPerRun": 60,
+    "peerTxSecondsPerHour": 120,
+    "maxFloodSends": 1,
+    "replyTimeoutSec": 180,
+    "pauseBetweenCasesSec": 20
+  },
+  "expect": {
+    "textChunkLimit": 127,
+    "chunkNumbering": true,
+    "perSenderTurns": 10
+  },
+  "openclawBin": "openclaw",
+  "workDir": "~/openclaw-radio-tests"
+}
