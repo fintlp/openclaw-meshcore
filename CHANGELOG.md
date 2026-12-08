@@ -48,6 +48,7 @@ Upgrade note
 
 Docs
 
+- The bundled operate skill has a settings guide: a table of every setting with its default, trade-off and risk class (security, airtime, privacy, connection), and a fixed procedure for changes. The agent shows the current value, backs up the config, warns and waits for an explicit yes on any security, airtime or privacy change, applies one change, verifies it and explains how to undo it. The connect skill points to it.
 - The README config reference now lists every key the channel schema accepts: `chunkNumbering` (on by default here, off in openclaw-meshtastic), `contactBookMaxEntries`, `name`, `defaultTo` and the standard OpenClaw channel and delivery keys. The durability section has a table of its fields and defaults, and the airtime row says how loosening works. The operate skill explains why a reaction gets no reply, and the Control UI help for `airtimeBudget` mentions loosening.
 - New README section "Network exposure": the TCP companion port has no login and stock builds allow private-key export, so the node belongs on an isolated network segment. The encryption note now states the protocol plainly (X25519 over the Ed25519 identity keys, AES-128 ECB, 2-byte MAC, no replay protection), and the SignedPlain text no longer calls the author's key prefix "signature bytes" (#129).
 
