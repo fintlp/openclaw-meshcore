@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { estimateChunkAirtimeMs, resolveSendPacingConfig } from "./airtime.js";
 import { clearSendConfirmedStateForTests } from "./device-client.js";
 import { clearOutboundEchoCache, isOutboundEcho } from "./echo-dedupe.js";
 import { clearPacingStateForTests } from "./pacing.js";
 import { clearSendRateLimitState } from "./rate-limit.js";
 import { clearSessionSendRateLimitState } from "./session-rate-limit.js";
+import {
+  rememberContact,
+  resetContactBookForTests,
+  setContactBookPathForTests,
+} from "./contact-book.js";
 import {
   _resetOutboundSignedPlainWarningForTests,
   assertUnambiguousDmWirePrefix,
@@ -153,6 +161,26 @@ describe("sendMessageMeshcore", () => {
         sendMessageMeshcore(TEST_NODE_ID, "hello", { cfg: createConfig() }),
       ).rejects.toThrow(/refused ambiguous MeshCore target/);
       expect(sendTextMessage).not.toHaveBeenCalled();
+    });
+
+    it("refuses when the colliding contact is only in the account contact book (added after the last sync)", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "mc-130-"));
+      resetContactBookForTests();
+      setContactBookPathForTests(join(dir, "contacts.json"));
+      try {
+        rememberContact({ publicKey: hexKey(COLLIDING), advName: "late" }, "default");
+        const sendTextMessage = vi.fn(async () => ({ expectedAckCrc: 4 }));
+        getMeshcoreDeviceMock.mockReturnValue(handleWithContacts(sendTextMessage, [TARGET]));
+
+        await expect(
+          sendMessageMeshcore(TEST_NODE_ID, "hello", { cfg: createConfig() }),
+        ).rejects.toThrow(/refused ambiguous MeshCore target/);
+        expect(sendTextMessage).not.toHaveBeenCalled();
+      } finally {
+        resetContactBookForTests();
+        setContactBookPathForTests(undefined);
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it("sends when the only prefix match is the target itself", async () => {
