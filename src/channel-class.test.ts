@@ -203,6 +203,38 @@ describe("admitted open channels (#131)", () => {
   });
 });
 
+describe("unknown channels fail closed for warnings (#131 review)", () => {
+  const WITH_UNKNOWN: MeshcoreChannelLabel[] = [
+    ...LABELS,
+    { index: 4, name: "odd", keyClass: "unknown", access: "unknown" },
+  ];
+
+  it("warns about admitted unknown channels and lists them in openGroups", () => {
+    const cfg = cfgWith({ channels: [2, 4], groupPolicy: "open" });
+    const account = resolveMeshcoreAccount({ cfg });
+    expect(
+      resolveMeshcoreAdmittedOpenChannels({ cfg, account, labels: WITH_UNKNOWN }).map((l) => l.index),
+    ).toEqual([4]);
+    expect(describeMeshcoreListenedChannels({ cfg, account, labels: WITH_UNKNOWN }).openGroups).toEqual([
+      "channel:4",
+    ]);
+  });
+
+  it("does not warn about unknown channels the group policy does not admit", () => {
+    const cfg = cfgWith({ channels: [4] });
+    const account = resolveMeshcoreAccount({ cfg });
+    expect(resolveMeshcoreAdmittedOpenChannels({ cfg, account, labels: WITH_UNKNOWN })).toEqual([]);
+  });
+
+  it("uses its own wording that does not claim a known key", () => {
+    const line = formatMeshcoreOpenChannelWarning("default", WITH_UNKNOWN[4]!);
+    expect(line).toBe(
+      '[default] channel:4 "odd" has a key the plugin could not read, so it is treated as open: any node in range may be able to read it and post here as any sender. Group messages stay receive-only.',
+    );
+    expect(line).not.toMatch(/\u2014/);
+  });
+});
+
 describe("formatMeshcoreOpenChannelWarning (#131)", () => {
   it("names the channel and the reason, in plain text without key material or em dashes", () => {
     const line = formatMeshcoreOpenChannelWarning("default", LABELS[1]!);

@@ -150,7 +150,8 @@ function labelMeshcoreDirectoryGroup<T extends { id: string }>(
   if (!label) {
     return Object.assign({}, entry, { name: entry.id });
   }
-  const suffix = label.access === "open" ? " (open)" : "";
+  const suffix =
+    label.access === "open" ? " (open)" : label.access === "unknown" ? " (key unreadable)" : "";
   return Object.assign({}, entry, {
     name: `${entry.id}${suffix}`,
     raw: { channelName: label.name, access: label.access, keyClass: label.keyClass },

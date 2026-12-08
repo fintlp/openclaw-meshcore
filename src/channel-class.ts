@@ -20,8 +20,9 @@ import type { CoreConfig, MeshcoreProbeChannel } from "./types.js";
  * - "zero-secret": all 16 bytes are zero. A named slot with a zero secret is
  *   readable by every node.
  * - "private": any other 16 byte secret.
- * - "unknown": the node sent no secret or a malformed one. Not called open,
- *   because the plugin cannot tell.
+ * - "unknown": the node sent no secret or a malformed one. The plugin cannot
+ *   tell whether the key is public, so it fails closed for warnings: an
+ *   admitted unknown channel is warned about and listed with the open ones.
  *
  * The plugin reads each secret once on connect, classifies it, and keeps only
  * the label and the name. The secret itself is never stored, logged or
@@ -226,7 +227,15 @@ export function resolveMeshcoreAdmittedChannelIndexes(params: {
   });
 }
 
-/** Admitted channels whose key is open. Empty when groups are disabled or no labels are known. */
+/** True for labels that get the open-channel warning: open keys and keys that could not be read. */
+export function isMeshcoreChannelWarned(label: Pick<MeshcoreChannelLabel, "access">): boolean {
+  return label.access === "open" || label.access === "unknown";
+}
+
+/**
+ * Admitted channels whose key is open or could not be read. Empty when groups
+ * are disabled or no labels are known.
+ */
 export function resolveMeshcoreAdmittedOpenChannels(params: {
   cfg: CoreConfig;
   account: ResolvedMeshcoreAccount;
@@ -237,15 +246,22 @@ export function resolveMeshcoreAdmittedOpenChannels(params: {
     return [];
   }
   const admitted = new Set(resolveMeshcoreAdmittedChannelIndexes(params));
-  return labels.filter((label) => label.access === "open" && admitted.has(label.index));
+  return labels.filter((label) => isMeshcoreChannelWarned(label) && admitted.has(label.index));
 }
 
-/** One warning line per admitted open channel. Contains no key material. */
+/** One warning line per admitted open or unreadable channel. Contains no key material. */
 export function formatMeshcoreOpenChannelWarning(
   accountId: string,
   label: MeshcoreChannelLabel,
 ): string {
   const named = label.name ? ` "${label.name}"` : "";
+  if (label.access === "unknown") {
+    return (
+      `[${accountId}] ${formatMeshcoreChannelTarget(label.index)}${named} has a key the plugin ` +
+      `could not read, so it is treated as open: any node in range may be able to read it ` +
+      `and post here as any sender. Group messages stay receive-only.`
+    );
+  }
   return (
     `[${accountId}] ${formatMeshcoreChannelTarget(label.index)}${named} is open: it ` +
     `${describeMeshcoreChannelKeyClass(label.keyClass)}, so any node in range can read it ` +
@@ -276,7 +292,7 @@ export function describeMeshcoreListenedChannels(params: {
         admitted: admitted.has(label.index),
       }));
     const openGroups = channels
-      .filter((channel) => channel.admitted && channel.access === "open")
+      .filter((channel) => channel.admitted && isMeshcoreChannelWarned(channel))
       .map((channel) => channel.target);
     return { channels, openGroups };
   } catch {

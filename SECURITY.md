@@ -236,6 +236,8 @@ sender name is not proof of anything (meshcore-dev/MeshCore
 `public-key`, `hashtag`, `zero-secret`, `private` or `unknown` (missing or
 malformed data). When `groupPolicy` admits a group on an open channel, the
 gateway logs a warning, and status and the directory mark the group "open".
+An admitted `unknown` channel is treated the same way (fail closed), since the
+plugin cannot rule out a public key.
 This adds visibility only. Group traffic never carries commands and groups stay
 receive-only (#131).
 

@@ -147,6 +147,18 @@ describe("open label in probe, status and directory (#131)", () => {
     expect(byId["channel:5"]?.name).toBe("channel:5");
   });
 
+  it("directory marks groups whose key could not be read", async () => {
+    getDeviceMock.mockReturnValue({
+      accountId: "default",
+      connected: true,
+      channels: [...LABELS, { index: 6, name: "", keyClass: "unknown", access: "unknown" }],
+    });
+    const cfg = cfgWith({ groupPolicy: "allowlist", groups: { "channel:6": {} } });
+    const entries = await meshcorePlugin.directory!.listGroups!({ cfg, accountId: "default" } as never);
+    const byId = Object.fromEntries(entries.map((entry) => [entry.id, entry]));
+    expect(byId["channel:6"]?.name).toBe("channel:6 (key unreadable)");
+  });
+
   it("directory falls back to plain ids without a live connection", async () => {
     getDeviceMock.mockReturnValue(undefined);
     const cfg = cfgWith({ groupPolicy: "allowlist", groups: { "channel:0": {} } });
