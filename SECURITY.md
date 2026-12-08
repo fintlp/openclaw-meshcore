@@ -160,6 +160,47 @@ Group-row behavior is unchanged, and native-command markers remain
 non-replayable. Evidence records the mapping used at intake; it is not a
 signature or cryptographic proof of origin.
 
+### DM replay guard
+
+Companion firmware keeps only the last 160 packet hashes
+(`MAX_PACKET_HASHES` in `src/helpers/SimpleMeshTables.h`) and does not check
+the sender timestamp of a DM (`BaseChatMesh::onPeerDataRecv`). The plugin's
+durable duplicate window is 24 h. Without more, a DM recorded off the air and
+sent again a day later would be accepted again under the real sender's
+identity, which matters when a DM can start an agent turn or a native command.
+
+The plugin therefore keeps, per account and per contact (full 32-byte public
+key), the newest sender timestamp it has admitted. A live DM whose timestamp
+is more than 24 h older than that is refused before pairing, native commands,
+reactions, durability intake and dispatch. The refusal logs one
+`dm-replay-refused` line per contact per minute and, when durability is on,
+records a key-only dead-letter row with reason `dm-replay-stale-timestamp`
+(empty body). The plugin's own durability replay after a restart is exempt,
+because those rows passed the check when they first arrived.
+
+Clock jumps: a node without a clock source restarts at a fixed default date
+(15 May 2024 in `VolatileRTCClock`) until its time is set. Its DMs are refused
+until then, and the log line names this cause next to replay.
+
+Forged timestamps: the DM MAC is 2 bytes, so a random forgery is accepted by
+the node about k times in 65,536 and carries a random timestamp, often decades
+ahead. The stored value is capped at gateway time plus 1 hour, on write and on
+read, so such a frame cannot lock the real contact out: a contact whose clock
+is within 23 h of the gateway clock is never refused. A gateway clock that is
+far behind only weakens the check; it cannot cause refusals.
+
+Storage: `state/meshcore-dm-replay.json` (named accounts
+`meshcore-dm-replay.<accountId>.json`), mode 0600, written atomically, at most
+2000 contacts (least recently raised dropped first). A missing, corrupt or
+oversized file starts empty with one log line; a failed write is logged once
+and the check keeps working in memory. Deleting the file (gateway stopped)
+clears all marks for that account.
+
+Residual risk: the guard refuses only DMs more than a day older than the
+contact's newest admitted DM. If a contact goes quiet, its last day of DMs can
+still be replayed once the 24 h duplicate window has passed. A contact dropped
+from the 2000-entry map, or a deleted file, loses its mark until its next DM.
+
 ### Per-session outbound load containment
 
 `sessionSendRateLimit` is enforced inside the plugin's low-level send path after final chunk-numbering packet computation, trimmed UTF-8 byte measurement, and target identity resolution (which may first connect to the node and sync contacts), before any radio frame and before the unchanged account guard. Defaults are 10 packets and 1270 bytes per resolved account + producing session per 10 minutes. Named accounts inherit the root object, while explicit partial overrides deep-merge field-by-field; only an explicit account `enabled: true` reverses a root opt-out. Synchronous admission charging makes concurrent bursts atomic and is deliberately not refunded after later delivery failure. Excess throws a typed error carrying `retryAfterMs` and emits exactly one metadata-only plugin warning (no body, session key, or full target); the host `onError` may additionally log that typed failure. Nothing is queued. One producing key shares its budget across fanout, so `dmScope: "main"` can be a tighter shared DM cap. Oversized single sends must be split or tuned because waiting alone will not admit them. Pairing/native replies remain exempt. Delivery retries spend the account budget per attempt while the session layer charges the admitted send once. Missing, empty, and whitespace-only keys are account-only. On 2026.10.5, host-driven adapter sends without a producing key are account-only, but plugin auto-replies still carry the route key and remain session-limited. Disabling this layer never affects account, pairing, native-ping, pacing, or retry guards. Usage is in memory and resets on restart. The entry registers no global message hooks, so it cannot flip Telegram's provider-preview gate or suppress legacy auto-replies with a lost cancellation reason.
@@ -250,6 +291,7 @@ What is stored where (paths under `~/.openclaw`):
 | Gateway log | OpenClaw log files | No by default; up to 80 characters per message with `logInboundMessageContent: true` | Host log rotation |
 | Pairing requests and approved senders | `state/openclaw.sqlite` (host) | No | Until removed |
 | Contact book, node status | `state/meshcore-advert-contacts.json`, `state/meshcore-node-status.json` | No | Capped, see README |
+| DM replay guard (newest sender timestamp per contact) | `state/meshcore-dm-replay.json` | No (full public keys and timestamps only) | Up to 2000 contacts. Mode 0600. |
 
 The model provider also receives every message the agent handles, under its own retention terms. An agent with file or memory tools can copy content elsewhere; that is outside the plugin's control.
 

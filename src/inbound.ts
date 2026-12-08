@@ -46,8 +46,10 @@ import {
   dropDuplicateNativeCommand,
   intakeAndClaimInboundEvent,
   probeInboundDuplicate,
+  recordDmReplayRefusal,
   releaseReplayClaimIfAdmissionFlipped,
 } from "./inbound-durability.js";
+import { checkDmReplayGuard, logDmReplayRefusal } from "./dm-replay-guard.js";
 import { getMeshcoreRuntime } from "./runtime.js";
 import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
 import { validateDmApprovalEntries } from "./dm-identity.js";
@@ -285,6 +287,32 @@ export async function handleMeshcoreInbound(params: {
         detail: "fingerprint=" + fingerprintNodeId(message.senderNodeId),
       });
       return;
+    }
+    // DM replay guard (#132): a live DM more than 24 h older than the newest
+    // one admitted from this contact is refused. The plugin's own durability
+    // replay is exempt: those rows passed this check when they first arrived.
+    if (params.replayOf === undefined && message.dmIdentity?.status === "unique") {
+      const verdict = checkDmReplayGuard({
+        accountId: account.accountId,
+        fullKey: message.dmIdentity.fullKey,
+        senderTs: message.timestamp,
+        log: (line) => runtime.log?.(line),
+      });
+      if (verdict.kind === "stale") {
+        logDmReplayRefusal({
+          log: (line) => runtime.log?.(line),
+          accountId: account.accountId,
+          fingerprint: fingerprintNodeId(message.senderNodeId),
+          verdict,
+        });
+        recordDmReplayRefusal({
+          store: params.durability ?? null,
+          accountId: account.accountId,
+          message,
+          rawBody,
+        });
+        return;
+      }
     }
   }
 

@@ -15,7 +15,8 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, beforeEach } from "vitest";
+import { setDmReplayGuardPathForTests } from "../src/dm-replay-guard.js";
 
 const inheritedTmpdir = process.env.TMPDIR ?? tmpdir();
 const runStartedAt = Date.now();
@@ -28,6 +29,14 @@ beforeAll(() => {
   mkdirSync(tmpDir, { recursive: true });
   process.env.OPENCLAW_STATE_DIR = stateDir;
   process.env.TMPDIR = tmpDir;
+});
+
+// DM replay guard (#132): marks persist per contact, and many tests reuse one
+// contact with unrelated timestamps. Give every test a fresh, empty mark file.
+let dmReplayGuardFileSeq = 0;
+beforeEach(() => {
+  dmReplayGuardFileSeq += 1;
+  setDmReplayGuardPathForTests(join(tmpDir, `dm-replay-${dmReplayGuardFileSeq}.json`));
 });
 
 afterAll(() => {

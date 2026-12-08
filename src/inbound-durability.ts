@@ -19,6 +19,7 @@ import {
   meshcoreDedupeKey,
   type DurabilityStore,
 } from "./durability.js";
+import { DM_REPLAY_DEAD_LETTER_REASON } from "./dm-replay-guard.js";
 import { COMMAND_REPLIES, parseRepeaterOpsInvocation } from "./inbound-commands.js";
 import type { MeshcoreInboundMessage } from "./types.js";
 
@@ -68,6 +69,41 @@ export function releaseReplayClaimIfAdmissionFlipped(params: {
     return true;
   }
   return false;
+}
+
+/**
+ * DM replay guard (#132): record a refused live DM as a dead-lettered row,
+ * key and metadata only (empty body, rawJson "{}"), so it counts in the
+ * dead-letter metrics and a second copy inside the dedupe window is dropped
+ * as a duplicate. An existing row with the same key is left untouched.
+ */
+export function recordDmReplayRefusal(params: {
+  store: DurabilityStore | null;
+  accountId: string;
+  message: MeshcoreInboundMessage;
+  rawBody: string;
+}): void {
+  const { store, message } = params;
+  if (!store) {
+    return;
+  }
+  const res = store.intake({
+    accountId: params.accountId,
+    dedupeKey: meshcoreDedupeKey({
+      senderNodeId: message.senderNodeId,
+      timestamp: message.timestamp,
+      body: message.text ?? params.rawBody,
+    }),
+    kind: "direct",
+    peerId: message.senderNodeId,
+    senderLabel: message.senderName ?? message.senderNodeId,
+    senderTs: message.timestamp,
+    body: "",
+    rawJson: "{}",
+  });
+  if (!res.duplicate && res.id >= 0) {
+    store.deadLetter(params.accountId, res.id, DM_REPLAY_DEAD_LETTER_REASON);
+  }
 }
 
 export type InboundDuplicateProbe =
