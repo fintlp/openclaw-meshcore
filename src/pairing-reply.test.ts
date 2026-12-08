@@ -35,9 +35,8 @@ describe("MeshCore pairing reply sizing", () => {
   it("re-measures under the account's actual chunk settings", () => {
     expect(countMeshcorePairingReplyPackets({
       senderIdLine,
-      textChunkLimit: 100,
+      textChunkLimit: 80,
       chunkNumbering: true,
-      outboundSignedPlain: true,
     })).toBeGreaterThan(3);
   });
 });

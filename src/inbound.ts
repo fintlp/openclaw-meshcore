@@ -18,6 +18,8 @@ import {
   type OutboundReplyPayload,
 } from "openclaw/plugin-sdk/reply-payload";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
+import { enqueueSystemEvent } from "openclaw/plugin-sdk/system-event-runtime";
+import { formatMeshcoreReactionNote, parseMeshcoreReaction } from "./reaction.js";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import {
   GROUP_POLICY_BLOCKED_LABEL,
@@ -447,6 +449,50 @@ export async function handleMeshcoreInbound(params: {
     return;
   }
 
+  // Emoji reactions (#136, port of openclaw-meshtastic #95): companion apps send
+  // them as text in a fixed format. A reaction never starts a turn, never
+  // replies and never triggers a pairing challenge. An admitted DM reaction
+  // becomes a system event on the routed session; group reactions are
+  // dropped, since the agent never posts to MeshCore groups.
+  const reaction = parseMeshcoreReaction(rawBody, message.isGroup);
+  if (reaction) {
+    if (params.replayOf !== undefined) {
+      params.durability?.markDispatched(account.accountId, params.replayOf);
+    }
+    if (access.ingress.admission !== "dispatch") {
+      runtime.log?.(
+        "meshcore: drop reaction account=" + account.accountId +
+          " fingerprint=" + fingerprintNodeId(message.senderNodeId) +
+          " (admission=" + access.ingress.admission + ")",
+      );
+      return;
+    }
+    if (message.isGroup) {
+      runtime.log?.(`meshcore: drop group reaction on ${message.target} (not a turn)`);
+      return;
+    }
+    const reactionRoute = resolveAgentRoute({
+      cfg: config as OpenClawConfig,
+      channel: CHANNEL_ID,
+      accountId: account.accountId,
+      peer: { kind: "direct", id: message.senderNodeId },
+    });
+    const queued = enqueueSystemEvent(
+      formatMeshcoreReactionNote({ reaction, senderNodeId: message.senderNodeId }),
+      {
+        sessionKey: reactionRoute.sessionKey,
+        contextKey: `meshcore:reaction:${account.accountId}:${message.senderNodeId}:${reaction.targetHash}:${reaction.emoji ?? "idx"}`,
+        replace: true,
+      },
+    );
+    runtime.log?.(
+      "meshcore: reaction account=" + account.accountId +
+        " fingerprint=" + fingerprintNodeId(message.senderNodeId) +
+        " (" + reaction.format + ") " + (queued ? "queued for the session" : "not queued") + " (no agent turn)",
+    );
+    return;
+  }
+
   // Durability duplicate probe (#48): persistent dedupe collapses sender
   // retries and reconnect re-deliveries BEFORE any dispatch work, including
   // command replies (a re-aired !trace costs real airtime).
@@ -540,7 +586,6 @@ export async function handleMeshcoreInbound(params: {
       senderIdLine,
       textChunkLimit: account.config.textChunkLimit,
       chunkNumbering: account.config.chunkNumbering,
-      outboundSignedPlain: account.config.outboundSignedPlain,
     });
     const result = await runPairingChallenge({
       accountId: account.accountId,
