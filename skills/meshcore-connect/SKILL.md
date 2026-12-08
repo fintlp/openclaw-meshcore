@@ -1,6 +1,6 @@
 ---
 name: meshcore-connect
-description: Put an OpenClaw agent on a MeshCore LoRa mesh. Install @fintlp/openclaw-meshcore, run the probe-first setup, verify the first DM, fix the usual traps.
+description: Send and receive MeshCore LoRa messages from your OpenClaw agent. Installs @fintlp/openclaw-meshcore, probe-first setup, first DM, common fixes.
 homepage: https://github.com/fintlp/openclaw-meshcore
 ---
 
@@ -15,7 +15,7 @@ Get a user's OpenClaw agent onto their MeshCore mesh: reachable by DM from any n
 - "Let people DM my bot from the radio"
 - "My MeshCore channel stopped working after an OpenClaw update"
 
-**Which mesh?** MeshCore and Meshtastic are different firmware and do not talk to each other. If the user's node runs Meshtastic (phone app "Meshtastic", ports 4403/4433), use the sibling skill `@fintlp/meshtastic-connect` instead. If unsure, ask which app the user pairs the radio with.
+**Which mesh?** MeshCore and Meshtastic are different firmware and do not talk to each other. If the user's node runs Meshtastic (phone app "Meshtastic", TCP port 4403), use the sibling skill `@fintlp/meshtastic-connect` instead. If unsure, ask which app the user pairs the radio with.
 
 ## What the user gets
 
