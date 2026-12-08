@@ -1,0 +1,28 @@
+name: privacy-guard
+
+# Fails when added lines, commit messages or the pull request title and body
+# contain private data. The private denylist lives in the PRIVACY_DENYLIST
+# Actions secret, never in the repository. See CONTRIBUTING.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  privacy-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node scripts/privacy-guard.mjs --ci
+        env:
+          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
