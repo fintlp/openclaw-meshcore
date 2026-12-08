@@ -102,7 +102,7 @@ A DM from the mesh can produce effects on any other OpenClaw channel the agent h
 // no meshcore-specific config; this is the agent using its normal tools
 ~~~
 
-- **Can:** "text Peter that I am at the trailhead" from a node with no SIM — the agent relays through its other channels.
+- **Can:** "text my partner that I am at the trailhead" from a node with no SIM — the agent relays through its other channels.
 - **Cannot:** bypass the other channels' own policies (WhatsApp allowlists etc. still apply); do any of this for unpaired strangers.
 - **Read next:** docs/AGENT-SCOPING.md — this power is exactly why layer 1 exists.
 
