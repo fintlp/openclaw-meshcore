@@ -104,6 +104,10 @@ Slash commands in groups are plain text: command recognition cannot bypass `requ
 
 What does not exist yet (issue #9): **plugin-native** per-DM tool config — a `channels.meshcore...toolsBySender` analogous to the gateway-wide sender map, resolved by the plugin. Blocked on a core hook: the gateway's tool-policy resolution only consults channel plugins for group scopes, never for DM turns (upstream feature request openclaw/openclaw#176348). Until it lands, the two recipes above are the supported path.
 
+### The audit checks this for you
+
+`openclaw security audit` reports a plugin finding when mesh traffic can reach an agent whose tool policy leaves any of `exec`, `process`, `code_execution`, `write`, `edit` or `apply_patch` available: `info` for DMs (MeshCore DMs are bound to the sender's public key), and `warn` for every channel in `groupMonitorMode: "session"` without a `groups.<id>.tools` baseline that blocks them, because group senders are never authenticated. The host's own check only covers `"open"` policies. The plugin check is best-effort: it reads profiles, allow, alsoAllow and deny lists, but not sandboxing or exec approvals.
+
 ## Layer 3 — operational hygiene
 
 - **Keep the mesh agent's context clean of secrets.** Anything in the agent's reachable files/memory is one persuasive DM away from disclosure. (Standard practice — but the mesh is the most "physical" surface you have; anyone with a €20 board can knock.)

@@ -6,6 +6,7 @@ import {
   createScopedDmSecurityResolver,
 } from "openclaw/plugin-sdk/channel-config-helpers";
 import { createChatChannelPlugin } from "openclaw/plugin-sdk/channel-core";
+import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { createPairingPrefixStripper } from "openclaw/plugin-sdk/channel-pairing";
 import { createAllowlistProviderOpenWarningCollector } from "openclaw/plugin-sdk/channel-policy";
 import {
@@ -52,6 +53,7 @@ import {
   type MeshcoreChannelLabel,
 } from "./channel-class.js";
 import { getMeshcoreDevice } from "./device-client.js";
+import { collectToolExposureFindings } from "./tool-exposure.js";
 import { resolveMeshcoreOutboundSessionRoute } from "./session-route.js";
 import { meshcoreSetupContract, meshcoreSetupWizard } from "./setup-surface.js";
 import type { CoreConfig, MeshcoreGroupConfig, MeshcoreProbe } from "./types.js";
@@ -370,6 +372,29 @@ export const meshcorePlugin: ChannelPlugin<ResolvedMeshcoreAccount, MeshcoreProb
     security: {
       resolveDmPolicy: resolveMeshcoreDmPolicy,
       collectWarnings: collectMeshcoreGroupPolicyWarnings,
+      // Flag exec- or write-capable agents behind any admitting policy, not
+      // just "open" (#124, port of openclaw-meshtastic #81). MeshCore DMs are
+      // bound to the sender key, so DM findings are info; group senders are
+      // never authenticated.
+      collectAuditFindings: ({ cfg, account }) => {
+        const config = account.config;
+        const groupPolicy = config.groupPolicy ?? "disabled";
+        const sessionGroups =
+          groupPolicy !== "disabled" && config.groupMonitorMode === "session"
+            ? Object.entries(config.groups ?? { "*": {} }).map(([key, group]) => ({
+                key,
+                tools: group?.tools,
+              }))
+            : [];
+        return collectToolExposureFindings({
+          channel: "meshcore",
+          cfg: cfg as OpenClawConfig,
+          accountId: account.accountId,
+          dmPolicy: config.dmPolicy ?? "pairing",
+          dmVerified: true,
+          sessionGroups,
+        });
+      },
     },
     outbound: {
       base: meshcoreOutboundBaseAdapter,
