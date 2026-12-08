@@ -2183,6 +2183,16 @@ describe("issue #77: inbound group lookups use the host-aware group map", () => 
     expect(turn.replyOptions.skillFilter).toEqual(["weather"]);
   });
 
+  it("passes streaming.block.enabled through as disableBlockStreaming", async () => {
+    const config = cfgWith(ROOT, { ops: { host: "192.0.2.11", groups: {} } });
+    (config as any).channels.meshcore.streaming = { block: { enabled: false } };
+    const r = await run(config);
+    expect(r.inboundRun.mock.calls[0][0].adapter.resolveTurn().replyOptions.disableBlockStreaming).toBe(true);
+
+    const unset = await run(cfgWith(ROOT, { ops: { host: "192.0.2.11", groups: {} } }));
+    expect(unset.inboundRun.mock.calls[0][0].adapter.resolveTurn().replyOptions.disableBlockStreaming).toBeUndefined();
+  });
+
   it("gates an inherited requireMention channel on the mention", async () => {
     const config = cfgWith(
       { "channel:0": { requireMention: true } },
