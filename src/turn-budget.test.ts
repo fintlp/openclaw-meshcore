@@ -1,33 +1,60 @@
 import { describe, expect, it } from "vitest";
 import {
   chargeInboundTurn,
-  DEFAULT_TURN_BUDGET,
   resolveTurnBudget,
   trackedSenderCountForTests,
   type ResolvedTurnBudget,
 } from "./turn-budget.js";
 
 const T0 = 1_000_000;
-const budget: ResolvedTurnBudget = { enabled: true, perSender: 3, perAccount: 5, windowMs: 60_000 };
+const airtime = { sender: { max: 10, windowMs: 600_000 }, account: { max: 20, windowMs: 600_000 } };
+const budget: ResolvedTurnBudget = {
+  enabled: true,
+  sender: { max: 3, windowMs: 60_000 },
+  account: { max: 5, windowMs: 60_000 },
+};
 
 function charge(sender: string, now: number, b: ResolvedTurnBudget = budget, accountId = "default") {
   return chargeInboundTurn({ accountId, senderKey: sender, budget: b, now });
 }
 
-describe("inbound turn budget", () => {
-  it("defaults: on, 10 per sender, 30 per account, 10 minutes", () => {
-    expect(DEFAULT_TURN_BUDGET).toEqual({ enabled: true, perSender: 10, perAccount: 30, windowMs: 600_000 });
-    expect(resolveTurnBudget()).toEqual(DEFAULT_TURN_BUDGET);
-    expect(resolveTurnBudget({ perSender: 4 })).toEqual({ ...DEFAULT_TURN_BUDGET, perSender: 4 });
+describe("inbound turn budget: derivation from the airtime budget", () => {
+  it("defaults to the send limits", () => {
+    expect(resolveTurnBudget(undefined, airtime)).toEqual({ enabled: true, ...airtime });
   });
 
-  it("allows up to perSender turns, then drops that sender with a retry hint", () => {
+  it("explicit values can only tighten", () => {
+    expect(resolveTurnBudget({ perSender: 4, perAccount: 50 }, airtime)).toEqual({
+      enabled: true,
+      sender: { max: 4, windowMs: 600_000 },
+      account: { max: 20, windowMs: 600_000 },
+    });
+    // A longer window is tighter and applies; a shorter one is ignored.
+    expect(resolveTurnBudget({ windowMs: 3_600_000 }, airtime).sender).toEqual({ max: 10, windowMs: 3_600_000 });
+    expect(resolveTurnBudget({ windowMs: 60_000 }, airtime).sender).toEqual({ max: 10, windowMs: 600_000 });
+  });
+
+  it("follows a changed send limit", () => {
+    const tighterAir = { sender: { max: 5, windowMs: 600_000 }, account: { max: 8, windowMs: 1_200_000 } };
+    expect(resolveTurnBudget(undefined, tighterAir)).toEqual({ enabled: true, ...tighterAir });
+  });
+
+  it("with a send limit off, only explicit values apply", () => {
+    expect(resolveTurnBudget(undefined, {})).toEqual({ enabled: true, sender: undefined, account: undefined });
+    expect(resolveTurnBudget({ perAccount: 40 }, {}).account).toEqual({ max: 40, windowMs: 600_000 });
+  });
+
+  it("enabled false is kept", () => {
+    expect(resolveTurnBudget({ enabled: false }, airtime).enabled).toBe(false);
+  });
+});
+
+describe("inbound turn budget: charging", () => {
+  it("allows up to the sender cap, then drops that sender with a retry hint", () => {
     for (let i = 0; i < 3; i++) {
       expect(charge("a", T0 + i).allowed).toBe(true);
     }
-    const drop = charge("a", T0 + 10);
-    expect(drop).toEqual({ allowed: false, scope: "sender", retryAfterMs: 60_000 - 10, log: true });
-    // Another sender is unaffected.
+    expect(charge("a", T0 + 10)).toEqual({ allowed: false, scope: "sender", retryAfterMs: 60_000 - 10, log: true });
     expect(charge("b", T0 + 11).allowed).toBe(true);
   });
 
@@ -35,13 +62,11 @@ describe("inbound turn budget", () => {
     for (let i = 0; i < 3; i++) charge("a", T0);
     expect(charge("a", T0 + 1)).toMatchObject({ allowed: false, log: true });
     expect(charge("a", T0 + 2)).toMatchObject({ allowed: false, log: false });
-    expect(charge("a", T0 + 3)).toMatchObject({ allowed: false, log: false });
   });
 
   it("a dropped turn is not charged", () => {
     for (let i = 0; i < 3; i++) charge("a", T0);
     for (let i = 0; i < 20; i++) charge("a", T0 + 1 + i);
-    // Only the three admitted turns count against the account budget.
     expect(charge("b", T0 + 30).allowed).toBe(true);
     expect(charge("c", T0 + 31).allowed).toBe(true);
     expect(charge("d", T0 + 32)).toMatchObject({ allowed: false, scope: "account" });
@@ -54,10 +79,17 @@ describe("inbound turn budget", () => {
     expect(charge("f", T0 + 1)).toMatchObject({ allowed: false, scope: "account" });
   });
 
-  it("the window rolls: turns older than windowMs no longer count", () => {
-    for (let i = 0; i < 3; i++) charge("a", T0);
-    expect(charge("a", T0 + 59_999).allowed).toBe(false);
-    expect(charge("a", T0 + 60_000).allowed).toBe(true);
+  it("each cap rolls over its own window", () => {
+    const mixed: ResolvedTurnBudget = {
+      enabled: true,
+      sender: { max: 1, windowMs: 10_000 },
+      account: { max: 2, windowMs: 100_000 },
+    };
+    expect(charge("a", T0, mixed).allowed).toBe(true);
+    expect(charge("a", T0 + 9_999, mixed)).toMatchObject({ allowed: false, scope: "sender" });
+    expect(charge("a", T0 + 10_000, mixed).allowed).toBe(true);
+    expect(charge("a", T0 + 20_000, mixed)).toMatchObject({ allowed: false, scope: "account", retryAfterMs: 80_000 });
+    expect(charge("a", T0 + 100_000, mixed).allowed).toBe(true);
   });
 
   it("accounts are independent", () => {
@@ -66,15 +98,15 @@ describe("inbound turn budget", () => {
     expect(charge("a", T0, budget, "two").allowed).toBe(true);
   });
 
-  it("disabled allows everything", () => {
-    const off = { ...budget, enabled: false };
+  it("disabled, or no cap at all, allows everything", () => {
     for (let i = 0; i < 50; i++) {
-      expect(charge("a", T0, off).allowed).toBe(true);
+      expect(charge("a", T0, { ...budget, enabled: false }).allowed).toBe(true);
+      expect(charge("b", T0, { enabled: true }).allowed).toBe(true);
     }
   });
 
   it("keeps the sender table bounded under a spray of distinct senders", () => {
-    const wide = { enabled: true, perSender: 1, perAccount: 1_000_000, windowMs: 60_000 };
+    const wide: ResolvedTurnBudget = { enabled: true, sender: { max: 1, windowMs: 60_000 } };
     for (let i = 0; i < 5_000; i++) {
       expect(charge(`s${i}`, T0 + i, wide).allowed).toBe(true);
     }

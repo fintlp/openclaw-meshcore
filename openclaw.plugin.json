@@ -1299,7 +1299,7 @@
         },
         "inboundTurnBudget": {
           "label": "MeshCore Inbound Turn Budget",
-          "help": "Caps admitted agent turns in a rolling window (default on: perSender 10, perAccount 30, windowMs 600000). Over budget, a message is dropped with one log line per sender and window: no agent turn, no reply, no airtime. Replays after a restart are not charged. Raise the limits only if your mesh traffic needs it."
+          "help": "Caps admitted agent turns. Default on and derived from the airtime budget: perSender = sessionSendRateLimit.maxSends, perAccount = sendRateLimit.maxSends, each over its own window (10 and 20 per 10 minutes by default). perSender, perAccount and windowMs can only make it tighter. Over budget, a message is dropped with one log line per sender and window: no agent turn, no reply, no airtime. Replays after a restart are not charged."
         },
         "groupMonitorMode": {
           "label": "Group Monitor Mode",

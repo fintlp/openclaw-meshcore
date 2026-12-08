@@ -2,50 +2,71 @@
  * Inbound turn budget: a rolling-window cap on admitted agent turns, per
  * sender and per account (review backlog row 9).
  *
+ * The default comes from the airtime budget. Every answered turn costs at
+ * least one radio packet, so the plugin's send limits already bound how many
+ * turns the bot can answer: the per-session send limit (sessionSendRateLimit)
+ * caps turns per sender, the account send limit (sendRateLimit) caps turns
+ * per account, each over its own window. inboundTurnBudget can only make
+ * these tighter: an explicit perSender/perAccount above the airtime value is
+ * clamped to it, and an explicit windowMs shorter than the airtime window is
+ * ignored. With a send limit switched off, only explicit values apply.
+ *
  * Every admitted mesh message that would start an agent turn is charged here,
  * after admission and before routing and durability intake. Over budget, the
  * message is dropped: no agent turn, no reply, no airtime, and one log line
- * per sender and window. This bounds model cost and session churn when a
- * paired or allowlisted node (or a spoofer using its number) floods the
- * gateway. Replays of stored events are not charged; they were charged live.
- *
- * State is in memory and resets on restart.
+ * per sender and window. Replays of stored events are not charged; they were
+ * charged live. State is in memory and resets on restart.
  */
 
 export type TurnBudgetConfig = {
   enabled?: boolean;
-  /** Admitted turns per sender per window (default 10). */
+  /** Tighter cap on admitted turns per sender. Default: the per-session send limit. */
   perSender?: number;
-  /** Admitted turns per account per window, all senders together (default 30). */
+  /** Tighter cap on admitted turns per account. Default: the account send limit. */
   perAccount?: number;
-  /** Window length in ms (default 600000, 10 minutes). */
+  /** Longer window for both caps. Default: each send limit's own window. */
   windowMs?: number;
 };
 
+export type TurnLimit = { max: number; windowMs: number };
+
+/** The airtime budget the turn budget derives from (undefined = that send limit is off). */
+export type AirtimeTurnLimits = { sender?: TurnLimit; account?: TurnLimit };
+
 export type ResolvedTurnBudget = {
   enabled: boolean;
-  perSender: number;
-  perAccount: number;
-  windowMs: number;
+  sender?: TurnLimit;
+  account?: TurnLimit;
 };
 
-/** Defaults. Change them here; the config schema and docs follow these values. */
-export const DEFAULT_TURN_BUDGET: ResolvedTurnBudget = {
-  enabled: true,
-  perSender: 10,
-  perAccount: 30,
-  windowMs: 600_000,
-};
+/** Window used for an explicit cap when the matching send limit is off. */
+export const DEFAULT_TURN_WINDOW_MS = 600_000;
 
 /** Upper bound on tracked senders per account; the stalest sender is evicted first. */
 const MAX_TRACKED_SENDERS = 1_000;
 
-export function resolveTurnBudget(config?: TurnBudgetConfig): ResolvedTurnBudget {
+function tighten(
+  base: TurnLimit | undefined,
+  max: number | undefined,
+  windowMs: number | undefined,
+): TurnLimit | undefined {
+  if (!base) {
+    return max === undefined ? undefined : { max, windowMs: windowMs ?? DEFAULT_TURN_WINDOW_MS };
+  }
   return {
-    enabled: config?.enabled ?? DEFAULT_TURN_BUDGET.enabled,
-    perSender: config?.perSender ?? DEFAULT_TURN_BUDGET.perSender,
-    perAccount: config?.perAccount ?? DEFAULT_TURN_BUDGET.perAccount,
-    windowMs: config?.windowMs ?? DEFAULT_TURN_BUDGET.windowMs,
+    max: Math.min(base.max, max ?? base.max),
+    windowMs: Math.max(base.windowMs, windowMs ?? base.windowMs),
+  };
+}
+
+export function resolveTurnBudget(
+  config: TurnBudgetConfig | undefined,
+  airtime: AirtimeTurnLimits,
+): ResolvedTurnBudget {
+  return {
+    enabled: config?.enabled ?? true,
+    sender: tighten(airtime.sender, config?.perSender, config?.windowMs),
+    account: tighten(airtime.account, config?.perAccount, config?.windowMs),
   };
 }
 
@@ -77,6 +98,19 @@ function trim(times: number[], cutoff: number): void {
   }
 }
 
+/** Longest window in use; history older than this is never needed. */
+function keepWindow(budget: ResolvedTurnBudget): number {
+  return Math.max(budget.sender?.windowMs ?? 0, budget.account?.windowMs ?? 0);
+}
+
+function countSince(times: number[], cutoff: number): { count: number; oldest?: number } {
+  let i = 0;
+  while (i < times.length && times[i]! <= cutoff) {
+    i += 1;
+  }
+  return { count: times.length - i, oldest: times[i] };
+}
+
 export type TurnBudgetDecision =
   | { allowed: true }
   | {
@@ -89,7 +123,7 @@ export type TurnBudgetDecision =
 
 /**
  * Charge one admitted turn. Returns allowed:false (and charges nothing) when
- * the sender or the account budget for the window is used up.
+ * the sender or the account budget for its window is used up.
  */
 export function chargeInboundTurn(params: {
   accountId: string;
@@ -98,41 +132,48 @@ export function chargeInboundTurn(params: {
   now?: number;
 }): TurnBudgetDecision {
   const { budget } = params;
-  if (!budget.enabled) {
+  if (!budget.enabled || (!budget.sender && !budget.account)) {
     return { allowed: true };
   }
   const now = params.now ?? Date.now();
-  const cutoff = now - budget.windowMs;
+  const keepCutoff = now - keepWindow(budget);
   const state = stateFor(params.accountId);
-  trim(state.turns, cutoff);
+  trim(state.turns, keepCutoff);
   let senderTurns = state.senders.get(params.senderKey);
   if (senderTurns) {
-    trim(senderTurns, cutoff);
+    trim(senderTurns, keepCutoff);
   }
 
   let scope: "sender" | "account" | undefined;
-  let oldest: number | undefined;
-  if (senderTurns && senderTurns.length >= budget.perSender) {
-    scope = "sender";
-    oldest = senderTurns[0];
-  } else if (state.turns.length >= budget.perAccount) {
-    scope = "account";
-    oldest = state.turns[0];
+  let retryAt = now;
+  if (budget.sender && senderTurns) {
+    const used = countSince(senderTurns, now - budget.sender.windowMs);
+    if (used.count >= budget.sender.max) {
+      scope = "sender";
+      retryAt = (used.oldest ?? now) + budget.sender.windowMs;
+    }
+  }
+  if (scope === undefined && budget.account) {
+    const used = countSince(state.turns, now - budget.account.windowMs);
+    if (used.count >= budget.account.max) {
+      scope = "account";
+      retryAt = (used.oldest ?? now) + budget.account.windowMs;
+    }
   }
   if (scope !== undefined) {
-    const retryAfterMs = Math.max(1, (oldest ?? now) + budget.windowMs - now);
+    const throttle = (scope === "sender" ? budget.sender : budget.account)!.windowMs;
     const last = state.loggedAt.get(params.senderKey);
-    const log = last === undefined || now - last >= budget.windowMs;
+    const log = last === undefined || now - last >= throttle;
     if (log) {
       state.loggedAt.set(params.senderKey, now);
     }
-    return { allowed: false, scope, retryAfterMs, log };
+    return { allowed: false, scope, retryAfterMs: Math.max(1, retryAt - now), log };
   }
 
   if (!senderTurns) {
     senderTurns = [];
     if (state.senders.size >= MAX_TRACKED_SENDERS) {
-      evictStalest(state, cutoff);
+      evictStalest(state, keepCutoff);
     }
     state.senders.set(params.senderKey, senderTurns);
   }

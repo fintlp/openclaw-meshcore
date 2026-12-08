@@ -348,6 +348,39 @@ describe("meshcore inbound behavior", () => {
     expect(budgetLines[0]).not.toContain(sender);
   });
 
+  it("inbound turn budget: by default follows the session send limit (10 turns per sender)", async () => {
+    const inboundRunMock = vi.fn(async () => ({ dispatched: true }));
+    setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRunMock) as never);
+    const runtime = createRuntimeEnv();
+    const sendReply = vi.fn(async () => undefined);
+    const sender = "!aabbccdd11220000000000000000000000000000000000000000000000000000";
+    const account = createAccount({
+      config: {
+        dmPolicy: "allowlist",
+        allowFrom: [sender],
+        groupPolicy: "disabled",
+        groupAllowFrom: [],
+        channels: [0]
+      },
+    });
+    for (let i = 0; i < 12; i++) {
+      await handleMeshcoreInbound({
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-default-budget-${i}` }),
+        account,
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime,
+        sendReply,
+      });
+    }
+    expect(inboundRunMock).toHaveBeenCalledTimes(10);
+    expect(sendReply).not.toHaveBeenCalled();
+    const budgetLines = (runtime.log as ReturnType<typeof vi.fn>).mock.calls
+      .map((c) => String(c[0]))
+      .filter((line) => line.includes("drop inbound turn (sender budget)"));
+    expect(budgetLines).toHaveLength(1);
+    expect(budgetLines[0]).not.toContain(sender);
+  });
+
   it("inbound turn budget: enabled false lets every admitted turn through", async () => {
     const inboundRunMock = vi.fn(async () => ({ dispatched: true }));
     setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRunMock) as never);

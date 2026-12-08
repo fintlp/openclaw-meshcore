@@ -10,7 +10,7 @@ canonical source for that text.
 
 Added
 
-- Inbound turn budget, `inboundTurnBudget`, on by default: at most 10 admitted agent turns per sender and 30 per account in a rolling 10 minutes. Over budget, a message is dropped after admission and before routing and the durability store: no agent turn, no reply, no airtime, and one log line per sender and window with a key fingerprint. Replays after a restart are not charged. This bounds model cost and agent load when a paired node, or a spoofer using its key prefix, floods the gateway. Settings: `enabled`, `perSender`, `perAccount`, `windowMs`; named accounts inherit the root and partial overrides deep-merge. Security-relevant: a new default limit on inbound traffic.
+- Inbound turn budget, `inboundTurnBudget`, on by default: the number of admitted agent turns follows the airtime budget. Per sender it is capped at the per-session send limit (`sessionSendRateLimit`, 10 packets per 10 minutes by default), per account at the account send limit (`sendRateLimit`, 20 per 10 minutes), each over its own window, because every answered turn costs at least one packet. `inboundTurnBudget` can only make it tighter. Over budget, a message is dropped after admission and before routing and the durability store: no agent turn, no reply, no airtime, and one log line per sender and window with a key fingerprint. Replays after a restart are not charged. This bounds model cost and agent load when a paired node, or a spoofer using its key prefix, floods the gateway. Settings: `enabled`, `perSender`, `perAccount` (clamped to the airtime value), `windowMs` (can only lengthen); named accounts inherit the root and partial overrides deep-merge. Security-relevant: a new default limit on inbound traffic.
 
 Security
 

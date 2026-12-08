@@ -74,7 +74,7 @@ export type MeshcoreAccountConfig = {
   advertLon?: number;
   /** Group/broadcast monitoring mode. "digest" appends admitted group messages to a JSONL log without waking sessions (default). "session" routes them to agent sessions as before. */
   groupMonitorMode?: "digest" | "session";
-  /** Cap on admitted agent turns, per sender and per account, in a rolling window. Default on: 10 per sender and 30 per account per 10 minutes. */
+  /** Cap on admitted agent turns. Default on, derived from the send limits (sessionSendRateLimit per sender, sendRateLimit per account); explicit values can only tighten it. */
   inboundTurnBudget?: {
     enabled?: boolean;
     perSender?: number;

@@ -1,4 +1,5 @@
-import { chargeInboundTurn, resolveTurnBudget } from "./turn-budget.js";
+import { resolveSessionSendRateLimitConfig } from "./session-rate-limit.js";
+import { chargeInboundTurn, resolveTurnBudget, type AirtimeTurnLimits } from "./turn-budget.js";
 import {
   createChannelInboundEnvelopeBuilderAsync,
   logInboundDrop,
@@ -208,6 +209,25 @@ function validDmApprovals(params: {
     });
   }
   return [...partition.canonical, ...(wildcard ? ["*"] : [])];
+}
+
+/**
+ * The airtime budget the inbound turn budget derives from: every answered
+ * turn costs at least one packet, so the per-session send limit caps turns
+ * per sender and the account send limit caps turns per account.
+ */
+function airtimeTurnLimits(cfg: {
+  sendRateLimit?: unknown;
+  sessionSendRateLimit?: unknown;
+}): AirtimeTurnLimits {
+  const account = resolveSendRateLimitConfig(cfg.sendRateLimit as Record<string, unknown> | undefined);
+  const session = resolveSessionSendRateLimitConfig(
+    cfg.sessionSendRateLimit as Record<string, unknown> | undefined,
+  );
+  return {
+    sender: session.enabled ? { max: session.maxSends, windowMs: session.windowMs } : undefined,
+    account: account.enabled ? { max: account.maxSends, windowMs: account.windowMs } : undefined,
+  };
 }
 
 export async function handleMeshcoreInbound(params: {
@@ -624,7 +644,7 @@ export async function handleMeshcoreInbound(params: {
     const budgetDecision = chargeInboundTurn({
       accountId: account.accountId,
       senderKey: message.senderNodeId,
-      budget: resolveTurnBudget(account.config.inboundTurnBudget),
+      budget: resolveTurnBudget(account.config.inboundTurnBudget, airtimeTurnLimits(account.config)),
     });
     if (!budgetDecision.allowed) {
       if (budgetDecision.log) {
