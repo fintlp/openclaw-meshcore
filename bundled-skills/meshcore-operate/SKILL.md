@@ -103,12 +103,16 @@ Class: **S** security (who can reach the agent or what it may do), **A** airtime
 | `advertOnConnect`, `advertIntervalHours`, `advertScope` | `false`, `0`, `"zero-hop"` | Self-adverts. `"flood"` is repeated by every repeater in range | A |
 | `advertLat`, `advertLon` | unset | Sets the position your node advertises to everyone in range | P |
 | `textChunkLimit`, `chunkNumbering` | `127`, `true` | Bytes per packet (at most 127) and `[n/N]` part numbers, which fit inside the limit | - |
-| `streaming.block.enabled` | host default | Block streaming sends a reply in several parts as it is written. That means more packets | A |
+| `streaming.block.enabled` | host default | Block streaming sends a reply in several parts as it is written. That means more packets. The older top-level `blockStreaming` still works when this is unset | A |
 | `groupLog.retentionHours`, `groupLog.maxBytes` | `72`, 5 MiB | How long the digest keeps strangers' messages on disk | P |
 | `logInboundMessageContent` | `false` | Puts up to 80 characters of message text into the gateway log | P |
 | `durability` | on | Keeps pending messages across restarts. `enabled: false` can lose messages; delete the `.sqlite` files to drop the kept copy | P |
 | `contactBookMaxEntries` | `500` | Cap on the stored contact book of other people's nodes | P |
-| `host`, `port`, `channels` | port 5000 | How the gateway reaches the node, and which channel slots it listens on. A wrong value takes the channel down | C |
+| `transport`, `host`, `port`, `channels` | `"tcp"`, port 5000 | How the gateway reaches the node (TCP is the only transport), and which channel slots it listens on. A wrong value takes the channel down | C |
+| `enabled` | `true` | Switches the whole channel off and on. Off stops receiving and sending on this node | C |
+| `accounts`, `defaultAccount` | none | More node connections. Each named account inherits the top-level settings and can override them for itself. `durability`, `sessionSendRateLimit`, `inboundTurnBudget`, `airtimeBudget` and `groupLog` merge field by field; any other object set on an account, such as `sendRateLimit`, `sendPacing` or `sendRetry`, replaces the top-level one as a whole | C |
+| `outboundSignedPlain` | `false` | Deprecated and ignored. The companion firmware sends DMs only as Plain | - |
+| `name`, `defaultTo`, `mentionPatterns`, `markdown`, `historyLimit`, `dmHistoryLimit`, `contextVisibility`, `dms`, `responsePrefix`, `mediaMaxMb` | host defaults | Standard OpenClaw channel settings, handled by the host. See the README configuration table | - |
 
 ## Group monitoring (off by default)
 
