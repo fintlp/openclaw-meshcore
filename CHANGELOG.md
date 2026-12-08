@@ -10,7 +10,7 @@ canonical source for that text.
 
 Added
 
-- Group log limits, `groupLog.retentionHours` (default 72) and `groupLog.maxBytes` (default 5 MiB), for the digest log `meshcore-group-log.jsonl`. Older entries are dropped, and the oldest entries go first when the file is over the cap. New lines are appended instead of rewriting the whole file per message; cleanup runs at channel start, at most every 10 minutes, and at once when the file is over the cap, and replaces the file atomically. The file is created with mode 0600. Format, limits and agent tips: docs/GROUP-LOG.md.
+- Group log limits, `groupLog.retentionHours` (default 72) and `groupLog.maxBytes` (default 5 MiB), for the digest log `meshcore-group-log.jsonl`. Older entries are dropped, and the oldest entries go first when the file is over the cap. New lines are appended instead of rewriting the whole file per message; cleanup runs at channel start, at most every 10 minutes, and at once when the file is over the cap, and replaces the file atomically. The file is created with mode 0600. Format, limits, agent tips and privacy notes: docs/GROUP-LOG.md. The bundled operate skill tells the agent to summarize the log for the owner only and never repost it.
 - SECURITY.md "Data at rest" now lists where message text and metadata are stored, including OpenClaw's own session transcripts.
 
 Security
