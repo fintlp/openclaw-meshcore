@@ -54,12 +54,9 @@ function raceSendTextMessage(
   pubkey: Uint8Array,
   chunk: string,
   signal: AbortSignal | undefined,
-  txtType?: number,
 ): Promise<{ expectedAckCrc?: number; estTimeout?: number }> {
-  const sendPromise =
-    txtType !== undefined
-      ? connection.sendTextMessage(pubkey, chunk, txtType)
-      : connection.sendTextMessage(pubkey, chunk);
+  // DMs always go out as Plain (#128).
+  const sendPromise = connection.sendTextMessage(pubkey, chunk);
   if (!signal) {
     return sendPromise;
   }
@@ -136,14 +133,28 @@ type SendMeshcoreResult = {
 // on the wire; chunking larger silently loses each chunk's tail at the joins.
 export const MESHCORE_WIRE_CHUNK_LIMIT = 127;
 
-// SignedPlain (txtType 2) payloads begin with a 4-byte sender_prefix field
-// inside the wire text frame. The library passes the supplied text through to
-// sendCommandSendTxtMsg unchanged; whether the node firmware prepends the
-// prefix automatically or expects the caller to reserve the first 4 bytes is
-// not statically provable. Shrink the effective text budget conservatively.
-// TODO: verify with a live SignedPlain DM that the recipient parses the prefix
-// correctly (issue #40).
-const MESHCORE_SIGNED_PLAIN_PREFIX_LENGTH = 4;
+// outboundSignedPlain is deprecated and ignored (#128). The companion
+// firmware only sends PLAIN, CLI_DATA and CLI_COMMAND for CMD_SEND_TXT_MSG and
+// answers txt_type 2 with ERR_CODE_UNSUPPORTED_CMD (meshcore-dev/MeshCore
+// examples/companion_radio/MyMesh.cpp, also companion v1.16.0), so every DM
+// would fail. SignedPlain is a room-server relay frame whose 4 bytes are the
+// author's key prefix, not a signature. DMs always go out as Plain.
+const outboundSignedPlainWarned = new Set<string>();
+
+function warnOutboundSignedPlainIgnored(accountId: string): void {
+  if (outboundSignedPlainWarned.has(accountId)) {
+    return;
+  }
+  outboundSignedPlainWarned.add(accountId);
+  console.warn(
+    `[meshcore] [${accountId}] outboundSignedPlain is deprecated and ignored: companion firmware rejects SignedPlain sends, so DMs go out as Plain. Remove the setting.`,
+  );
+}
+
+/** @internal Reset the once-per-account deprecation warning; tests only. */
+export function _resetOutboundSignedPlainWarningForTests(): void {
+  outboundSignedPlainWarned.clear();
+}
 
 function recordMeshcoreOutboundActivity(accountId: string): void {
   try {
@@ -321,17 +332,14 @@ export function chunkMeshcoreOutboundText(
   text: string,
   config: Pick<
     MeshcoreAccountConfig,
-    "textChunkLimit" | "outboundSignedPlain" | "chunkNumbering"
+    "textChunkLimit" | "chunkNumbering"
   >,
 ): string[] {
   // Values above the firmware cap are clamped in both paths.
-  const plainChunkLimit = Math.min(
+  const chunkLimit = Math.min(
     config.textChunkLimit ?? MESHCORE_WIRE_CHUNK_LIMIT,
     MESHCORE_WIRE_CHUNK_LIMIT,
   );
-  const chunkLimit = config.outboundSignedPlain === true
-    ? Math.max(1, plainChunkLimit - MESHCORE_SIGNED_PLAIN_PREFIX_LENGTH)
-    : plainChunkLimit;
   return chunkTextWithNumbering(text, chunkLimit, config.chunkNumbering ?? true);
 }
 
@@ -360,7 +368,9 @@ export async function sendMessageMeshcore(
   }
 
   const target = resolveTarget(to, opts);
-  const outboundSignedPlain = account.config.outboundSignedPlain === true;
+  if (account.config.outboundSignedPlain === true) {
+    warnOutboundSignedPlainIgnored(account.accountId);
+  }
   const chunks = chunkMeshcoreOutboundText(text, account.config);
   if (chunks.length === 0) {
     throw new Error("Message must be non-empty for MeshCore sends");
@@ -409,8 +419,6 @@ export async function sendMessageMeshcore(
     });
   }
 
-  // Only DMs may be signed; groups are receive-only and stay Plain.
-  const txtType = outboundSignedPlain ? 2 : undefined;
 
   const pacingConfig = resolveSendPacingConfig(
     account.config.sendPacing as Record<string, unknown> | undefined,
@@ -491,7 +499,6 @@ export async function sendMessageMeshcore(
               pubkey,
               chunk,
               abortController.signal,
-              txtType,
             );
             lastMessageId = String(response.expectedAckCrc ?? response.estTimeout ?? Date.now());
             lastAckCode = response.expectedAckCrc;
