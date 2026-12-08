@@ -181,6 +181,14 @@ code, regardless of policy. What you *can* do is listen:
   sessions like DMs. Replies still never transmit. Use with a
   tool-restricted agent (README safety section explains why).
 
+Open channels: the public channel, hashtag channels (key derived from the
+name) and slots with an all-zero secret can be read by anyone in range, and
+anyone can post there under any name. When `groupPolicy` admits a group on
+such a channel, the gateway logs a warning at connect, and status and the
+directory mark it "open". Treat everything from an open channel as public
+chatter from unverified senders. The plugin keeps only the label, never the
+channel secret. Details: README, "Open channels".
+
 ## Position admin
 
 The one node property you may set remotely is the advertised GPS position:

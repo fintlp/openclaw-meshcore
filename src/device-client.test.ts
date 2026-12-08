@@ -35,6 +35,7 @@ const fakeMode = vi.hoisted(() => ({
   setAdvertLatLongShouldFail: false,
   lastConnection: undefined as unknown,
   closeCalls: new WeakMap<object, number>(),
+  channelInfo: undefined as undefined | ((idx: number) => unknown[]),
 }));
 
 vi.mock("@liamcottle/meshcore.js", async (importOriginal) => {
@@ -155,6 +156,13 @@ vi.mock("@liamcottle/meshcore.js", async (importOriginal) => {
 
     async sendCommandGetChannel(idx: number) {
       setImmediate(() => {
+        const custom = fakeMode.channelInfo?.(idx);
+        if (custom) {
+          for (const reply of custom) {
+            this.emit(original.Constants.ResponseCodes.ChannelInfo, reply);
+          }
+          return;
+        }
         this.emit(original.Constants.ResponseCodes.ChannelInfo, {
         channelIdx: idx,
         name: `ch${idx}`,
@@ -259,6 +267,7 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
     fakeMode.selfInfoAdvLat = 0;
     fakeMode.selfInfoAdvLon = 0;
     fakeMode.setAdvertLatLongShouldFail = false;
+    fakeMode.channelInfo = undefined;
     statusDir = mkdtempSync(join(tmpdir(), "meshcore-device-client-"));
     setNodeStatusPathForTests(join(statusDir, "node-status.json"));
   });
@@ -563,5 +572,93 @@ describe("outbound DM target identity", () => {
     expect(resolveContactByNodeId(contacts, KEY_A)?.advName).toBe("A");
     expect(resolveContactByNodeId(contacts, "!" + PREFIX)).toBeUndefined();
     expect(resolveContactByNodeId(contacts, "")).toBeUndefined();
+  });
+});
+
+describe("channel labels on connect (#131)", () => {
+  let statusDir: string;
+  const PUBLIC_KEY_HEX = "8b3387e9c5cdea6ac9e5edbaa115cd72";
+  const HASHTAG_TEST_HEX = "9cd8fcf22a47333b591d96a2b848b73f";
+  const PRIVATE_HEX = "00112233445566778899aabbccddeeff";
+
+  beforeEach(() => {
+    fakeMode.mode = "full";
+    fakeMode.selfInfoAdvLat = 0;
+    fakeMode.selfInfoAdvLon = 0;
+    fakeMode.setAdvertLatLongShouldFail = false;
+    statusDir = mkdtempSync(join(tmpdir(), "meshcore-device-client-labels-"));
+    setNodeStatusPathForTests(join(statusDir, "node-status.json"));
+  });
+
+  afterEach(() => {
+    fakeMode.channelInfo = undefined;
+    setNodeStatusPathForTests(undefined);
+    resetNodeStatusStateForTests();
+  });
+
+  it("keeps only index, name and key class; no secret on the handle or in node status", async () => {
+    fakeMode.channelInfo = (idx) => {
+      const byIndex: Record<number, unknown> = {
+        0: { channelIdx: 0, name: "Public", secret: hexToBytes(PUBLIC_KEY_HEX) },
+        1: { channelIdx: 1, name: "#test", secret: Array.from(hexToBytes(HASHTAG_TEST_HEX)) },
+        2: { channelIdx: 2, name: "zeros", secret: new Uint8Array(16) },
+        3: { channelIdx: 3, name: "team", secret: hexToBytes(PRIVATE_HEX) },
+      };
+      return [byIndex[idx] ?? { channelIdx: idx, name: "", secret: new Uint8Array(16) }];
+    };
+    const handle = await connectMeshcoreDevice({
+      accountId: "acct-labels",
+      host: "127.0.0.1",
+      port: 5000,
+    });
+    try {
+      expect(handle.channels.slice(0, 4)).toEqual([
+        { index: 0, name: "Public", keyClass: "public-key", access: "open" },
+        { index: 1, name: "#test", keyClass: "hashtag", access: "open" },
+        { index: 2, name: "zeros", keyClass: "zero-secret", access: "open" },
+        { index: 3, name: "team", keyClass: "private", access: "private" },
+      ]);
+      for (const label of handle.channels) {
+        expect(Object.keys(label).sort()).toEqual(["access", "index", "keyClass", "name"]);
+      }
+      const serialized = JSON.stringify(handle.channels);
+      for (const hex of [PUBLIC_KEY_HEX, HASHTAG_TEST_HEX, PRIVATE_HEX]) {
+        expect(serialized).not.toContain(hex);
+      }
+      const status = readFileSync(join(statusDir, "node-status.json"), "utf8");
+      expect(status).not.toContain(PRIVATE_HEX);
+      expect(status).not.toContain("secret");
+    } finally {
+      await disconnectMeshcoreDevice("acct-labels");
+    }
+  });
+
+  it("does not crash on malformed channel replies and labels them unknown", async () => {
+    fakeMode.channelInfo = (idx) => {
+      const malformed: unknown[] = [
+        { channelIdx: idx, name: 42, secret: "not-bytes" },
+        { channelIdx: idx, name: "short", secret: [1, 2, 3] },
+        { channelIdx: idx, name: "bad", secret: Array.from({ length: 16 }, () => 999) },
+        { channelIdx: idx, name: "\u0000\u0007ok\u0000", secret: null },
+        { channelIdx: idx, name: "long", secret: new Uint8Array(32).fill(7) },
+      ];
+      // A null reply first must be ignored, not thrown on.
+      return [null, malformed[idx % malformed.length]];
+    };
+    const handle = await connectMeshcoreDevice({
+      accountId: "acct-malformed",
+      host: "127.0.0.1",
+      port: 5000,
+    });
+    try {
+      expect(handle.connected).toBe(true);
+      expect(handle.channels).toHaveLength(8);
+      expect(handle.channels.every((label) => label.keyClass === "unknown")).toBe(true);
+      expect(handle.channels.every((label) => label.access === "unknown")).toBe(true);
+      expect(handle.channels[0]?.name).toBe("");
+      expect(handle.channels[3]?.name).toBe("ok");
+    } finally {
+      await disconnectMeshcoreDevice("acct-malformed");
+    }
   });
 });

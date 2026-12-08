@@ -198,6 +198,19 @@ Group monitoring is **opt-in**: the default `groupPolicy: "disabled"` drops ever
 - `groupMonitorMode: "digest"` (default) — admitted messages are appended as JSON lines to `~/.openclaw/state/meshcore-group-log.jsonl` and **no agent session is woken** per message. Ask your agent "what has the mesh been saying?" when you want a summary.
 - `groupMonitorMode: "session"` — routes each admitted group message to an agent session like a DM. Replies still never transmit. Use only with a tool-restricted agent (see the safety section above).
 
+#### Open channels
+
+Encrypted on air does not always mean private. On connect the plugin reads each channel slot from the node and gives it one label:
+
+- `public-key`: the built-in public channel key `8b3387e9c5cdea6ac9e5edbaa115cd72`.
+- `hashtag`: the key is the first 16 bytes of SHA-256 of the name, for example `#test`. Anyone who knows or guesses the name can work it out.
+- `zero-secret`: a slot with an all-zero secret. Every node can read it.
+- `private`: any other key. `unknown` means the node sent no secret or a malformed one.
+
+The first three count as **open**: any node in range can read the channel and post there under any name. When `groupPolicy` admits a group on an open channel, the gateway logs one warning per channel at connect (not repeated on reconnect), the status summary lists it under `openGroups`, the probe shows every listened channel with its label, and the directory shows the group as `channel:0 (open)`. An admitted `unknown` channel gets the same warning with its own wording, is listed under `openGroups`, and shows in the directory as `channel:N (key unreadable)`, because the plugin cannot rule out a public key. Nothing else changes: admission works as before and groups stay receive-only.
+
+The plugin keeps only the label and the name. Each channel secret is compared once on connect, then zeroed and dropped. Secrets are never logged, kept on the connection, or written to disk.
+
 In every policy and every mode the plugin **never transmits to a group** — monitoring only changes inbound routing.
 
 Example digest line:
@@ -285,10 +298,11 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `groups` | object | `{}` | Per-group config keyed by `channel:0` … `channel:7` or `"*"`. |
 | `channels` | array of 0–7 | `[0]` | Mesh channel indices to listen for broadcasts. |
 | `textChunkLimit` | number (40–500) | `127` | Max **UTF-8 bytes** per outbound text chunk (the wire frame limit is byte-based). Chunks split at word boundaries where possible and never inside a multibyte character. Default 127 matches the observed wire cap — see Known Limitations. |
+| `chunkNumbering` | boolean | `true` | Prefix each part of a multi-part DM reply (and the pairing reply) with `[n/N]`. The prefix fits inside `textChunkLimit`, so no frame grows; single-part replies are never prefixed. Note: the Meshtastic plugin defaults to `false`. |
 | `outboundSignedPlain` | boolean | `false` | Deprecated and ignored. Companion firmware rejects SignedPlain (`txtType 2`) sends with ERR_CODE_UNSUPPORTED_CMD, so DMs always go out as Plain. `true` only logs a warning. |
 | `commandRepliesEnabled` | boolean | `true` | Feature toggle for plugin-native command replies. It never grants identity, owner, host-command, or native-command authorization. |
 | `commandPingAllowFrom` | array of strings/numbers | `[]` | Sole native-command compatibility exception: canonical full keys eligible for budgeted `!ping` replies after unique identity resolution and normal DM admission. |
-| `airtimeBudget` | object | on, 9% of 1 h | Caps the bot's LoRa time on air: `enabled`, `dutyCyclePercent` (default 9, EU868 allows 10% for all node traffic), `windowMs` (default 3600000, min 60000). Time on air from the node's SelfInfo radio settings (EU narrow until reported). Persisted across restarts. A message over budget is refused whole with a retry hint. `nodeCeilingPercent` (default 10): measured ceiling from the node's radio stats. `floodWeight` (default 2): charge multiplier for a DM without a known direct path |
+| `airtimeBudget` | object | on, 9% of 1 h | Caps the bot's LoRa time on air: `enabled`, `dutyCyclePercent` (default 9, EU868 allows 10% for all node traffic), `windowMs` (default 3600000, min 60000). Time on air from the node's SelfInfo radio settings (EU narrow until reported). Persisted across restarts. A message over budget is refused whole with a retry hint. `nodeCeilingPercent` (default 10): measured ceiling from the node's radio stats. `floodWeight` (default 2): charge multiplier for a DM without a known direct path. `dutyCyclePercent` and `nodeCeilingPercent` accept up to 100 and `floodWeight` goes down to 1 to loosen the limits (other regions, licensed operation): a security change, see "Loosening the limits" above |
 | `sendRateLimit` | object | derived from `airtimeBudget` (34 / 10 min on EU narrow, 20 with it off) | Normal DM packet limit (an explicit `maxSends` replaces the derived value) plus the size-aware pairing partition `min(3 × challengePackets, maxSends − 1)` (9 packets for the stock reply). Pairing ceilings remain when the general limiter is disabled. |
 | `sessionSendRateLimit` | object | 10 packets + 1270 UTF-8 bytes / 10 min / producing session | Low-level guard after target identity resolution and before any radio frame (`enabled`, `maxSends`, `maxBytes`, `windowMs`). Named accounts inherit the root; partial overrides deep-merge. No-key sends are account-only; auto-replies retain their route key on 2026.10.5. |
 | `inboundTurnBudget` | object | on, follows the send limits: 10 per sender, 34 per account / 10 min on EU narrow | Caps admitted agent turns. Default derived from `sessionSendRateLimit` (per sender) and the effective `sendRateLimit` (per account, follows `airtimeBudget`); `perSender`, `perAccount` and `windowMs` can only tighten it. Excess is dropped before routing with one log line per sender and window. Replays are not charged. |
@@ -303,6 +317,12 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `advertOnConnect` | boolean | `false` | Send one self-advert immediately after the node connects. |
 | `advertIntervalHours` | number ≥ 0 | `0` | Hours between scheduled self-adverts while connected. `0` disables scheduled adverts. Values > 0 are clamped to a minimum of 1 hour. |
 | `advertScope` | `"zero-hop" \| "flood"` | `"zero-hop"` | Self-advert scope. `"zero-hop"` reaches only direct-range neighbours; `"flood"` propagates mesh-wide and consumes shared airtime on every relay. |
+| `contactBookMaxEntries` | integer ≥ 0 | `500` | Cap on the persisted advert contact book. When full, the oldest advert-sourced entry is evicted; entries from the node's contact sync are never evicted. `0` means no cap. |
+| `name` | string | — | Display name of the account. |
+| `defaultTo` | string | — | Default outbound target. |
+| `mentionPatterns`, `markdown`, `historyLimit`, `dmHistoryLimit`, `contextVisibility`, `dms`, `responsePrefix`, `mediaMaxMb` | | — | Standard OpenClaw channel settings, passed to the host. |
+| `streaming` | object | — | Standard OpenClaw delivery settings: `streaming.block.enabled` switches block streaming for this channel (unset: host default), `streaming.block.coalesce` (`minChars`, `maxChars`, `idleMs`) tunes it, `streaming.chunkMode` is `length` or `newline`. |
+| `blockStreaming`, `blockStreamingCoalesce`, `chunkMode` | | — | Older top-level forms, still accepted. `blockStreaming` works as a fallback when `streaming.block.enabled` is unset. The host reads only the `streaming` forms of the other two, so use those. |
 
 #### `sendPacing`
 
@@ -347,6 +367,7 @@ By default the send path is **fire-and-forget**: a message is considered sent on
 - **Updates and restarts mid-conversation.** A DM arrives, the gateway restarts for an update seconds later — after boot, undispatched messages are replayed to the agent in log order.
 - **Crash recovery.** Frames received but not yet dispatched are re-delivered on the next start instead of vanishing. A turn that was running when the process died counts as an attempt and is retried (bounded — see below), so a crash loop cannot replay forever.
 - **Sender retries.** Nodes retransmit when an acknowledgement is lost, and a reconnecting node drains its receive queue. Persistent dedupe collapses those re-deliveries into one turn, so a flaky link does not produce duplicate answers.
+- **Recorded DMs replayed on air.** The firmware keeps only a short duplicate cache and does not check DM timestamps, so a recorded DM sent again later would be accepted with the original sender's identity. For DMs the dedupe match (sender prefix, sender timestamp, text) therefore holds for **30 days**: a repeat older than 24 h is dropped with `drop replayed DM` in the log. The protection is bounded by `retentionDays` and `maxEvents` pruning, and it is off when durability is off. Channel traffic keeps the 24 h window.
 
 **The honest limits (read these before relying on it):**
 
@@ -363,6 +384,17 @@ How it works, briefly: admitted frames are appended to the log and claimed with 
 **Replay identity revalidation.** New DM rows carry `rawJson.dmIdentityEvidence` version 1: `wirePrefixHex` (12 lowercase hex characters for the exact six wire bytes) and `fullKeySha256`, the SHA-256 digest of the selected raw 32-byte full key. Replay requires a current unique account mapping, matching digest, matching canonical route, and current DM/config/command policy before dispatch. Missing evidence dead-letters as `dm-identity-no-evidence`; ambiguous and changed/mismatched mappings dead-letter as `dm-identity-ambiguous` or `dm-identity-stale`. Temporary contact-sync failure releases the claim for bounded retry under the existing attempt/replay limits. **Pre-upgrade queued DMs lack evidence and must be resent by their senders.** Group rows keep their existing behavior, and native command markers remain non-replayable. Evidence records the intake mapping; it is not cryptographic sender proof. See [docs/MIGRATION.md](docs/MIGRATION.md).
 
 **Exposure note.** The log keeps message bodies only while work is pending; dispatched and dead rows are blanked, leaving dedupe keys and metadata. Pending bodies share the exposure class of the host session store. Wire encryption is unchanged; the log holds no keys.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `enabled` | boolean | `true` | Turn inbound durability on or off. |
+| `retentionDays` | integer 1–365 | `30` | Completed rows older than this are pruned. |
+| `maxEvents` | integer ≥ 100 | `50000` | Row budget; the oldest completed rows are pruned first. Pending work is never pruned. |
+| `pruneBatch` | integer ≥ 10 | `1000` | Rows deleted per prune step. |
+| `maxReplayAgeMs` | integer ≥ 60000 | `3600000` | Pending messages older than this are dead-lettered as stale instead of replayed after a restart. |
+| `maxDispatchAttempts` | integer 1–10 | `3` | Dispatch attempts before a message is dead-lettered. |
+| `leaseMs` | integer ≥ 10000 | `300000` | Claim lease while a turn runs; renewed while the turn is alive. |
+| `dbPath` | string | `state/meshcore-durability-<accountId>.sqlite` | Location of the event log. |
 
 ### Group config (`groups["channel:0"]`)
 
@@ -427,7 +459,7 @@ With the default `dmPolicy: "pairing"`, a DM from an unknown, uniquely mapped no
 
 On both supported hosts, a reply-delivery failure is caught by the host, reported through `onReplyError`, and followed by `created: true`: **the pending record persists until the host TTL**. The plugin logs the failure and releases the attempt reservation; subsequent attempts coalesce into that pending record (`created: false`), send no reply, and spend no account-attempt slot. Neither supported host SDK exposes a pending-record revoke/expire method to the plugin. If unsolicited contact attempts are a nuisance, `dmPolicy: "allowlist"` drops unknown senders without any reply — not even a pairing challenge.
 
-Encryption note: the node does all MeshCore cryptography; the plugin receives plaintext over the companion protocol and keeps no keys. DMs use a shared secret per contact from an X25519 exchange over the Ed25519 identity keys (`ed25519_key_exchange`), AES-128 in ECB mode with zero padding, and an HMAC-SHA256 truncated to 2 bytes. The node only accepts a DM whose MAC verifies under the secret for one of its contacts, so an accepted DM was written by the holder of that contact's private key. The node tries the MAC for every contact whose 1-byte hash matches the packet, so a random forgery passes about k times in 65,536, where k is the number of such contacts. Companion firmware v1.19.0 and later also rejects a DM whose text is not valid UTF-8, which stops most of those. Channel messages use a 16-byte channel secret the same way; the public channel key and every hashtag channel key (derived from the name) are public. The firmware has no replay protection beyond a short duplicate cache. **Adverts are not encrypted** — your node's name and advertised GPS position are broadcast in plaintext to every node in range. Choose `advertLat`/`advertLon` accordingly.
+Encryption note: the node does all MeshCore cryptography; the plugin receives plaintext over the companion protocol and keeps no keys. DMs use a shared secret per contact from an X25519 exchange over the Ed25519 identity keys (`ed25519_key_exchange`), AES-128 in ECB mode with zero padding, and an HMAC-SHA256 truncated to 2 bytes. The node only accepts a DM whose MAC verifies under the secret for one of its contacts, so an accepted DM was written by the holder of that contact's private key. The node tries the MAC for every contact whose 1-byte hash matches the packet, so a random forgery passes about k times in 65,536, where k is the number of such contacts. Companion firmware v1.19.0 and later also rejects a DM whose text is not valid UTF-8, which stops most of those. Channel messages use a 16-byte channel secret the same way; the public channel key and every hashtag channel key (derived from the name) are public. The firmware has no replay protection beyond a short duplicate cache; the plugin drops DMs replayed within 30 days (see Durability). **Adverts are not encrypted** — your node's name and advertised GPS position are broadcast in plaintext to every node in range. Choose `advertLat`/`advertLon` accordingly.
 
 ### Network exposure: protect the companion port
 
