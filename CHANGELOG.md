@@ -50,7 +50,7 @@ Upgrade note
 
 - The digest log no longer keeps the newest 1000 lines. It keeps 72 hours, up to 5 MiB. Set groupLog.retentionHours if you want a longer history.
 - The default DM send limit now follows the airtime budget: 34 per 10 minutes on EU narrow, where it was a fixed 20. Set sendRateLimit.maxSends if you want a fixed value.
-- Named accounts now inherit the root settings. If you use named accounts and your root config differs from the defaults, check them after updating.
+- Named accounts now inherit the root settings. If you use named accounts and your root config differs from the defaults, check them after updating. A named account that sets sendRateLimit, sendPacing and sendRetry replaces the root object as a whole; those keys do not merge field by field.
 - DM replay protection uses the durability store, so it needs durability on, the default.
 
 Docs
