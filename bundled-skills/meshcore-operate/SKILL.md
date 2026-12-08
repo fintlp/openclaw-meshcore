@@ -24,6 +24,8 @@ openclaw plugins list
 
 Healthy: status shows meshcore ok. A reconnect roughly every 35 minutes while idle is expected.
 
+Security check: `openclaw security audit` includes a plugin finding `channels.meshcore.<account>.dm_agent_tools` (info, because DMs are bound to the sender key) or `.group_agent_tools.<channel>` (warn) when mesh traffic reaches an agent that still has shell or file-write tools (`exec`, `process`, `code_execution`, `write`, `edit`, `apply_patch`). Report it to the owner with the agent's name; narrowing that agent's tools (for example `tools.profile: "messaging"`) or routing mesh traffic to a dedicated agent is the owner's decision. See docs/AGENT-SCOPING.md.
+
 ## Pairing (default `dmPolicy: "pairing"`)
 
 A new sender gets one reply with a one-time code; repeat DMs get no further reply, and at most 3 requests are pending per account.
