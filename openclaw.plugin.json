@@ -1238,8 +1238,8 @@
           "help": "When true, Gateway logs include up to 80 characters of inbound mesh text. Default is false (metadata only: sender, target, message id, length)."
         },
         "outboundSignedPlain": {
-          "label": "Outbound SignedPlain",
-          "help": "When true, outbound direct messages are sent as SignedPlain (txtType 2) instead of Plain. The effective text chunk limit is reduced by 4 bytes to reserve space for the sender-prefix field. Group sends always stay Plain. Default false."
+          "label": "Outbound SignedPlain (deprecated)",
+          "help": "Deprecated and ignored. MeshCore companion firmware rejects SignedPlain (txtType 2) sends, so DMs always go out as Plain. Setting it to true only logs a warning. Remove it from your config."
         },
         "advertLat": {
           "label": "Advertised Latitude",

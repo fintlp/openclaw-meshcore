@@ -5,7 +5,11 @@ import { clearSendConfirmedStateForTests } from "./device-client.js";
 import { clearOutboundEchoCache, isOutboundEcho } from "./echo-dedupe.js";
 import { clearPacingStateForTests } from "./pacing.js";
 import { clearSendRateLimitState } from "./rate-limit.js";
-import { MeshcoreSendAbortedError, sendMessageMeshcore } from "./send.js";
+import {
+  _resetOutboundSignedPlainWarningForTests,
+  MeshcoreSendAbortedError,
+  sendMessageMeshcore,
+} from "./send.js";
 import { buildMeshcorePairingReplyText } from "./pairing-reply.js";
 import type { CoreConfig } from "./types.js";
 
@@ -175,16 +179,25 @@ describe("sendMessageMeshcore", () => {
     expect(sendTextMessage).toHaveBeenCalledWith(expect.any(Uint8Array), "hello mesh");
   });
 
-  it("sends DMs with txtType 2 when outboundSignedPlain is enabled", async () => {
+  it("ignores outboundSignedPlain: DMs go out as Plain and the setting warns once per account (#128)", async () => {
+    _resetOutboundSignedPlainWarningForTests();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const sendTextMessage = vi.fn(async () => ({ expectedAckCrc: 1 }));
     getMeshcoreDeviceMock.mockReturnValue(createDeviceHandle(sendTextMessage));
 
-    await sendMessageMeshcore(TEST_NODE_ID, "hello mesh", {
-      cfg: createConfig({ outboundSignedPlain: true }),
-    });
+    for (const text of ["hello mesh", "second"]) {
+      await sendMessageMeshcore(TEST_NODE_ID, text, {
+        cfg: createConfig({ outboundSignedPlain: true }),
+      });
+    }
 
-    expect(sendTextMessage).toHaveBeenCalledTimes(1);
-    expect(sendTextMessage).toHaveBeenCalledWith(expect.any(Uint8Array), "hello mesh", 2);
+    expect(sendTextMessage).toHaveBeenNthCalledWith(1, expect.any(Uint8Array), "hello mesh");
+    expect(sendTextMessage).toHaveBeenNthCalledWith(2, expect.any(Uint8Array), "second");
+    const deprecation = warnSpy.mock.calls.filter((call) =>
+      String(call[0]).includes("outboundSignedPlain is deprecated"),
+    );
+    expect(deprecation).toHaveLength(1);
+    warnSpy.mockRestore();
   });
 
   it("rejects group targets even when outboundSignedPlain is enabled", async () => {
@@ -263,7 +276,7 @@ describe("sendMessageMeshcore", () => {
     expect(sendTextMessage).toHaveBeenCalledTimes(2);
   });
 
-  it("shrinks the chunk limit by the SignedPlain prefix length", async () => {
+  it("keeps the full chunk limit even when outboundSignedPlain is set (#128)", async () => {
     const sendTextMessage = vi.fn(async () => ({ expectedAckCrc: 1 }));
     getMeshcoreDeviceMock.mockReturnValue(createDeviceHandle(sendTextMessage));
 
@@ -271,22 +284,11 @@ describe("sendMessageMeshcore", () => {
       cfg: createConfig({ textChunkLimit: 10, outboundSignedPlain: true }),
     });
 
-    expect(sendTextMessage).toHaveBeenCalledTimes(2);
-    expect(sendTextMessage).toHaveBeenNthCalledWith(
-      1,
-      expect.any(Uint8Array),
-      "a".repeat(6),
-      2,
-    );
-    expect(sendTextMessage).toHaveBeenNthCalledWith(
-      2,
-      expect.any(Uint8Array),
-      "a".repeat(4),
-      2,
-    );
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(sendTextMessage).toHaveBeenCalledWith(expect.any(Uint8Array), "a".repeat(10));
   });
 
-  it("does not shrink the chunk limit when SignedPlain is disabled", async () => {
+  it("does not shrink the chunk limit when outboundSignedPlain is false", async () => {
     const sendTextMessage = vi.fn(async () => ({ expectedAckCrc: 1 }));
     getMeshcoreDeviceMock.mockReturnValue(createDeviceHandle(sendTextMessage));
 
@@ -296,21 +298,6 @@ describe("sendMessageMeshcore", () => {
 
     expect(sendTextMessage).toHaveBeenCalledTimes(1);
     expect(sendTextMessage).toHaveBeenCalledWith(expect.any(Uint8Array), "a".repeat(10));
-  });
-
-  it("passes txtType 2 through multi-chunk SignedPlain sends", async () => {
-    const sendTextMessage = vi.fn(async () => ({ expectedAckCrc: 1 }));
-    getMeshcoreDeviceMock.mockReturnValue(createDeviceHandle(sendTextMessage));
-
-    await sendMessageMeshcore(TEST_NODE_ID, "a".repeat(20), {
-      cfg: createConfig({ textChunkLimit: 10, outboundSignedPlain: true }),
-    });
-
-    // Effective limit is 10 - 4 = 6 bytes, so 20 bytes -> 4 chunks.
-    expect(sendTextMessage).toHaveBeenCalledTimes(4);
-    for (const call of sendTextMessage.mock.calls) {
-      expect(call[2]).toBe(2);
-    }
   });
 
   it("marks outbound text before sendTextMessage so local echo is dropped", async () => {
