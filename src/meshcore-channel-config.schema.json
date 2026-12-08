@@ -361,7 +361,6 @@
     "sendRateLimit": {
       "default": {
         "enabled": true,
-        "maxSends": 20,
         "windowMs": 600000
       },
       "type": "object",
@@ -371,7 +370,6 @@
           "type": "boolean"
         },
         "maxSends": {
-          "default": 20,
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
@@ -385,7 +383,6 @@
       },
       "required": [
         "enabled",
-        "maxSends",
         "windowMs"
       ],
       "additionalProperties": false
@@ -1264,7 +1261,6 @@
           "type": "boolean"
         },
         "transport": {
-          "default": "tcp",
           "type": "string",
           "enum": [
             "tcp"
@@ -1279,7 +1275,6 @@
           "maximum": 65535
         },
         "dmPolicy": {
-          "default": "pairing",
           "type": "string",
           "enum": [
             "pairing",
@@ -1301,7 +1296,6 @@
           "type": "string"
         },
         "groupPolicy": {
-          "default": "disabled",
           "type": "string",
           "enum": [
             "open",
@@ -1448,7 +1442,6 @@
           "maximum": 500
         },
         "chunkNumbering": {
-          "default": true,
           "type": "boolean"
         },
         "streaming": {
@@ -1533,17 +1526,6 @@
           "additionalProperties": false
         },
         "sendPacing": {
-          "default": {
-            "enabled": true,
-            "mode": "ack",
-            "minDelayMs": 200,
-            "maxDelayMs": 5000,
-            "airtimeMargin": 1.25,
-            "ackTimeoutMs": 6000,
-            "defaultSf": 8,
-            "defaultBw": 62500,
-            "defaultCr": 8
-          },
           "type": "object",
           "properties": {
             "enabled": {
@@ -1614,11 +1596,6 @@
           "additionalProperties": false
         },
         "sendRateLimit": {
-          "default": {
-            "enabled": true,
-            "maxSends": 20,
-            "windowMs": 600000
-          },
           "type": "object",
           "properties": {
             "enabled": {
@@ -1626,7 +1603,6 @@
               "type": "boolean"
             },
             "maxSends": {
-              "default": 20,
               "type": "integer",
               "minimum": 1,
               "maximum": 9007199254740991
@@ -1640,7 +1616,6 @@
           },
           "required": [
             "enabled",
-            "maxSends",
             "windowMs"
           ],
           "additionalProperties": false
@@ -1670,11 +1645,6 @@
           "additionalProperties": false
         },
         "sendRetry": {
-          "default": {
-            "enabled": false,
-            "maxAttempts": 2,
-            "backoffMs": 30000
-          },
           "type": "object",
           "properties": {
             "enabled": {
@@ -1705,7 +1675,6 @@
           "type": "boolean"
         },
         "outboundSignedPlain": {
-          "default": false,
           "type": "boolean"
         },
         "advertLat": {
@@ -1719,7 +1688,6 @@
           "maximum": 180
         },
         "groupMonitorMode": {
-          "default": "digest",
           "type": "string",
           "enum": [
             "digest",
@@ -1796,7 +1764,6 @@
           "additionalProperties": false
         },
         "commandRepliesEnabled": {
-          "default": true,
           "type": "boolean"
         },
         "commandPingAllowFrom": {
@@ -1813,21 +1780,17 @@
           }
         },
         "contactBookMaxEntries": {
-          "default": 500,
           "type": "integer",
           "minimum": 0
         },
         "advertOnConnect": {
-          "default": false,
           "type": "boolean"
         },
         "advertIntervalHours": {
-          "default": 0,
           "type": "number",
           "minimum": 0
         },
         "advertScope": {
-          "default": "zero-hop",
           "type": "string",
           "enum": [
             "zero-hop",
@@ -1878,14 +1841,6 @@
           "additionalProperties": false
         }
       },
-      "required": [
-        "transport",
-        "dmPolicy",
-        "groupPolicy",
-        "sendPacing",
-        "sendRateLimit",
-        "sendRetry"
-      ],
       "additionalProperties": false
     }
   }

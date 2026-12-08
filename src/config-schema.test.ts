@@ -162,9 +162,12 @@ function checkConfigCopiesDrift<
         continue;
       }
 
-      if (actual.default !== expectedSpec.default) {
+      // Defaults live on the root only: the host fills schema defaults into
+      // the resolved config, so an account default would block inheritance.
+      const expectedDefault = copyName === "root" ? expectedSpec.default : undefined;
+      if (actual.default !== expectedDefault) {
         issues.push(
-          `${copyName} ${key} default mismatch: expected ${JSON.stringify(expectedSpec.default)}, got ${JSON.stringify(actual.default)}`,
+          `${copyName} ${key} default mismatch: expected ${JSON.stringify(expectedDefault)}, got ${JSON.stringify(actual.default)}`,
         );
       }
       if (actual.type !== expectedSpec.type) {
@@ -200,7 +203,8 @@ function checkConfigCopiesDrift<
   }
 
   for (const key of Object.keys(expected) as K[]) {
-    if (JSON.stringify(rootCopy?.[key]) !== JSON.stringify(accountCopy?.[key])) {
+    const { default: _rootDefault, ...rootShape } = rootCopy?.[key] ?? {};
+    if (JSON.stringify(rootShape) !== JSON.stringify(accountCopy?.[key])) {
       issues.push(`root/account ${key} mismatch`);
     }
   }
@@ -396,7 +400,8 @@ function checkManifestDrift(manifest: Record<string, unknown>): string[] {
   if (!rootPacing || !accountPacing) {
     return issues;
   }
-  if (JSON.stringify(rootPacing) !== JSON.stringify(accountPacing)) {
+  const { default: _rootPacingDefault, ...rootPacingShape } = rootPacing;
+  if (JSON.stringify(rootPacingShape) !== JSON.stringify(accountPacing)) {
     issues.push("root sendPacing differs from account sendPacing");
   }
 
@@ -418,8 +423,9 @@ function checkManifestDrift(manifest: Record<string, unknown>): string[] {
       issues.push(`${copyName} unexpected extra keys: ${extra.join(", ")}`);
     }
 
-    // Object-level default.
-    if (JSON.stringify(pacingObj.default) !== JSON.stringify(expectedSendPacingDefaults)) {
+    // Object-level default: root only (an account default would block inheritance).
+    const expectedObjectDefault = copyName === "root sendPacing" ? expectedSendPacingDefaults : undefined;
+    if (JSON.stringify(pacingObj.default) !== JSON.stringify(expectedObjectDefault)) {
       issues.push(`${copyName} object-level default mismatch`);
     }
 

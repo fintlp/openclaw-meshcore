@@ -5,6 +5,7 @@ import {
   getMeshcoreDevice,
   type MeshcoreDeviceHandle,
 } from "./device-client.js";
+import { describeMeshcoreListenedChannels } from "./channel-class.js";
 import { bytesToHex } from "./protocol.js";
 import { formatMeshcoreEndpoint } from "./transport.js";
 import type { CoreConfig, MeshcoreProbe } from "./types.js";
@@ -67,6 +68,7 @@ export async function probeMeshcore(
       ...base,
       ok: true,
       selfInfo: describeSelfInfo(live),
+      ...describeMeshcoreListenedChannels({ cfg, account, labels: live.channels }),
     };
   }
 
@@ -86,6 +88,7 @@ export async function probeMeshcore(
 
     const elapsed = Date.now() - started;
     const selfInfo = describeSelfInfo(handle);
+    const channelView = describeMeshcoreListenedChannels({ cfg, account, labels: handle.channels });
 
     await disconnectMeshcoreDevice(account.accountId);
 
@@ -94,6 +97,7 @@ export async function probeMeshcore(
       ok: true,
       latencyMs: elapsed,
       selfInfo,
+      ...channelView,
     };
   } catch (err) {
     return {
