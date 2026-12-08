@@ -43,7 +43,11 @@ export const meshcoreChannelConfigUiHints = {
   },
   sendRateLimit: {
     label: "Send Rate Limit",
-    help: "Flood guard: caps outbound airtime packets per rolling window (default 20 per 10 minutes). Refuses with a retry hint when tripped. Set enabled:false to disable.",
+    help: "Flood guard: caps outbound airtime packets per rolling window. Default follows airtimeBudget: the full-size packets that fit in its share of the window (34 per 10 minutes on EU narrow), or 20 with airtimeBudget off. An explicit maxSends wins. Refuses with a retry hint when tripped. Set enabled:false to disable.",
+  },
+  airtimeBudget: {
+    label: "Airtime Budget",
+    help: "Charges every sent packet its real LoRa time on air, computed from the node's radio settings (EU narrow until the node reports them), and refuses a message whole when the bot would exceed dutyCyclePercent of the rolling window. Default on, 9% of one hour (324 s): EU868 allows 10% for all node traffic, 1% stays free for repeats, adverts and ACKs. Charges persist across gateway restarts. nodeCeilingPercent (default 10) also refuses when the node's own measured TX share of the last hour (radio stats txAirSecs, polled once a minute, all its traffic) would pass it. floodWeight (default 2) multiplies the charge of a DM that goes out as a flood because no direct path is known, since repeaters air it again.",
   },
   sessionSendRateLimit: {
     label: "Per-Session Send Rate Limit",
@@ -72,6 +76,10 @@ export const meshcoreChannelConfigUiHints = {
   advertLon: {
     label: "Advertised Longitude",
     help: "Override the node's advertised longitude in decimal degrees (-180..180). Both Advertised Latitude and Advertised Longitude must be set to apply; difference must exceed 1e-5° from the node's current position.",
+  },
+  inboundTurnBudget: {
+    label: "MeshCore Inbound Turn Budget",
+    help: "Caps admitted agent turns. Default on and derived from the airtime budget: perSender = sessionSendRateLimit.maxSends, perAccount = the effective sendRateLimit.maxSends, each over its own window (10 per sender and 34 per account per 10 minutes on EU narrow by default). perSender, perAccount and windowMs can only make it tighter. Over budget, a message is dropped with one log line per sender and window: no agent turn, no reply, no airtime. Replays after a restart are not charged.",
   },
   groupMonitorMode: {
     label: "MeshCore Group Monitor Mode",

@@ -1,3 +1,5 @@
+import { resolveSessionSendRateLimitConfig } from "./session-rate-limit.js";
+import { chargeInboundTurn, resolveTurnBudget, type AirtimeTurnLimits } from "./turn-budget.js";
 import {
   createChannelInboundEnvelopeBuilderAsync,
   logInboundDrop,
@@ -59,7 +61,9 @@ import {
   shouldRefuseMainScopedGroupRoute,
   type MeshcoreGroupPolicy,
 } from "./inbound-decisions.js";
-import { resolveSendRateLimitConfig } from "./rate-limit.js";
+import { packetsThatFit } from "./airtime-budget.js";
+import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
+import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
 import {
   buildMeshcorePairingReplyText,
@@ -209,6 +213,56 @@ function validDmApprovals(params: {
     });
   }
   return [...partition.canonical, ...(wildcard ? ["*"] : [])];
+}
+
+/** The account send limit in force (maxSends follows the airtime budget unless set). */
+function effectiveAccountSendLimit(accountId: string, cfg: {
+  sendRateLimit?: unknown;
+  airtimeBudget?: unknown;
+  textChunkLimit?: number;
+}) {
+  const airtime = resolveAccountAirtime(accountId, cfg.airtimeBudget);
+  const chunkLimitBytes = fullChunkBytes(cfg.textChunkLimit);
+  return {
+    airtime,
+    chunkLimitBytes,
+    limit: effectiveSendRateLimitConfig({ sendRateLimit: cfg.sendRateLimit, airtime, chunkLimitBytes }),
+  };
+}
+
+/**
+ * The airtime budget the inbound turn budget derives from: every answered
+ * turn costs at least one packet, so the per-session send limit caps turns
+ * per sender and the effective account send limit (which follows the airtime
+ * budget) caps turns per account. With the packet limit off and the airtime
+ * budget on, the account cap is the full-size packets that fit the budget.
+ */
+function airtimeTurnLimits(
+  accountId: string,
+  cfg: {
+    sendRateLimit?: unknown;
+    sessionSendRateLimit?: unknown;
+    airtimeBudget?: unknown;
+    textChunkLimit?: number;
+  },
+): AirtimeTurnLimits {
+  const { airtime, chunkLimitBytes, limit: account } = effectiveAccountSendLimit(accountId, cfg);
+  const session = resolveSessionSendRateLimitConfig(
+    cfg.sessionSendRateLimit as Record<string, unknown> | undefined,
+  );
+  let accountLimit: AirtimeTurnLimits["account"];
+  if (account.enabled) {
+    accountLimit = { max: account.maxSends, windowMs: account.windowMs };
+  } else if (airtime.budget.enabled) {
+    accountLimit = {
+      max: packetsThatFit(airtime.budget, airtime.budget.windowMs, fullPacketMs(airtime.radio, chunkLimitBytes)),
+      windowMs: airtime.budget.windowMs,
+    };
+  }
+  return {
+    sender: session.enabled ? { max: session.maxSends, windowMs: session.windowMs } : undefined,
+    account: accountLimit,
+  };
 }
 
 export async function handleMeshcoreInbound(params: {
@@ -557,9 +611,7 @@ export async function handleMeshcoreInbound(params: {
   }
 
   if (access.ingress.admission === "pairing-required") {
-    const sendRateLimit = resolveSendRateLimitConfig(
-      account.config.sendRateLimit as Record<string, unknown> | undefined,
-    );
+    const sendRateLimit = effectiveAccountSendLimit(account.accountId, account.config).limit;
     const senderIdLine = "Your MeshCore node id: " + message.senderNodeId;
     const requiredPackets = countMeshcorePairingReplyPackets({
       senderIdLine,
@@ -658,6 +710,29 @@ export async function handleMeshcoreInbound(params: {
       store.markDispatched(account.accountId, params.replayOf);
     }
     return;
+  }
+
+  // Inbound turn budget (backlog row 9): cap admitted agent turns per sender
+  // and per account. Live traffic only; a replay was charged when it arrived.
+  // Over budget the message is dropped before routing and durability intake:
+  // no turn, no reply, no airtime.
+  if (params.replayOf === undefined) {
+    const budgetDecision = chargeInboundTurn({
+      accountId: account.accountId,
+      senderKey: message.senderNodeId,
+      budget: resolveTurnBudget(account.config.inboundTurnBudget, airtimeTurnLimits(account.accountId, account.config)),
+    });
+    if (!budgetDecision.allowed) {
+      if (budgetDecision.log) {
+        runtime.log?.(
+          "meshcore: drop inbound turn (" + budgetDecision.scope + " budget) account=" + account.accountId +
+            " fingerprint=" + fingerprintNodeId(message.senderNodeId) +
+            " retryAfterMs=" + budgetDecision.retryAfterMs +
+            " (further drops for this sender are not logged in this window)",
+        );
+      }
+      return;
+    }
   }
 
   const peerId = message.isGroup ? message.target : message.senderNodeId;
@@ -851,10 +926,7 @@ export async function handleMeshcoreInbound(params: {
         replyOptions: {
           sourceReplyDeliveryMode: "automatic",
           skillFilter: groupMatch.groupConfig?.skills,
-          disableBlockStreaming:
-            typeof account.config.blockStreaming === "boolean"
-              ? !account.config.blockStreaming
-              : undefined,
+          disableBlockStreaming: resolveMeshcoreDisableBlockStreaming(account.config),
         },
         record: {
           onRecordError: (err: unknown) => {

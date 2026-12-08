@@ -314,6 +314,99 @@ describe("meshcore inbound behavior", () => {
     expect(sendReply).not.toHaveBeenCalled();
   });
 
+  it("inbound turn budget: drops turns past perSender with one log line, before dispatch", async () => {
+    const inboundRunMock = vi.fn(async () => ({ dispatched: true }));
+    setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRunMock) as never);
+    const runtime = createRuntimeEnv();
+    const sendReply = vi.fn(async () => undefined);
+    const sender = "!aabbccdd11220000000000000000000000000000000000000000000000000000";
+    const account = createAccount({
+      config: {
+        dmPolicy: "allowlist",
+        allowFrom: [sender],
+        groupPolicy: "disabled",
+        groupAllowFrom: [],
+        channels: [0],
+        inboundTurnBudget: { perSender: 2, perAccount: 10 },
+      },
+    });
+    for (let i = 0; i < 4; i++) {
+      await handleMeshcoreInbound({
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-budget-${i}` }),
+        account,
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime,
+        sendReply,
+      });
+    }
+    expect(inboundRunMock).toHaveBeenCalledTimes(2);
+    expect(sendReply).not.toHaveBeenCalled();
+    const budgetLines = (runtime.log as ReturnType<typeof vi.fn>).mock.calls
+      .map((c) => String(c[0]))
+      .filter((line) => line.includes("drop inbound turn (sender budget)"));
+    expect(budgetLines).toHaveLength(1);
+    expect(budgetLines[0]).not.toContain(sender);
+  });
+
+  it("inbound turn budget: by default follows the session send limit (10 turns per sender)", async () => {
+    const inboundRunMock = vi.fn(async () => ({ dispatched: true }));
+    setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRunMock) as never);
+    const runtime = createRuntimeEnv();
+    const sendReply = vi.fn(async () => undefined);
+    const sender = "!aabbccdd11220000000000000000000000000000000000000000000000000000";
+    const account = createAccount({
+      config: {
+        dmPolicy: "allowlist",
+        allowFrom: [sender],
+        groupPolicy: "disabled",
+        groupAllowFrom: [],
+        channels: [0]
+      },
+    });
+    for (let i = 0; i < 12; i++) {
+      await handleMeshcoreInbound({
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-default-budget-${i}` }),
+        account,
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime,
+        sendReply,
+      });
+    }
+    expect(inboundRunMock).toHaveBeenCalledTimes(10);
+    expect(sendReply).not.toHaveBeenCalled();
+    const budgetLines = (runtime.log as ReturnType<typeof vi.fn>).mock.calls
+      .map((c) => String(c[0]))
+      .filter((line) => line.includes("drop inbound turn (sender budget)"));
+    expect(budgetLines).toHaveLength(1);
+    expect(budgetLines[0]).not.toContain(sender);
+  });
+
+  it("inbound turn budget: enabled false lets every admitted turn through", async () => {
+    const inboundRunMock = vi.fn(async () => ({ dispatched: true }));
+    setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRunMock) as never);
+    const sender = "!aabbccdd11220000000000000000000000000000000000000000000000000000";
+    const account = createAccount({
+      config: {
+        dmPolicy: "allowlist",
+        allowFrom: [sender],
+        groupPolicy: "disabled",
+        groupAllowFrom: [],
+        channels: [0],
+        inboundTurnBudget: { enabled: false, perSender: 1 },
+      },
+    });
+    for (let i = 0; i < 3; i++) {
+      await handleMeshcoreInbound({
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-nobudget-${i}` }),
+        account,
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        sendReply: vi.fn(async () => undefined),
+      });
+    }
+    expect(inboundRunMock).toHaveBeenCalledTimes(3);
+  });
+
   it("exposes meshSecurity in the SDK ChannelStructuredContext payload", async () => {
     const sendReply = vi.fn(async () => undefined);
     const inboundRunMock = vi.fn(async () => ({ dispatched: true }));
@@ -2088,6 +2181,16 @@ describe("issue #77: inbound group lookups use the host-aware group map", () => 
     const turn = r.inboundRun.mock.calls[0][0].adapter.resolveTurn();
     expect(turn.ctxPayload.GroupSystemPrompt).toBe("Root prompt");
     expect(turn.replyOptions.skillFilter).toEqual(["weather"]);
+  });
+
+  it("passes streaming.block.enabled through as disableBlockStreaming", async () => {
+    const config = cfgWith(ROOT, { ops: { host: "192.0.2.11", groups: {} } });
+    (config as any).channels.meshcore.streaming = { block: { enabled: false } };
+    const r = await run(config);
+    expect(r.inboundRun.mock.calls[0][0].adapter.resolveTurn().replyOptions.disableBlockStreaming).toBe(true);
+
+    const unset = await run(cfgWith(ROOT, { ops: { host: "192.0.2.11", groups: {} } }));
+    expect(unset.inboundRun.mock.calls[0][0].adapter.resolveTurn().replyOptions.disableBlockStreaming).toBeUndefined();
   });
 
   it("gates an inherited requireMention channel on the mention", async () => {

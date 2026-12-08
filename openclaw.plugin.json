@@ -382,7 +382,6 @@
           "sendRateLimit": {
             "default": {
               "enabled": true,
-              "maxSends": 20,
               "windowMs": 600000
             },
             "type": "object",
@@ -392,7 +391,6 @@
                 "type": "boolean"
               },
               "maxSends": {
-                "default": 20,
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 9007199254740991
@@ -406,7 +404,6 @@
             },
             "required": [
               "enabled",
-              "maxSends",
               "windowMs"
             ],
             "additionalProperties": false
@@ -508,6 +505,59 @@
               "session"
             ]
           },
+          "airtimeBudget": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "dutyCyclePercent": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 100
+              },
+              "windowMs": {
+                "type": "integer",
+                "minimum": 60000,
+                "maximum": 86400000
+              },
+              "nodeCeilingPercent": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 100
+              },
+              "floodWeight": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 10
+              }
+            },
+            "additionalProperties": false
+          },
+          "inboundTurnBudget": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "perSender": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "perAccount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              },
+              "windowMs": {
+                "type": "integer",
+                "minimum": 10000,
+                "maximum": 86400000
+              }
+            },
+            "additionalProperties": false
+          },
           "groupLog": {
             "type": "object",
             "properties": {
@@ -578,7 +628,6 @@
                   "type": "boolean"
                 },
                 "transport": {
-                  "default": "tcp",
                   "type": "string",
                   "enum": [
                     "tcp"
@@ -593,7 +642,6 @@
                   "maximum": 65535
                 },
                 "dmPolicy": {
-                  "default": "pairing",
                   "type": "string",
                   "enum": [
                     "pairing",
@@ -615,7 +663,6 @@
                   "type": "string"
                 },
                 "groupPolicy": {
-                  "default": "disabled",
                   "type": "string",
                   "enum": [
                     "open",
@@ -762,7 +809,6 @@
                   "maximum": 500
                 },
                 "chunkNumbering": {
-                  "default": true,
                   "type": "boolean"
                 },
                 "streaming": {
@@ -847,17 +893,6 @@
                   "additionalProperties": false
                 },
                 "sendPacing": {
-                  "default": {
-                    "enabled": true,
-                    "mode": "ack",
-                    "minDelayMs": 200,
-                    "maxDelayMs": 5000,
-                    "airtimeMargin": 1.25,
-                    "ackTimeoutMs": 6000,
-                    "defaultSf": 8,
-                    "defaultBw": 62500,
-                    "defaultCr": 8
-                  },
                   "type": "object",
                   "properties": {
                     "enabled": {
@@ -928,11 +963,6 @@
                   "additionalProperties": false
                 },
                 "sendRateLimit": {
-                  "default": {
-                    "enabled": true,
-                    "maxSends": 20,
-                    "windowMs": 600000
-                  },
                   "type": "object",
                   "properties": {
                     "enabled": {
@@ -940,7 +970,6 @@
                       "type": "boolean"
                     },
                     "maxSends": {
-                      "default": 20,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -954,7 +983,6 @@
                   },
                   "required": [
                     "enabled",
-                    "maxSends",
                     "windowMs"
                   ],
                   "additionalProperties": false
@@ -984,11 +1012,6 @@
                   "additionalProperties": false
                 },
                 "sendRetry": {
-                  "default": {
-                    "enabled": false,
-                    "maxAttempts": 2,
-                    "backoffMs": 30000
-                  },
                   "type": "object",
                   "properties": {
                     "enabled": {
@@ -1019,7 +1042,6 @@
                   "type": "boolean"
                 },
                 "outboundSignedPlain": {
-                  "default": false,
                   "type": "boolean"
                 },
                 "advertLat": {
@@ -1033,12 +1055,64 @@
                   "maximum": 180
                 },
                 "groupMonitorMode": {
-                  "default": "digest",
                   "type": "string",
                   "enum": [
                     "digest",
                     "session"
                   ]
+                },
+                "airtimeBudget": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "dutyCyclePercent": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 100
+                    },
+                    "windowMs": {
+                      "type": "integer",
+                      "minimum": 60000,
+                      "maximum": 86400000
+                    },
+                    "nodeCeilingPercent": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 100
+                    },
+                    "floodWeight": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 10
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "inboundTurnBudget": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "perSender": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "perAccount": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10000
+                    },
+                    "windowMs": {
+                      "type": "integer",
+                      "minimum": 10000,
+                      "maximum": 86400000
+                    }
+                  },
+                  "additionalProperties": false
                 },
                 "groupLog": {
                   "type": "object",
@@ -1057,7 +1131,6 @@
                   "additionalProperties": false
                 },
                 "commandRepliesEnabled": {
-                  "default": true,
                   "type": "boolean"
                 },
                 "commandPingAllowFrom": {
@@ -1074,21 +1147,17 @@
                   }
                 },
                 "contactBookMaxEntries": {
-                  "default": 500,
                   "type": "integer",
                   "minimum": 0
                 },
                 "advertOnConnect": {
-                  "default": false,
                   "type": "boolean"
                 },
                 "advertIntervalHours": {
-                  "default": 0,
                   "type": "number",
                   "minimum": 0
                 },
                 "advertScope": {
-                  "default": "zero-hop",
                   "type": "string",
                   "enum": [
                     "zero-hop",
@@ -1139,14 +1208,6 @@
                   "additionalProperties": false
                 }
               },
-              "required": [
-                "transport",
-                "dmPolicy",
-                "groupPolicy",
-                "sendPacing",
-                "sendRateLimit",
-                "sendRetry"
-              ],
               "additionalProperties": false
             }
           },
@@ -1251,7 +1312,11 @@
         },
         "sendRateLimit": {
           "label": "Send Rate Limit",
-          "help": "Flood guard: caps outbound airtime packets per rolling window (default 20 per 10 minutes). Refuses with a retry hint when tripped. Set enabled:false to disable."
+          "help": "Flood guard: caps outbound airtime packets per rolling window. Default follows airtimeBudget: the full-size packets that fit in its share of the window (34 per 10 minutes on EU narrow), or 20 with airtimeBudget off. An explicit maxSends wins. Refuses with a retry hint when tripped. Set enabled:false to disable."
+        },
+        "airtimeBudget": {
+          "label": "Airtime Budget",
+          "help": "Charges every sent packet its real LoRa time on air, computed from the node's radio settings (EU narrow until the node reports them), and refuses a message whole when the bot would exceed dutyCyclePercent of the rolling window. Default on, 9% of one hour (324 s): EU868 allows 10% for all node traffic, 1% stays free for repeats, adverts and ACKs. Charges persist across gateway restarts. nodeCeilingPercent (default 10) also refuses when the node's own measured TX share of the last hour (radio stats txAirSecs, polled once a minute, all its traffic) would pass it. floodWeight (default 2) multiplies the charge of a DM that goes out as a flood because no direct path is known, since repeaters air it again."
         },
         "sessionSendRateLimit": {
           "label": "Per-Session Send Rate Limit",
@@ -1280,6 +1345,10 @@
         "advertLon": {
           "label": "Advertised Longitude",
           "help": "Override the node's advertised longitude in decimal degrees (-180..180). Both Advertised Latitude and Advertised Longitude must be set to apply; difference must exceed 1e-5° from the node's current position."
+        },
+        "inboundTurnBudget": {
+          "label": "MeshCore Inbound Turn Budget",
+          "help": "Caps admitted agent turns. Default on and derived from the airtime budget: perSender = sessionSendRateLimit.maxSends, perAccount = the effective sendRateLimit.maxSends, each over its own window (10 per sender and 34 per account per 10 minutes on EU narrow by default). perSender, perAccount and windowMs can only make it tighter. Over budget, a message is dropped with one log line per sender and window: no agent turn, no reply, no airtime. Replays after a restart are not charged."
         },
         "groupMonitorMode": {
           "label": "MeshCore Group Monitor Mode",

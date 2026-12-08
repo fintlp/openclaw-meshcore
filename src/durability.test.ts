@@ -271,12 +271,49 @@ describe("durability store v2 (#48, post-review)", () => {
     migrated!.close();
   });
 
-  it("sliding 24 h window on received_at: a retransmit within the window is a duplicate; an older match is replaced as new", async () => {
+  it("DM replay window (#132): a DM match older than 24 h is a replay for 30 days, then replaced as new", async () => {
+    const s = store!;
+    const key = meshcoreDedupeKey({ senderNodeId: "!aabbccdd", timestamp: 1700000000000, body: "open the gate" });
+    const intake = () =>
+      s.intake({
+        accountId: "default", dedupeKey: key, kind: "direct",
+        peerId: "!aa", senderTs: 1700000000000, body: "open the gate", rawJson: "{}",
+      });
+    const backdate = async (id: number, ageMs: number) => {
+      const sqlite = await import("node:sqlite");
+      const raw = new sqlite.DatabaseSync(dbPath);
+      raw.exec("PRAGMA busy_timeout = 2000;");
+      raw.prepare("UPDATE events SET received_at = ? WHERE id = ?").run(Date.now() - ageMs, id);
+      raw.close();
+    };
+    const first = intake();
+    expect(first.duplicate).toBe(false);
+    s.markDispatched("default", first.id);
+
+    await backdate(first.id, 23 * 3_600_000);
+    expect(intake()).toMatchObject({ duplicate: true, replay: false, id: first.id });
+    expect(s.findDuplicate("default", key)).toMatchObject({ id: first.id, replay: false });
+
+    for (const age of [25 * 3_600_000, 29 * 86_400_000]) {
+      await backdate(first.id, age);
+      expect(intake()).toMatchObject({ duplicate: true, replay: true, id: first.id });
+      expect(s.isDuplicate("default", key)).toBe(true);
+      expect(s.findDuplicate("default", key)).toMatchObject({ id: first.id, replay: true });
+    }
+
+    await backdate(first.id, 31 * 86_400_000);
+    expect(s.findDuplicate("default", key)).toBeNull();
+    const fresh = intake();
+    expect(fresh.duplicate).toBe(false);
+    expect(fresh.id).not.toBe(first.id);
+  });
+
+  it("sliding 24 h window on received_at for group rows: a retransmit within the window is a duplicate; an older match is replaced as new", async () => {
     const s = store!;
     const key = meshcoreDedupeKey({ senderNodeId: "!aabbccdd", timestamp: 1700000000000, body: "ping" });
     const intake = () =>
       s.intake({
-        accountId: "default", dedupeKey: key, kind: "direct",
+        accountId: "default", dedupeKey: key, kind: "group",
         peerId: "!aa", senderTs: 1700000000000, body: "ping", rawJson: "{}",
       });
     const backdate = async (id: number, ageMs: number) => {
@@ -366,7 +403,7 @@ describe("durability store v2 (#48, post-review)", () => {
   it("findDuplicate reports row state for the drop-vs-redeliver decision (m7)", () => {
     const s = store!;
     const [a] = intakeN(s, 1);
-    expect(s.findDuplicate("default", "msg:!aa:17001:k1")).toEqual({ id: a, state: "pending" });
+    expect(s.findDuplicate("default", "msg:!aa:17001:k1")).toEqual({ id: a, state: "pending", replay: false });
     s.claim("default", a, 3, 60_000);
     expect(s.findDuplicate("default", "msg:!aa:17001:k1")?.state).toBe("inflight");
     s.markDispatched("default", a);

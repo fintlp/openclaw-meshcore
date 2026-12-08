@@ -14,6 +14,9 @@
  * Ops are on-demand diagnostics only: never scheduled, never polled.
  */
 import { randomInt } from "node:crypto";
+import { assertAirtimeBudget } from "./airtime-budget.js";
+import { effectiveSendRateLimitConfig, fullChunkBytes, resolveAccountAirtime } from "./airtime-limits.js";
+import { meshcorePacketMs } from "./lora-radio.js";
 import { getContactByPubkey, getContactBookEntries, resolveContactByPrefix } from "./contact-book.js";
 import {
   getMeshcoreDevice,
@@ -23,7 +26,6 @@ import {
 import { bytesToHex } from "./protocol.js";
 import {
   assertSendRateLimit,
-  resolveSendRateLimitConfig,
   SendRateLimitExceededError,
 } from "./rate-limit.js";
 import type { ResolvedMeshcoreAccount } from "./accounts.js";
@@ -171,13 +173,25 @@ function targetLabelFor(pubkey: Uint8Array, accountId: string): string {
 }
 
 function assertOpsRateLimit(account: ResolvedMeshcoreAccount, scope: string): void {
+  const airtime = resolveAccountAirtime(account.accountId, account.config.airtimeBudget);
   assertSendRateLimit({
     accountId: account.accountId,
     packets: 1,
-    config: resolveSendRateLimitConfig(
-      account.config.sendRateLimit as Record<string, unknown> | undefined,
-    ),
+    config: effectiveSendRateLimitConfig({
+      sendRateLimit: account.config.sendRateLimit,
+      airtime,
+      chunkLimitBytes: fullChunkBytes(account.config.textChunkLimit),
+    }),
     scope,
+  });
+  // A repeater request is small; charge it as a full-size packet (conservative).
+  assertAirtimeBudget({
+    accountId: account.accountId,
+    packetMs: [meshcorePacketMs(fullChunkBytes(account.config.textChunkLimit), airtime.radio)],
+    budget: airtime.budget,
+    channelLabel: "MeshCore",
+    configPath: "channels.meshcore.airtimeBudget",
+    log: (line) => console.warn(`[${account.accountId}] meshcore ${line}`),
   });
 }
 

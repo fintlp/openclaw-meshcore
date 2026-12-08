@@ -1,4 +1,6 @@
 import { Constants, TCPConnection } from "@liamcottle/meshcore.js";
+import { setAccountRadio } from "./airtime-budget.js";
+import { meshcoreRadioFromSelfInfo } from "./lora-radio.js";
 import {
   rememberContact,
   rememberSelfInfo,
@@ -557,6 +559,8 @@ export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Pro
   try {
     const selfInfoRaw = await selfInfoFetcher.fetch();
     handle.selfInfo = normalizeSelfInfo(selfInfoRaw);
+    // Radio settings for airtime accounting; implausible values keep the fallback.
+    setAccountRadio(handle.accountId, meshcoreRadioFromSelfInfo(handle.selfInfo));
     rememberSelfInfo(handle.selfInfo, handle.accountId, params.contactBookMaxEntries);
     writeNodeStatusSnapshot(
       handle.selfInfo,
