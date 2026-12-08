@@ -6,6 +6,8 @@ Skills in this folder are published to ClawHub separately from the plugin, with 
 
 - Task-first description: "Send and receive MeshCore LoRa messages from your OpenClaw agent".
 - The "Which mesh?" note names Meshtastic's TCP port 4403 only; 4433 is not a port stock Meshtastic firmware uses.
+- Flood guards rewritten for the airtime budget in plugin releases after 2026.12.3: 9% of a rolling hour on air, a DM packet limit derived from it (34 per 10 minutes on the EU narrow preset), and agent turns that follow the same limits. Loosening any of it is called a security change.
+- New "Changing settings later" section: explain, show the current value, back up, confirm risky changes, apply one change, verify, undo. Points at `/meshcore-operate` for the full settings table.
 
 ## meshcore-connect 1.1.1 - 2026-12-07
 
