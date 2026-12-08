@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAccountRadio } from "./airtime-budget.js";
+import { MESHCORE_FALLBACK_RADIO } from "./lora-radio.js";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -277,6 +279,11 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
       expect(handle.selfInfo).toBeDefined();
       expect(handle.selfInfo?.name).toBe("testnode");
       expect(handle.selfInfo?.publicKey).toEqual(new Uint8Array(32).fill(2));
+      // Radio settings reach the airtime budget (SF7 -> 32-symbol preamble).
+      expect(getAccountRadio("acct-active-fetch", MESHCORE_FALLBACK_RADIO)).toEqual({
+        radio: { bandwidthHz: 125_000, spreadingFactor: 7, codingRate: 8, preambleSymbols: 32 },
+        reported: true,
+      });
 
       expect(handle.deviceInfo).toBeDefined();
       expect(handle.deviceInfo?.manufacturerModel).toBe("testmodel");
