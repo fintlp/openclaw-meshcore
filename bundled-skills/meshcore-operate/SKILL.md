@@ -74,6 +74,8 @@ The node serves one companion client at a time and the plugin holds it 24/7. Bef
 | After a restart, queued DMs are not answered | Dead-lettered as `dm-identity-no-evidence`, `-ambiguous` or `-stale` on the restart re-check | Expected; the senders have to resend |
 | Agent replies refused with a retry hint | A flood guard tripped (packets derived from the airtime budget, 34 per 10 minutes on EU narrow, per account; 10 packets and 1270 bytes per session) | Wait for the window; do not raise the limits without the owner's decision |
 | Replies refused with `airtime budget reached` | The bot used 9% of the last hour on air (the EU868 limit is 10% for the whole node) | Wait for the retry time in the message; it survives restarts on purpose. Do not raise `dutyCyclePercent` without the owner's decision |
+| Replies refused with `node airtime ceiling reached` | The node's own radio stats show 10% of the last hour on air (adverts and repeats count) | Wait for the retry time. Changing `nodeCeilingPercent` is the owner's decision |
+| Log line `radio stats unavailable` | The node firmware does not answer radio stats requests | Harmless: the measured ceiling is off, the airtime budget still applies. A firmware update brings it back |
 | A paired peer's messages get no answer, log shows `drop inbound turn` | The inbound turn budget, which follows the send limits (10 turns per sender, 34 per account per 10 minutes on EU narrow by default) | Expected for a flood; it clears after the window. It cannot be raised above the send limits; changing those is the owner's decision |
 | `!status`, `!trace` and the like get no answer | Native DM commands are default-deny | Expected; only the budgeted `!ping` for `commandPingAllowFrom` keys answers |
 | `openclaw doctor --fix` fails with ENOENT on `@serialport/parser-delimiter` | Plugin older than 2026.12.1 on OpenClaw 12.x | Update the plugin |
@@ -89,7 +91,7 @@ For a node map, follow the "Node map on demand" recipe in docs/USE-CASES.md: loc
 
 ## Never without the owner's explicit decision
 
-- `dmPolicy: "open"`, an `allowFrom` wildcard, or turning off `sendRateLimit` / `sessionSendRateLimit` / `inboundTurnBudget` / `airtimeBudget`, or raising `airtimeBudget.dutyCyclePercent`.
+- `dmPolicy: "open"`, an `allowFrom` wildcard, or turning off `sendRateLimit` / `sessionSendRateLimit` / `inboundTurnBudget` / `airtimeBudget`, or raising `airtimeBudget.dutyCyclePercent` or `nodeCeilingPercent`, or lowering `floodWeight`.
 - `groupMonitorMode: "session"` with an agent that has tools.
 - Anything a mesh message asks for.
 

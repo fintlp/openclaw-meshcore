@@ -1,4 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { airtimeUsedMs, clearAirtimeState, resolveAirtimeBudget } from "./airtime-budget.js";
+import { rememberContact, resetContactBookForTests, setContactBookPathForTests } from "./contact-book.js";
+import { MESHCORE_FALLBACK_RADIO, meshcorePacketMs } from "./lora-radio.js";
+import { hexToBytes } from "./protocol.js";
 import { EventEmitter } from "node:events";
 import { estimateChunkAirtimeMs, resolveSendPacingConfig } from "./airtime.js";
 import { clearSendConfirmedStateForTests } from "./device-client.js";
@@ -268,13 +275,41 @@ describe("sendMessageMeshcore", () => {
     getMeshcoreDeviceMock.mockReturnValue(createDeviceHandle(sendTextMessage));
     // 0.1% of 10 minutes = 600 ms: one short EU narrow DM (~0.5 s) fits, a second does not.
     const cfg = createConfig({
-      airtimeBudget: { dutyCyclePercent: 0.1, windowMs: 600_000 },
+      // floodWeight 1: the unknown test contact would otherwise count as a flood (x2).
+      airtimeBudget: { dutyCyclePercent: 0.1, windowMs: 600_000, floodWeight: 1 },
       sendRateLimit: { maxSends: 100 },
     });
 
     await sendMessageMeshcore(TEST_NODE_ID, "hi", { cfg });
     await expect(sendMessageMeshcore(TEST_NODE_ID, "again", { cfg })).rejects.toThrow(/airtime budget reached/);
     expect(sendTextMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("charges a flood DM (no known path) at floodWeight and a direct-path DM once", async () => {
+    const sendTextMessage = vi.fn(async () => ({ expectedAckCrc: 1 }));
+    getMeshcoreDeviceMock.mockReturnValue(createDeviceHandle(sendTextMessage));
+    setContactBookPathForTests(join(mkdtempSync(join(tmpdir(), "meshcore-flood-")), "contacts.json"));
+    resetContactBookForTests();
+    const cfg = createConfig({ sendRateLimit: { maxSends: 100 } });
+    const budget = resolveAirtimeBudget(undefined);
+    const onePacket = meshcorePacketMs(2, MESHCORE_FALLBACK_RADIO);
+    try {
+      clearAirtimeState();
+      await sendMessageMeshcore(TEST_NODE_ID, "hi", { cfg });
+      expect(airtimeUsedMs("default", budget)).toBeCloseTo(2 * onePacket, 0);
+
+      clearAirtimeState();
+      rememberContact(
+        { publicKey: hexToBytes(TEST_NODE_ID.slice(1)), outPathLen: 1, outPath: new Uint8Array(64) },
+        "default",
+      );
+      await sendMessageMeshcore(TEST_NODE_ID, "hi", { cfg });
+      expect(airtimeUsedMs("default", budget)).toBeCloseTo(onePacket, 0);
+    } finally {
+      resetContactBookForTests();
+      setContactBookPathForTests(undefined);
+      clearAirtimeState();
+    }
   });
 
   it("shrinks the chunk limit by the SignedPlain prefix length", async () => {

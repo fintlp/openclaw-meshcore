@@ -104,6 +104,8 @@ const MeshcoreAccountSchemaBase = z
         enabled: z.boolean().optional(),
         dutyCyclePercent: z.number().gt(0).max(100).optional(),
         windowMs: z.number().int().min(60_000).max(86_400_000).optional(),
+        nodeCeilingPercent: z.number().gt(0).max(100).optional(),
+        floodWeight: z.number().min(1).max(10).optional(),
       })
       .strict()
       .optional(),

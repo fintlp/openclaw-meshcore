@@ -502,6 +502,16 @@
           "type": "integer",
           "minimum": 60000,
           "maximum": 86400000
+        },
+        "nodeCeilingPercent": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "floodWeight": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10
         }
       },
       "additionalProperties": false
@@ -1061,6 +1071,16 @@
                 "type": "integer",
                 "minimum": 60000,
                 "maximum": 86400000
+              },
+              "nodeCeilingPercent": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 100
+              },
+              "floodWeight": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 10
               }
             },
             "additionalProperties": false
@@ -1689,6 +1709,16 @@
               "type": "integer",
               "minimum": 60000,
               "maximum": 86400000
+            },
+            "nodeCeilingPercent": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            },
+            "floodWeight": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 10
             }
           },
           "additionalProperties": false

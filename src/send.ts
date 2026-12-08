@@ -28,6 +28,7 @@ import { resolveSendPacingConfig } from "./airtime.js";
 import { assertAirtimeBudget } from "./airtime-budget.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, resolveAccountAirtime } from "./airtime-limits.js";
 import { meshcorePacketMs } from "./lora-radio.js";
+import { getContactByPubkey } from "./contact-book.js";
 import { assertSendRateLimit } from "./rate-limit.js";
 import {
   enforceMeshcoreSessionSendRateLimit,
@@ -454,6 +455,10 @@ export async function sendMessageMeshcore(
     // The airtime budget is charged after the packet guard, per attempt too:
     // a packet-guard refusal charges no airtime.
     const airtime = resolveAccountAirtime(account.accountId, account.config.airtimeBudget);
+    // A DM without a known direct path goes out as a flood and every repeater
+    // in range airs it again: weight its charge (unknown path counts as flood).
+    const outPathLen = getContactByPubkey(pubkey, account.accountId)?.outPathLen;
+    const routeWeight = typeof outPathLen === "number" && outPathLen >= 0 ? 1 : airtime.budget.floodWeight;
     assertSendRateLimit({
       accountId: account.accountId,
       packets: chunks.length,
@@ -467,7 +472,9 @@ export async function sendMessageMeshcore(
     });
     assertAirtimeBudget({
       accountId: account.accountId,
-      packetMs: chunks.map((chunk) => meshcorePacketMs(utf8ByteLength(chunk), airtime.radio)),
+      packetMs: chunks.map(
+        (chunk) => meshcorePacketMs(utf8ByteLength(chunk), airtime.radio) * routeWeight,
+      ),
       budget: airtime.budget,
       channelLabel: "MeshCore",
       configPath: "channels.meshcore.airtimeBudget",
