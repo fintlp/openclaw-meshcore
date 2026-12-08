@@ -4,12 +4,12 @@ import { diagnoseMeshcoreProbeFailure, splitHostPort } from "./setup-detect.js";
 describe("splitHostPort", () => {
   it("returns plain hosts untouched", () => {
     expect(splitHostPort("node.local")).toEqual({ host: "node.local" });
-    expect(splitHostPort("192.168.1.226")).toEqual({ host: "192.168.1.226" });
+    expect(splitHostPort("192.0.2.20")).toEqual({ host: "192.0.2.20" });
   });
 
   it("splits host:port on the last colon when the suffix is numeric", () => {
     expect(splitHostPort("node.local:5000")).toEqual({ host: "node.local", port: 5000 });
-    expect(splitHostPort(" 192.168.1.226:5001 ")).toEqual({ host: "192.168.1.226", port: 5001 });
+    expect(splitHostPort(" 192.0.2.20:5001 ")).toEqual({ host: "192.0.2.20", port: 5001 });
   });
 
   it("treats non-numeric or out-of-range suffixes as part of the host", () => {
@@ -28,9 +28,9 @@ describe("splitHostPort", () => {
 describe("diagnoseMeshcoreProbeFailure", () => {
   it("maps ECONNREFUSED to nothing-listening with TCP-server hint", () => {
     const diagnosis = diagnoseMeshcoreProbeFailure({
-      host: "192.168.1.226",
+      host: "192.0.2.20",
       port: 5000,
-      error: "connect ECONNREFUSED 192.168.1.226:5000",
+      error: "connect ECONNREFUSED 192.0.2.20:5000",
     });
     expect(diagnosis.summary).toMatch(/Nothing is listening/);
     expect(diagnosis.hints.join(" ")).toMatch(/TCP server/);
