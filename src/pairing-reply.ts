@@ -4,7 +4,6 @@ import {
 } from "./send.js";
 
 const MEASUREMENT_PAIRING_CODE = "ABCD2345";
-const SIGNED_PLAIN_PREFIX_BYTES = 4;
 
 /**
  * The stock OpenClaw pairing reply shape on both supported host versions.
@@ -36,15 +35,11 @@ export function countMeshcorePairingReplyPackets(params: {
   senderIdLine: string;
   textChunkLimit?: number;
   chunkNumbering?: boolean;
-  outboundSignedPlain?: boolean;
 }): number {
-  const plainChunkLimit = Math.min(
+  const chunkLimit = Math.min(
     params.textChunkLimit ?? MESHCORE_WIRE_CHUNK_LIMIT,
     MESHCORE_WIRE_CHUNK_LIMIT,
   );
-  const chunkLimit = params.outboundSignedPlain === true
-    ? Math.max(1, plainChunkLimit - SIGNED_PLAIN_PREFIX_BYTES)
-    : plainChunkLimit;
   const representativeReply = buildMeshcorePairingReplyText({
     code: MEASUREMENT_PAIRING_CODE,
     senderIdLine: params.senderIdLine,
