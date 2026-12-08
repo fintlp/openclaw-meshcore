@@ -82,6 +82,40 @@ on which keys exist.
 Keeping them aligned is enforced by tests, not by a heavy Zod-to-JSON-Schema
 converter.
 
+## Use placeholder data
+
+This repository is public. Docs, tests, commit messages and pull request text must never contain real data from a real setup. Use these placeholders:
+
+| Kind | Use | Not |
+| --- | --- | --- |
+| IP address | `192.0.2.x`, `198.51.100.x`, `203.0.113.x` (RFC 5737 documentation ranges) | your LAN addresses |
+| Phone number | `+15555550123` (fictional 555-01xx range) | a real number, also not your own |
+| Coordinates | `51.500729, -0.124625`, `51.4779, -0.0015` or `48.8589, 2.2945` | your home or node position |
+| Public keys and prefixes | `aabbccdd1122...`, `0123456789abcdef...` | keys of real nodes |
+| Names | `Home Gateway`, `Hilltop`, `@mybot` | real node, agent or person names |
+| Paths | `~/.openclaw/...`, `/Users/you/...` | a real user name |
+| Email | `name@example.com` | a real address |
+
+## Privacy guard
+
+The `privacy-guard` workflow checks every pull request and every push to `main`: added lines, commit messages, and the pull request title and body. It fails on real-looking phone numbers, IPv4 addresses outside the documentation ranges, precise coordinates other than the examples above, personal home paths and email addresses. It also checks a private denylist (names, numbers, places) that is stored in the `PRIVACY_DENYLIST` Actions secret and never in the repository. Findings name the file, line and rule, never the matched text.
+
+A line that must keep such a value on purpose can carry the comment `privacy-guard: allow`. Use it rarely.
+
+The same check can run on your machine before each commit:
+
+```
+git config core.hooksPath .githooks
+```
+
+The hooks read the private denylist from `~/.config/openclaw-privacy/denylist.txt` (one term per line, `#` starts a comment), or from the file named in `PRIVACY_DENYLIST_FILE`. Without that file only the generic checks run.
+
+To check a branch by hand:
+
+```
+node scripts/privacy-guard.mjs --range origin/main..HEAD
+```
+
 ## Releasing
 
 See [docs/PUBLISHING.md](docs/PUBLISHING.md) for the ClawHub release flow and
