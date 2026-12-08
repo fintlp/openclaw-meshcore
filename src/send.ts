@@ -37,6 +37,47 @@ import {
   resolveSendRetryConfig,
 } from "./send-retry.js";
 
+const DM_WIRE_PREFIX_BYTES = 6;
+
+/**
+ * Refuse a DM whose 6-byte wire prefix also matches a different live radio
+ * contact. The companion firmware looks the recipient up by that prefix
+ * (CMD_SEND_TXT_MSG) and takes the first match, so with a collision the
+ * message could be encrypted to and delivered to the other contact.
+ * Contacts without a valid 32-byte key are ignored here.
+ */
+export function assertUnambiguousDmWirePrefix(
+  pubkey: Uint8Array,
+  contacts: readonly { publicKey: Uint8Array }[] | undefined,
+): void {
+  if (!contacts || pubkey.length < DM_WIRE_PREFIX_BYTES) return;
+  for (const contact of contacts) {
+    const key = contact?.publicKey;
+    if (!(key instanceof Uint8Array) || key.length !== pubkey.length) continue;
+    let samePrefix = true;
+    for (let i = 0; i < DM_WIRE_PREFIX_BYTES; i += 1) {
+      if (key[i] !== pubkey[i]) {
+        samePrefix = false;
+        break;
+      }
+    }
+    if (!samePrefix) continue;
+    let sameKey = true;
+    for (let i = DM_WIRE_PREFIX_BYTES; i < key.length; i += 1) {
+      if (key[i] !== pubkey[i]) {
+        sameKey = false;
+        break;
+      }
+    }
+    if (!sameKey) {
+      throw new Error(
+        "refused ambiguous MeshCore target: another live contact shares the first 6 key bytes; " +
+          "the node resolves DM recipients by that prefix",
+      );
+    }
+  }
+}
+
 function createAbortError(reason: unknown): Error {
   if (reason instanceof Error) {
     return reason;
@@ -404,6 +445,10 @@ export async function sendMessageMeshcore(
   // one that might still be sitting in the account registry. Unresolved,
   // ambiguous, or stale (cache-only) targets fail without session charge.
   const pubkey = nodeIdToPubkey(nodeId, account.accountId, handle);
+  // The companion firmware resolves a DM recipient by the first 6 key bytes
+  // only. A full-key target is refused (without session charge) when another
+  // live contact shares that prefix, so the node cannot address the wrong peer.
+  assertUnambiguousDmWirePrefix(pubkey, handle.contacts);
 
   // Final-cost admission after target resolution and before the first actual
   // radio frame, always before the old account guard. Pairing is exempt.
