@@ -2,14 +2,14 @@
 
 How this plugin is released to the ClawHub registry, written down the day the
 first release shipped (2026-10-08, `@fintlp/openclaw-meshcore@2026.10.1`).
-Everything on this page was learned by doing it — including the one attempt
+Everything on this page was learned by doing it, including the one attempt
 the registry **rejected**, and why.
 
 ## Prerequisites
 
 - The `clawhub` CLI: `npm i -g clawhub` (or `pnpm add -g clawhub`).
 - A ClawHub account with the publisher handle matching the package scope
-  (ours: `@fintlp`). Authenticate with `clawhub login` — the default is an
+  (ours: `@fintlp`). Authenticate with `clawhub login`: the default is an
   interactive **device flow**: it prints a verification URL + short code, you
   approve in any browser, the token is stored on the machine. On a headless
   box use `clawhub login --no-browser` and relay the URL/code to a human.
@@ -18,7 +18,7 @@ the registry **rejected**, and why.
 ## The metadata contract (all required, all verified by the inspector)
 
 ClawHub validates the **packed artifact**, not the source tree. A package can
-pass `clawhub package validate .` and still be blocked at publish time —
+pass `clawhub package validate .` and still be blocked at publish time:
 that is exactly what happened to our first attempt.
 
 1. **Scope = owner.** The package name must be scoped and the scope must be
@@ -27,10 +27,10 @@ that is exactly what happened to our first attempt.
    `openclaw.install.npmSpec` / `clawhubSpec` to the scoped name.
 2. **Runtime entrypoints for built packages.** `openclaw.extensions` and
    `openclaw.setupEntry` point at TypeScript *sources* (`./index.ts`,
-   `./setup-entry.ts`) — those files are **not** in the published tarball
+   `./setup-entry.ts`): those files are **not** in the published tarball
    (`files` ships only `dist/**`, the manifest, README, LICENSE). The
    inspector rejects this as `package-entrypoint-missing`. The fix is **not**
-   to rewrite the source entries — it is to declare the built-JS entries in
+   to rewrite the source entries: it is to declare the built-JS entries in
    the parallel fields:
    ```json
    "runtimeExtensions": ["./dist/index.js"],
@@ -39,7 +39,7 @@ that is exactly what happened to our first attempt.
 3. **Manifest display name.** `openclaw.plugin.json` needs a human-readable
    `name` (ours: `"MeshCore"`); `id` stays the stable machine id.
 4. **Install metadata.** `openclaw.release.publishToClawHub: true` requires
-   `openclaw.install.clawhubSpec` — otherwise
+   `openclaw.install.clawhubSpec`: otherwise
    `package-install-metadata-incomplete`.
 5. **Compat fields.** `openclaw.compat.pluginApi` and
    `openclaw.build.openclawVersion` (`>=2026.10.5` / `2026.12.3` here). `compat.pluginApi`
@@ -73,23 +73,23 @@ clawhub package publish . --changelog "$(awk '/^## <VERSION>/{f=1;next} /^## /{f
   permanently show no changelog on the registry.
 
 - The publish reads the **GitHub source** (`github:fintlp/openclaw-meshcore@main`),
-  so commit + push everything first — the dry-run prints the exact commit it
+  so commit + push everything first: the dry-run prints the exact commit it
   will package.
 - **Asymmetry #2 (learned 2026-10-08, v2026.10.2):** the SERVER-side publish
   inspector can warn on things the local `validate` never reports (it flagged
-  `manifest-unknown-fields` while local validate was clean — CLI-bundled
+  `manifest-unknown-fields` while local validate was clean: CLI-bundled
   inspector vs newer server schema). Always read the real publish output even
   when validate is clean; warnings are P2 and non-blocking.
 - After a blocked attempt there is a short **rate-limit window** (~1 min,
   the error prints the reset time). Wait it out; do not hammer.
-- Inspector reports land in `reports/` — gitignored, do not commit.
+- Inspector reports land in `reports/`: gitignored, do not commit.
 - Versioning is date-based: `2026.10.x` (bump `package.json#version` per release).
 
 ## Release rules (issue #62; verified 2026-11-18)
 
 `dist/` is gitignored and `prepack` rebuilds it, the README ships in the package, and `clawhub package publish` reads the GitHub source on `main`. So:
 
-1. **Tag the exact tested commit.** Never "tag HEAD" — take the SHA that was live-tested and tag that explicitly.
+1. **Tag the exact tested commit.** Never "tag HEAD": take the SHA that was live-tested and tag that explicitly.
 2. **Build in a clean worktree whose folder is named `openclaw-meshcore`.** The bundler derives an identifier from the folder name. Verified: the same commit built in a folder called `other-name` differs from the `openclaw-meshcore` build in exactly one file, `dist/index.js` (`openclaw_meshcore_default` vs `other_name_default`). That is cosmetic, but it breaks a byte-exact comparison.
 3. **Compare the built `dist/` with the code that was live-tested** (`diff -r`) before publishing. Expect zero differences.
 4. **Publish before later docs changes reach `main`.** Docs-only commits landing between the tested commit and the publish ship in the package (the README is part of it) and make the published artifact differ from the tested one.
@@ -98,7 +98,7 @@ clawhub package publish . --changelog "$(awk '/^## <VERSION>/{f=1;next} /^## /{f
 
 New releases are **not immediately public**: ClawHub runs automated security
 scans and keeps the release off install surfaces until they pass. That review
-window is normal — check status with `clawhub package explore` /
+window is normal: check status with `clawhub package explore` /
 `clawhub package inspect @fintlp/openclaw-meshcore`. Once live:
 
 ```bash
