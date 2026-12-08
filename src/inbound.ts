@@ -565,7 +565,6 @@ export async function handleMeshcoreInbound(params: {
       senderIdLine,
       textChunkLimit: account.config.textChunkLimit,
       chunkNumbering: account.config.chunkNumbering,
-      outboundSignedPlain: account.config.outboundSignedPlain,
     });
     const result = await runPairingChallenge({
       accountId: account.accountId,

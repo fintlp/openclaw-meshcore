@@ -66,7 +66,7 @@ export type MeshcoreAccountConfig = {
   sendRetry?: { enabled?: boolean; maxAttempts?: number; backoffMs?: number };
   /** When true, inbound info logs include up to 80 characters of message text (default: metadata only). */
   logInboundMessageContent?: boolean;
-  /** When true, outbound DMs are sent as SignedPlain (txtType 2) instead of Plain (txtType 0). Default false. Group sends always stay Plain. */
+  /** Deprecated and ignored (#128): companion firmware rejects SignedPlain sends; DMs always go out as Plain. */
   outboundSignedPlain?: boolean;
   /** Override the node's advertised latitude, decimal degrees (-90..90). Both advertLat and advertLon must be set to apply. */
   advertLat?: number;
@@ -74,6 +74,13 @@ export type MeshcoreAccountConfig = {
   advertLon?: number;
   /** Group/broadcast monitoring mode. "digest" appends admitted group messages to a JSONL log without waking sessions (default). "session" routes them to agent sessions as before. */
   groupMonitorMode?: "digest" | "session";
+  /** Digest log limits (digest mode only). Defaults: 72 hours, 5 MiB per account file. */
+  groupLog?: {
+    /** Drop entries older than this many hours (default 72). */
+    retentionHours?: number;
+    /** Keep the file at most this many bytes by dropping the oldest entries (default 5242880). */
+    maxBytes?: number;
+  };
   /** Send a self-advert immediately after connecting (default: false). */
   advertOnConnect?: boolean;
   /** Hours between scheduled self-adverts while connected. 0 disables scheduled adverts (default). Values >0 are clamped to a minimum of 1 hour. */

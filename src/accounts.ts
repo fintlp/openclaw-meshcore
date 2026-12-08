@@ -96,7 +96,7 @@ function mergeMeshcoreAccountConfig(cfg: CoreConfig, accountId: string): Meshcor
       | undefined,
     accountId,
     omitKeys: ["defaultAccount"],
-    nestedObjectKeys: ["durability", "sessionSendRateLimit"],
+    nestedObjectKeys: ["durability", "sessionSendRateLimit", "groupLog"],
     normalizeAccountId,
   });
 }

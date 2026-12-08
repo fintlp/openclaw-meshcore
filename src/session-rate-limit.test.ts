@@ -367,9 +367,9 @@ describe("MeshCore low-level per-session flood guard (#46)", () => {
     expect(sendTextMessage).toHaveBeenCalledWith(expect.any(Uint8Array), "éé");
   });
 
-  it("matches final SignedPlain and chunk-numbering packet accounting exactly", async () => {
+  it("matches final chunk-numbering packet accounting exactly", async () => {
     const text = "😀".repeat(20);
-    const accountConfig = { textChunkLimit: 40, outboundSignedPlain: true, chunkNumbering: true };
+    const accountConfig = { textChunkLimit: 40, chunkNumbering: true };
     const chunks = chunkMeshcoreOutboundText(text, accountConfig);
     expect(chunks.length).toBeGreaterThan(2);
     const cfg = config({
