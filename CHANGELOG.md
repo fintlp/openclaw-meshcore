@@ -42,6 +42,7 @@ Upgrade note
 
 Docs
 
+- The bundled operate skill has a settings guide: a table of every setting with its default, trade-off and risk class (security, airtime, privacy, connection), and a fixed procedure for changes. The agent shows the current value, backs up the config, warns and waits for an explicit yes on any security, airtime or privacy change, applies one change, verifies it and explains how to undo it. The connect skill points to it.
 - New README section "Network exposure": the TCP companion port has no login and stock builds allow private-key export, so the node belongs on an isolated network segment. The encryption note now states the protocol plainly (X25519 over the Ed25519 identity keys, AES-128 ECB, 2-byte MAC, no replay protection), and the SignedPlain text no longer calls the author's key prefix "signature bytes" (#129).
 
 ## 2026.12.3 - 2026-12-07
