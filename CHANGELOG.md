@@ -11,6 +11,7 @@ canonical source for that text.
 Security
 
 - zod is now 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized collections). zod only validates operator-written config here, never mesh traffic, so exposure was low (#91).
+- A DM to a full public key is now refused when another known contact (the node's synced contact list or the account contact book) shares its first 6 key bytes. The companion firmware picks the DM recipient by that 6-byte prefix, so such a message could have been encrypted to and delivered to the other contact. The refusal happens before any radio frame and before the session send budget is charged. Abbreviated targets were already refused when ambiguous (#130).
 
 Changed
 
