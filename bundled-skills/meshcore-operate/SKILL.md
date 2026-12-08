@@ -75,6 +75,7 @@ The node serves one companion client at a time and the plugin holds it 24/7. Bef
 | Agent replies refused with a retry hint | A flood guard tripped (20 packets per 10 minutes per account, 10 packets and 1270 bytes per session) | Wait for the window; do not raise the limits without the owner's decision |
 | A paired peer's messages get no answer, log shows `drop inbound turn` | The inbound turn budget, which follows the send limits (10 turns per sender, 20 per account per 10 minutes by default) | Expected for a flood; it clears after the window. It cannot be raised above the send limits; changing those is the owner's decision |
 | `!status`, `!trace` and the like get no answer | Native DM commands are default-deny | Expected; only the budgeted `!ping` for `commandPingAllowFrom` keys answers |
+| Log shows `drop replayed DM` | The same DM (sender and timestamp) was first received more than 24 hours ago and is kept for 30 days to catch replays | Expected; a recorded packet sent again is not answered. A real sender's new message has a new timestamp |
 | `openclaw doctor --fix` fails with ENOENT on `@serialport/parser-delimiter` | Plugin older than 2026.12.1 on OpenClaw 12.x | Update the plugin |
 
 ## State files (all under `~/.openclaw/state`, all sensitive)
