@@ -298,10 +298,11 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `groups` | object | `{}` | Per-group config keyed by `channel:0` … `channel:7` or `"*"`. |
 | `channels` | array of 0–7 | `[0]` | Mesh channel indices to listen for broadcasts. |
 | `textChunkLimit` | number (40–500) | `127` | Max **UTF-8 bytes** per outbound text chunk (the wire frame limit is byte-based). Chunks split at word boundaries where possible and never inside a multibyte character. Default 127 matches the observed wire cap — see Known Limitations. |
+| `chunkNumbering` | boolean | `true` | Prefix each part of a multi-part DM reply (and the pairing reply) with `[n/N]`. The prefix fits inside `textChunkLimit`, so no frame grows; single-part replies are never prefixed. Note: the Meshtastic plugin defaults to `false`. |
 | `outboundSignedPlain` | boolean | `false` | Deprecated and ignored. Companion firmware rejects SignedPlain (`txtType 2`) sends with ERR_CODE_UNSUPPORTED_CMD, so DMs always go out as Plain. `true` only logs a warning. |
 | `commandRepliesEnabled` | boolean | `true` | Feature toggle for plugin-native command replies. It never grants identity, owner, host-command, or native-command authorization. |
 | `commandPingAllowFrom` | array of strings/numbers | `[]` | Sole native-command compatibility exception: canonical full keys eligible for budgeted `!ping` replies after unique identity resolution and normal DM admission. |
-| `airtimeBudget` | object | on, 9% of 1 h | Caps the bot's LoRa time on air: `enabled`, `dutyCyclePercent` (default 9, EU868 allows 10% for all node traffic), `windowMs` (default 3600000, min 60000). Time on air from the node's SelfInfo radio settings (EU narrow until reported). Persisted across restarts. A message over budget is refused whole with a retry hint. `nodeCeilingPercent` (default 10): measured ceiling from the node's radio stats. `floodWeight` (default 2): charge multiplier for a DM without a known direct path |
+| `airtimeBudget` | object | on, 9% of 1 h | Caps the bot's LoRa time on air: `enabled`, `dutyCyclePercent` (default 9, EU868 allows 10% for all node traffic), `windowMs` (default 3600000, min 60000). Time on air from the node's SelfInfo radio settings (EU narrow until reported). Persisted across restarts. A message over budget is refused whole with a retry hint. `nodeCeilingPercent` (default 10): measured ceiling from the node's radio stats. `floodWeight` (default 2): charge multiplier for a DM without a known direct path. `dutyCyclePercent` and `nodeCeilingPercent` accept up to 100 and `floodWeight` goes down to 1 to loosen the limits (other regions, licensed operation): a security change, see "Loosening the limits" above |
 | `sendRateLimit` | object | derived from `airtimeBudget` (34 / 10 min on EU narrow, 20 with it off) | Normal DM packet limit (an explicit `maxSends` replaces the derived value) plus the size-aware pairing partition `min(3 × challengePackets, maxSends − 1)` (9 packets for the stock reply). Pairing ceilings remain when the general limiter is disabled. |
 | `sessionSendRateLimit` | object | 10 packets + 1270 UTF-8 bytes / 10 min / producing session | Low-level guard after target identity resolution and before any radio frame (`enabled`, `maxSends`, `maxBytes`, `windowMs`). Named accounts inherit the root; partial overrides deep-merge. No-key sends are account-only; auto-replies retain their route key on 2026.10.5. |
 | `inboundTurnBudget` | object | on, follows the send limits: 10 per sender, 34 per account / 10 min on EU narrow | Caps admitted agent turns. Default derived from `sessionSendRateLimit` (per sender) and the effective `sendRateLimit` (per account, follows `airtimeBudget`); `perSender`, `perAccount` and `windowMs` can only tighten it. Excess is dropped before routing with one log line per sender and window. Replays are not charged. |
@@ -316,6 +317,12 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `advertOnConnect` | boolean | `false` | Send one self-advert immediately after the node connects. |
 | `advertIntervalHours` | number ≥ 0 | `0` | Hours between scheduled self-adverts while connected. `0` disables scheduled adverts. Values > 0 are clamped to a minimum of 1 hour. |
 | `advertScope` | `"zero-hop" \| "flood"` | `"zero-hop"` | Self-advert scope. `"zero-hop"` reaches only direct-range neighbours; `"flood"` propagates mesh-wide and consumes shared airtime on every relay. |
+| `contactBookMaxEntries` | integer ≥ 0 | `500` | Cap on the persisted advert contact book. When full, the oldest advert-sourced entry is evicted; entries from the node's contact sync are never evicted. `0` means no cap. |
+| `name` | string | — | Display name of the account. |
+| `defaultTo` | string | — | Default outbound target. |
+| `mentionPatterns`, `markdown`, `historyLimit`, `dmHistoryLimit`, `contextVisibility`, `dms`, `responsePrefix`, `mediaMaxMb` | | — | Standard OpenClaw channel settings, passed to the host. |
+| `streaming` | object | — | Standard OpenClaw delivery settings: `streaming.block.enabled` switches block streaming for this channel (unset: host default), `streaming.block.coalesce` (`minChars`, `maxChars`, `idleMs`) tunes it, `streaming.chunkMode` is `length` or `newline`. |
+| `blockStreaming`, `blockStreamingCoalesce`, `chunkMode` | | — | Older top-level forms, still accepted. `blockStreaming` works as a fallback when `streaming.block.enabled` is unset. The host reads only the `streaming` forms of the other two, so use those. |
 
 #### `sendPacing`
 
@@ -377,6 +384,17 @@ How it works, briefly: admitted frames are appended to the log and claimed with 
 **Replay identity revalidation.** New DM rows carry `rawJson.dmIdentityEvidence` version 1: `wirePrefixHex` (12 lowercase hex characters for the exact six wire bytes) and `fullKeySha256`, the SHA-256 digest of the selected raw 32-byte full key. Replay requires a current unique account mapping, matching digest, matching canonical route, and current DM/config/command policy before dispatch. Missing evidence dead-letters as `dm-identity-no-evidence`; ambiguous and changed/mismatched mappings dead-letter as `dm-identity-ambiguous` or `dm-identity-stale`. Temporary contact-sync failure releases the claim for bounded retry under the existing attempt/replay limits. **Pre-upgrade queued DMs lack evidence and must be resent by their senders.** Group rows keep their existing behavior, and native command markers remain non-replayable. Evidence records the intake mapping; it is not cryptographic sender proof. See [docs/MIGRATION.md](docs/MIGRATION.md).
 
 **Exposure note.** The log keeps message bodies only while work is pending; dispatched and dead rows are blanked, leaving dedupe keys and metadata. Pending bodies share the exposure class of the host session store. Wire encryption is unchanged; the log holds no keys.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `enabled` | boolean | `true` | Turn inbound durability on or off. |
+| `retentionDays` | integer 1–365 | `30` | Completed rows older than this are pruned. |
+| `maxEvents` | integer ≥ 100 | `50000` | Row budget; the oldest completed rows are pruned first. Pending work is never pruned. |
+| `pruneBatch` | integer ≥ 10 | `1000` | Rows deleted per prune step. |
+| `maxReplayAgeMs` | integer ≥ 60000 | `3600000` | Pending messages older than this are dead-lettered as stale instead of replayed after a restart. |
+| `maxDispatchAttempts` | integer 1–10 | `3` | Dispatch attempts before a message is dead-lettered. |
+| `leaseMs` | integer ≥ 10000 | `300000` | Claim lease while a turn runs; renewed while the turn is alive. |
+| `dbPath` | string | `state/meshcore-durability-<accountId>.sqlite` | Location of the event log. |
 
 ### Group config (`groups["channel:0"]`)
 

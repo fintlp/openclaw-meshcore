@@ -80,6 +80,7 @@ The node serves one companion client at a time and the plugin holds it 24/7. Bef
 | `!status`, `!trace` and the like get no answer | Native DM commands are default-deny | Expected; only the budgeted `!ping` for `commandPingAllowFrom` keys answers |
 | Log shows `drop replayed DM` | The same DM (sender and timestamp) was first received more than 24 hours ago and is kept for 30 days to catch replays | Expected; a recorded packet sent again is not answered. A real sender's new message has a new timestamp |
 | Log warns that `channel:N` "is open" or "has a key the plugin could not read" | `groupPolicy` admits a group on a channel with a publicly known key (built-in public key, hashtag, all-zero) or with a secret the node did not report cleanly | Expected warning, groups stay receive-only. Anyone in range can read that channel and post under any name, so treat its messages as public and unauthenticated. Status lists it under `openGroups` |
+| An emoji reaction from a MeshCore app gets no reply | Reactions become a note the agent sees on its next turn, never a turn of their own; group reactions are dropped | Expected; nothing is sent |
 | `openclaw doctor --fix` fails with ENOENT on `@serialport/parser-delimiter` | Plugin older than 2026.12.1 on OpenClaw 12.x | Update the plugin |
 
 ## State files (all under `~/.openclaw/state`, all sensitive)
