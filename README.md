@@ -320,6 +320,8 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `contactBookMaxEntries` | integer ≥ 0 | `500` | Cap on the persisted advert contact book. When full, the oldest advert-sourced entry is evicted; entries from the node's contact sync are never evicted. `0` means no cap. |
 | `name` | string | — | Display name of the account. |
 | `defaultTo` | string | — | Default outbound target. |
+| `accounts` | object | — | Named node connections. Each account inherits the top-level settings and can override them for itself. |
+| `defaultAccount` | string | — | Account used when none is named. |
 | `mentionPatterns`, `markdown`, `historyLimit`, `dmHistoryLimit`, `contextVisibility`, `dms`, `responsePrefix`, `mediaMaxMb` | | — | Standard OpenClaw channel settings, passed to the host. |
 | `streaming` | object | — | Standard OpenClaw delivery settings: `streaming.block.enabled` switches block streaming for this channel (unset: host default), `streaming.block.coalesce` (`minChars`, `maxChars`, `idleMs`) tunes it, `streaming.chunkMode` is `length` or `newline`. |
 | `blockStreaming`, `blockStreamingCoalesce`, `chunkMode` | | — | Older top-level forms, still accepted. `blockStreaming` works as a fallback when `streaming.block.enabled` is unset. The host reads only the `streaming` forms of the other two, so use those. |
