@@ -21,6 +21,18 @@ describe("privacy guard: denylist", () => {
     expect(checkLine("call 99 812 345 6789", DENY)).toContain("denylist entry 3");
   });
 
+  it("matches whole words only, so a longer word that starts with a term is not a hit", () => {
+    expect(checkLine("see github.com/zebrafjordx/repo", DENY)).toEqual([]);
+    expect(checkLine("prezebrafjord", DENY)).toEqual([]);
+    expect(checkLine("Zebrafjord, hello", DENY)).toEqual(["denylist entry 1"]);
+    expect(checkLine("mail me at zebrafjord.example", DENY)).toEqual(["denylist entry 1"]);
+    expect(checkLine("(Quillbot)", DENY)).toEqual(["denylist entry 2"]);
+  });
+
+  it("checks every occurrence, not only the first", () => {
+    expect(checkLine("zebrafjordx and Zebrafjord", DENY)).toEqual(["denylist entry 1"]);
+  });
+
   it("is clean without the private term", () => {
     expect(checkLine("Greetings from the valley!", DENY)).toEqual([]);
   });

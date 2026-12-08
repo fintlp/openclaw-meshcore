@@ -108,7 +108,7 @@ The same check can run on your machine before each commit:
 git config core.hooksPath .githooks
 ```
 
-The hooks read the private denylist from `~/.config/openclaw-privacy/denylist.txt` (one term per line, `#` starts a comment), or from the file named in `PRIVACY_DENYLIST_FILE`. Without that file only the generic checks run.
+The hooks read the private denylist from `~/.config/openclaw-privacy/denylist.txt` (one term per line, matched case-insensitively as a whole word, `#` starts a comment), or from the file named in `PRIVACY_DENYLIST_FILE`. Without that file only the generic checks run.
 
 To check a branch by hand:
 

@@ -3,7 +3,8 @@
 // pull request text. No dependencies, so it runs before `npm ci`.
 //
 // Two kinds of checks:
-// 1. A private denylist (one term per line) from the PRIVACY_DENYLIST
+// 1. A private denylist (one term per line, matched case-insensitively as a
+//    whole word) from the PRIVACY_DENYLIST
 //    environment variable (a GitHub Actions secret in CI) or, locally, from
 //    the file in PRIVACY_DENYLIST_FILE or ~/.config/openclaw-privacy/denylist.txt.
 //    The list is never stored in the repository.
@@ -51,6 +52,26 @@ export function parseDenylist(text) {
     .filter((l) => l.length >= 3 && !l.startsWith("#"));
 }
 
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * True when `term` occurs in `text` as a whole word: the characters next to
+ * the match are not letters or digits. So a surname term does not hit a
+ * longer login that starts with it, but still hits "Name," or "name.domain".
+ * Both arguments are already lower case.
+ */
+export function containsWord(text, term) {
+  if (!term) return false;
+  for (let i = text.indexOf(term); i >= 0; i = text.indexOf(term, i + 1)) {
+    const before = i > 0 ? text[i - 1] : "";
+    const after = text[i + term.length] ?? "";
+    const startOk = !WORD_CHAR.test(term[0]) || !before || !WORD_CHAR.test(before);
+    const endOk = !WORD_CHAR.test(term[term.length - 1]) || !after || !WORD_CHAR.test(after);
+    if (startOk && endOk) return true;
+  }
+  return false;
+}
+
 function digitsOnly(s) {
   return s.replace(/\D/g, "");
 }
@@ -91,7 +112,7 @@ export function checkLine(line, denylist = []) {
     const t = term.toLowerCase();
     const termDigits = digitsOnly(term);
     const hit =
-      lower.includes(t) ||
+      containsWord(lower, t) ||
       // A phone number or id written with other spacing or separators.
       (termDigits.length >= 7 && termDigits.length === t.replace(/[\s+()./-]/g, "").length && lineDigits.includes(termDigits));
     if (hit) rules.push(`denylist entry ${i + 1}`);
