@@ -1,4 +1,5 @@
 import { Constants } from "@liamcottle/meshcore.js";
+import { startNodeAirtimeSampler } from "./node-airtime-sampler.js";
 import { resolveLoggerBackedRuntime } from "openclaw/plugin-sdk/extension-shared";
 import type { ChannelAccountSnapshot } from "openclaw/plugin-sdk/status-helpers";
 import { resolveMeshcoreAccount } from "./accounts.js";
@@ -923,6 +924,14 @@ export function monitorMeshcoreProvider(
         }
       })();
     }, 5_000);
+
+    // Node radio stats feed the measured airtime ceiling (no airtime cost).
+    const stopAirtimeSampler = startNodeAirtimeSampler({
+      connection: handle.connection as unknown as Parameters<typeof startNodeAirtimeSampler>[0]["connection"],
+      accountId: account.accountId,
+      log: (line) => console.log(line),
+    });
+    unsubscribers.push(stopAirtimeSampler);
 
     opts.statusSink?.({
       connected: true,
