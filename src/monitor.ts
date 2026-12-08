@@ -36,7 +36,7 @@ import {
   refreshMeshcoreDeviceContacts,
   type MeshcoreDeviceHandle,
 } from "./device-client.js";
-import { appendGroupLogEntry } from "./group-log.js";
+import { appendGroupLogEntry, pruneGroupLog, resolveGroupLogLimits } from "./group-log.js";
 import { isOutboundEcho, rememberOutboundEcho } from "./echo-dedupe.js";
 import { readNodeStatusSnapshot, updateNodeStatusOps } from "./node-status.js";
 import { handleMeshcoreInbound } from "./inbound.js";
@@ -475,20 +475,30 @@ export function monitorMeshcoreProvider(
       );
     };
 
+    // Digest log writes are best effort: a full disk or a permission error is
+    // logged and swallowed so it can never reach the gateway process.
+    const groupLogLimits = resolveGroupLogLimits(account.config.groupLog);
     const groupDigestHook =
       (inbound: MeshcoreInboundMessage) => (admitted: MeshcoreInboundMessage) => {
-        appendGroupLogEntry(
-          {
-            ts: new Date().toISOString(),
-            channel: admitted.target,
-            ...(/^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
-              ? { senderPubkeyPrefix: inbound.senderNodeId.slice(0, 12) }
-              : {}),
-            name: admitted.senderName,
-            text: admitted.text,
-          },
-          account.accountId,
-        );
+        try {
+          appendGroupLogEntry(
+            {
+              ts: new Date().toISOString(),
+              channel: admitted.target,
+              ...(/^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
+                ? { senderPubkeyPrefix: inbound.senderNodeId.slice(0, 12) }
+                : {}),
+              name: admitted.senderName,
+              text: admitted.text,
+            },
+            account.accountId,
+            groupLogLimits,
+          );
+        } catch (err) {
+          runtime.error?.(
+            `[${account.accountId}] meshcore group digest write failed: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       };
 
     const durCfg = { ...DEFAULT_DURABILITY_CONFIG, ...account.config.durability };
@@ -536,6 +546,15 @@ export function monitorMeshcoreProvider(
       resolveDisconnected = resolve;
     });
     const groupMonitorMode = account.config.groupMonitorMode ?? "digest";
+    if (groupMonitorMode === "digest") {
+      try {
+        pruneGroupLog(account.accountId, groupLogLimits);
+      } catch (err) {
+        runtime.error?.(
+          `[${account.accountId}] meshcore group digest prune failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
 
     // Keep the identity-binding observation store bounded: evict entries
     // whose contacts are pruned by contactBookMaxEntries.

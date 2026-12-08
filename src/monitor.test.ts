@@ -1304,6 +1304,59 @@ describe("monitorMeshcoreProvider", () => {
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
   });
 
+  it("contains a digest log write failure: logged, no throw, channel stays up", async () => {
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const onMessage = vi.fn();
+    // A directory where the log file should be: every append fails with EISDIR.
+    const blocked = mkdtempSync(join(tmpdir(), "meshcore-group-log-blocked-"));
+    setGroupLogPathForTests(blocked);
+
+    resolveMeshcoreAccountMock.mockReturnValue(
+      createResolvedAccount({
+        config: {
+          dmPolicy: "pairing",
+          allowFrom: [],
+          groupPolicy: "allowlist",
+          groupAllowFrom: [],
+          channels: [0],
+          groups: { "channel:0": {} },
+          groupMonitorMode: "digest",
+        },
+      }),
+    );
+    const runtimeEnv = createRuntimeEnv();
+
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: runtimeEnv,
+      onMessage,
+    });
+    let settled = false;
+    monitorPromise.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    handle.connection.emit(8, {
+      channelIdx: 0,
+      txtType: 0,
+      senderTimestamp: 1700000000,
+      text: "cannot be written",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(onMessage).not.toHaveBeenCalled();
+    expect(settled).toBe(false);
+    expect(runtimeEnv.error).toHaveBeenCalledWith(
+      expect.stringContaining("group digest write failed"),
+    );
+
+    handle.connection.emit("disconnected");
+    await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+  });
+
   it("does not log group messages in digest mode when admission rejects (#7)", async () => {
     const handle = createConnection();
     connectMeshcoreDeviceMock.mockResolvedValue(handle);

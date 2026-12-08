@@ -148,6 +148,20 @@ channels: {
 > with its trigger (`connect` / `interval` / `manual`) — advert state never
 > changes over the air invisibly.
 
+## Reactions
+
+MeshCore has no reaction field on the wire, so companion apps send emoji reactions as ordinary text in a fixed format. The plugin recognizes two formats and never turns a reaction into an agent turn (#136):
+
+- MeshCore One, also parsed by meshcore-open: `{emoji}\n{hash}` in DMs and `@[{sender}]{emoji}\n{hash}` in groups. The hash is 8 Crockford Base32 characters identifying the target message.
+- meshcore-open's compact form: `r:{4 hex}:{2 hex}`, where the second part indexes the app's emoji list. The note then says "an emoji".
+
+What happens:
+
+- **DM from an admitted contact:** the agent sees a note on its next turn, through the host's system events. Nothing is sent. Example: `MeshCore reaction: 👍 from !aabbccdd1122 on msg hash b45pc4ek. A reaction, not a message: no reply is expected.`
+- **DM from a sender who is not admitted:** dropped. No pairing challenge.
+- **Group:** dropped. The agent never posts to MeshCore groups, so no group reaction can target its messages. Reactions also stay out of the digest log.
+- Only a short, pure-emoji payload counts (at most 32 bytes). Text that merely starts with an emoji is an ordinary message.
+
 ## Group monitoring (digest mode)
 
 Groups are receive-only forever — the send path refuses group targets, in
@@ -160,7 +174,9 @@ code, regardless of policy. What you *can* do is listen:
   appended to `meshcore-group-log.jsonl` **without waking an agent per
   message**. Ask your agent "what has the mesh been saying?" and it reads
   the log. No per-message sessions, no token burn, no accidental public
-  replies.
+  replies. The log keeps 72 hours and at most 5 MiB by default
+  (`groupLog.retentionHours`, `groupLog.maxBytes`). Format and agent tips:
+  [GROUP-LOG.md](GROUP-LOG.md).
 - `groupMonitorMode: "session"` — routes admitted group messages to agent
   sessions like DMs. Replies still never transmit. Use with a
   tool-restricted agent (README safety section explains why).

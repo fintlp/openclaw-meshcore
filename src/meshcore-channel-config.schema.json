@@ -530,6 +530,22 @@
       },
       "additionalProperties": false
     },
+    "groupLog": {
+      "type": "object",
+      "properties": {
+        "retentionHours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8760
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 65536,
+          "maximum": 104857600
+        }
+      },
+      "additionalProperties": false
+    },
     "advertOnConnect": {
       "default": false,
       "type": "boolean"
@@ -1085,6 +1101,22 @@
                 "type": "integer",
                 "minimum": 10000,
                 "maximum": 86400000
+              }
+            },
+            "additionalProperties": false
+          },
+          "groupLog": {
+            "type": "object",
+            "properties": {
+              "retentionHours": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8760
+              },
+              "maxBytes": {
+                "type": "integer",
+                "minimum": 65536,
+                "maximum": 104857600
               }
             },
             "additionalProperties": false
@@ -1713,6 +1745,22 @@
               "type": "integer",
               "minimum": 10000,
               "maximum": 86400000
+            }
+          },
+          "additionalProperties": false
+        },
+        "groupLog": {
+          "type": "object",
+          "properties": {
+            "retentionHours": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8760
+            },
+            "maxBytes": {
+              "type": "integer",
+              "minimum": 65536,
+              "maximum": 104857600
             }
           },
           "additionalProperties": false

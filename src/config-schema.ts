@@ -132,6 +132,13 @@ const MeshcoreAccountSchemaBase = z
     advertLat: z.number().min(-90).max(90).optional(),
     advertLon: z.number().min(-180).max(180).optional(),
     groupMonitorMode: z.enum(["digest", "session"]).optional().default("digest"),
+    groupLog: z
+      .object({
+        retentionHours: z.number().int().min(1).max(8760).optional(),
+        maxBytes: z.number().int().min(65_536).max(104_857_600).optional(),
+      })
+      .strict()
+      .optional(),
     logInboundMessageContent: z.boolean().optional(),
     outboundSignedPlain: z.boolean().optional().default(false),
     advertOnConnect: z.boolean().optional().default(false),
