@@ -62,6 +62,7 @@ import {
   type MeshcoreGroupPolicy,
 } from "./inbound-decisions.js";
 import { packetsThatFit } from "./airtime-budget.js";
+import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
 import {
@@ -925,10 +926,7 @@ export async function handleMeshcoreInbound(params: {
         replyOptions: {
           sourceReplyDeliveryMode: "automatic",
           skillFilter: groupMatch.groupConfig?.skills,
-          disableBlockStreaming:
-            typeof account.config.blockStreaming === "boolean"
-              ? !account.config.blockStreaming
-              : undefined,
+          disableBlockStreaming: resolveMeshcoreDisableBlockStreaming(account.config),
         },
         record: {
           onRecordError: (err: unknown) => {

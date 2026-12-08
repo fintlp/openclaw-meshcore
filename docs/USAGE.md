@@ -6,7 +6,7 @@ data, group monitoring, position admin, and routine operations.
 
 ## The pairing lifecycle (operator's view)
 
-MeshCore has no accounts — any node in radio range can DM your node. The
+MeshCore has no accounts: any node in radio range can DM your node. The
 plugin's default `dmPolicy: "pairing"` turns each new sender into an
 approval flow:
 
@@ -22,53 +22,53 @@ approval flow:
 2. **You see the request.** `openclaw pairing list` shows pending (and
    already-approved) senders, or watch the gateway log for
    `pairing requested` lines.
-3. **You approve — or don't.**
+3. **You approve, or don't.**
    ```bash
    openclaw pairing approve meshcore <code>
    ```
-   Only you can do this — the code printed to the requester is useless
+   Only you can do this: the code printed to the requester is useless
    without an owner-side approval. Approvals live in the **pairing store**,
    not in `allowFrom`; your config can stay `allowFrom: []` and approvals
    still stick. To revoke, remove the store entry or tighten the policy.
 4. **Their DMs now dispatch** to agent sessions like any other channel.
 
 Stricter postures: `dmPolicy: "allowlist"` drops unknown senders silently
-(no pairing reply at all — the nuclear option against contact-request
+(no pairing reply at all: the nuclear option against contact-request
 noise); `"open"` + `allowFrom: ["*"]` admits everyone (demos only, with a
-tool-restricted agent — see the README safety section).
+tool-restricted agent: see the README safety section).
 
 ## What the agent can see and do
 
 The plugin maintains four state files under `~/.openclaw/state/` (planned
-move: issue #21) — your agent reads them like any file:
+move: issue #21), your agent reads them like any file:
 
-- `meshcore-node-status.json` — the node's SelfInfo snapshot: name, pubkey,
+- `meshcore-node-status.json`: the node's SelfInfo snapshot: name, pubkey,
   radio parameters (freq/BW/SF/CR), TX power, advertised position,
   connection state, reconnect count, and the most recent self-advert
   (`lastAdvertAt`, `advertScope`). Refreshed on every connect.
-- `meshcore-advert-contacts.json` — the contact book: every known peer's
+- `meshcore-advert-contacts.json`: the contact book: every known peer's
   full pubkey, advert name, last-seen timestamp, and advertised GPS
   position. Persisted across restarts.
 - `meshcore-discovery.json` (default account) or
-  `meshcore-discovery.<accountId>.json` (named accounts) — the
+  `meshcore-discovery.<accountId>.json` (named accounts): the
   agent-readable discovery surface: a summary of every known contact for
   that account with `prefix`, `name`, `source` (`advert` |
   `contact-sync`), `discoveredAt`, `lastAdvert`, and `hasPosition`, plus
   totals by source. Rewritten automatically whenever the contact book
   changes.
-- `meshcore-group-log.jsonl` — the digest log (see below), one JSON line
+- `meshcore-group-log.jsonl`: the digest log (see below), one JSON line
   per admitted group message, rotated at 1000 lines.
 
 So "where is node X?", "who has been on the mesh lately?", "what's my
-node's battery/radio state?" are all answerable from these files — the
+node's battery/radio state?" are all answerable from these files: the
 agent never needs to transmit to find out. Radio parameters are read-only
 by design: the agent can *report* them, never change them.
 
 ### Controlling your smart home from the mesh
 
-A mesh DM session has the agent's real tools — if it can run your HomeMatic
+A mesh DM session has the agent's real tools: if it can run your HomeMatic
 from WhatsApp, it can do it off-grid over LoRa. That includes the garage
-door — which is exactly why the recipe in
+door, which is exactly why the recipe in
 [AGENT-SCOPING.md](AGENT-SCOPING.md#recipe-controlling-your-smart-home-from-the-mesh)
 splits actions into three risk tiers and treats **physical access as a
 different risk class**: mesh DM identity is convenience-grade (48-bit
@@ -80,8 +80,8 @@ into a mesh-facing agent.
 
 `meshcore-discovery.json` is the zero-airtime way for an agent to answer
 "who is on the mesh?". It is rebuilt from the contact book whenever
-contacts change — writes are throttled (60 s), so a burst of passive
-adverts coalesces into a single rewrite — keeping it consistent with
+contacts change: writes are throttled (60 s), so a burst of passive
+adverts coalesces into a single rewrite: keeping it consistent with
 `meshcore-advert-contacts.json` without exposing full public keys. Each
 account gets its own discovery file so contacts from different meshes are
 never merged into one list.
@@ -134,7 +134,7 @@ channels: {
   - `"zero-hop"` (default) reaches only nodes in direct radio range.
     This is the polite, airtime-cheap default.
   - `"flood"` propagates across the whole mesh. Every relay retransmits
-    it, so it consumes airtime for every node in the mesh — not just your
+    it, so it consumes airtime for every node in the mesh, not just your
     immediate neighbours. Use it sparingly, and never with a short
     interval.
 
@@ -145,7 +145,7 @@ channels: {
 > keep intervals long. The node-status snapshot records `lastAdvertAt` and
 > `advertScope` so you (and your agent) can audit how often the gateway is
 > advertising. Every send, skip, and failure is also logged to gateway.log
-> with its trigger (`connect` / `interval` / `manual`) — advert state never
+> with its trigger (`connect` / `interval` / `manual`): advert state never
 > changes over the air invisibly.
 
 ## Reactions
@@ -164,22 +164,30 @@ What happens:
 
 ## Group monitoring (digest mode)
 
-Groups are receive-only forever — the send path refuses group targets, in
+Groups are receive-only forever: the send path refuses group targets, in
 code, regardless of policy. What you *can* do is listen:
 
-- `groupPolicy: "disabled"` (default) — group traffic is dropped with a log
+- `groupPolicy: "disabled"` (default): group traffic is dropped with a log
   line.
 - `groupPolicy: "allowlist"` + `groups: { "channel:0": {} }` +
-  `groupMonitorMode: "digest"` (default) — admitted group messages are
+  `groupMonitorMode: "digest"` (default): admitted group messages are
   appended to `meshcore-group-log.jsonl` **without waking an agent per
   message**. Ask your agent "what has the mesh been saying?" and it reads
   the log. No per-message sessions, no token burn, no accidental public
   replies. The log keeps 72 hours and at most 5 MiB by default
   (`groupLog.retentionHours`, `groupLog.maxBytes`). Format and agent tips:
   [GROUP-LOG.md](GROUP-LOG.md).
-- `groupMonitorMode: "session"` — routes admitted group messages to agent
+- `groupMonitorMode: "session"`: routes admitted group messages to agent
   sessions like DMs. Replies still never transmit. Use with a
   tool-restricted agent (README safety section explains why).
+
+Open channels: the public channel, hashtag channels (key derived from the
+name) and slots with an all-zero secret can be read by anyone in range, and
+anyone can post there under any name. When `groupPolicy` admits a group on
+such a channel, the gateway logs a warning at connect, and status and the
+directory mark it "open". Treat everything from an open channel as public
+chatter from unverified senders. The plugin keeps only the label, never the
+channel secret. Details: README, "Open channels".
 
 ## Position admin
 
@@ -200,7 +208,7 @@ then reads the position back from SelfInfo into the status snapshot. Config
 becomes the source of truth: any drift (e.g. set from the companion app) is
 corrected at the next connect. Remove the keys to leave the position as-is.
 
-Note the asymmetry: **adverts are public plaintext** — every node in range
+Note the asymmetry: **adverts are public plaintext**, every node in range
 sees your name and position. Advertise a location you are comfortable
 sharing.
 
@@ -209,14 +217,14 @@ sharing.
 - **Config changes** (policies, position, channels): edit config → hot
   reload applies them; on a busy gateway the reload can defer up to ~5 min
   and then fires anyway. No restart needed.
-- **Plugin code changes** (upgrades): plugin code loads only at boot — a
+- **Plugin code changes** (upgrades): plugin code loads only at boot, a
   full gateway restart is required.
 - **The node serves one companion client at a time.** The plugin holds it
   24/7; connecting the MeshCore app kicks the channel. For node-side
-  maintenance, disable the channel first, do the work, re-enable —
+  maintenance, disable the channel first, do the work, re-enable:
   see [NODE-SETUP](NODE-SETUP.md).
 - **Mesh-side UX:** replies arrive as 127-byte-max chunks (long answers =
-  multiple messages), plain text only — handhelds render markdown literally.
+  multiple messages), plain text only: handhelds render markdown literally.
   Keep agent responses to mesh users short and unformatted.
 
 ## Where the sharp edges live

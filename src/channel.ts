@@ -6,6 +6,7 @@ import {
   createScopedDmSecurityResolver,
 } from "openclaw/plugin-sdk/channel-config-helpers";
 import { createChatChannelPlugin } from "openclaw/plugin-sdk/channel-core";
+import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { createPairingPrefixStripper } from "openclaw/plugin-sdk/channel-pairing";
 import { createAllowlistProviderOpenWarningCollector } from "openclaw/plugin-sdk/channel-policy";
 import {
@@ -28,6 +29,7 @@ import {
   PAIRING_APPROVED_MESSAGE,
   type ChannelPlugin,
 } from "./channel-api.js";
+import { meshcoreAgentPromptAdapter } from "./agent-prompt.js";
 import { MeshcoreChannelConfigSchema } from "./config-schema.js";
 import { startMeshcoreGatewayAccount } from "./gateway.js";
 import { meshcoreMessageAdapter } from "./message-adapter.js";
@@ -36,6 +38,7 @@ import {
   looksLikeMeshcoreTargetId,
   normalizeMeshcoreAllowEntry,
   normalizeMeshcoreMessagingTarget,
+  parseMeshcoreChannelIndex,
 } from "./normalize.js";
 import { meshcoreOutboundBaseAdapter } from "./outbound-base.js";
 import {
@@ -45,6 +48,12 @@ import {
   resolveMeshcoreRequireMention,
 } from "./policy.js";
 import { probeMeshcore } from "./probe.js";
+import {
+  describeMeshcoreListenedChannels,
+  type MeshcoreChannelLabel,
+} from "./channel-class.js";
+import { getMeshcoreDevice } from "./device-client.js";
+import { collectToolExposureFindings } from "./tool-exposure.js";
 import { resolveMeshcoreOutboundSessionRoute } from "./session-route.js";
 import { meshcoreSetupContract, meshcoreSetupWizard } from "./setup-surface.js";
 import type { CoreConfig, MeshcoreGroupConfig, MeshcoreProbe } from "./types.js";
@@ -118,6 +127,40 @@ const listMeshcoreDirectoryGroupsFromConfig =
     },
   });
 
+/** Channel labels from this process's live connection, if any (#131). Never throws. */
+function resolveLiveChannelLabels(
+  cfg: unknown,
+  accountId?: string | null,
+): readonly MeshcoreChannelLabel[] {
+  try {
+    const account = resolveMeshcoreAccount({ cfg: cfg as CoreConfig, accountId });
+    return getMeshcoreDevice(account.accountId)?.channels ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Directory display for a group (#131): "channel:0 (open)" when the live
+ * connection reports a publicly known key for that slot. Display only.
+ */
+function labelMeshcoreDirectoryGroup<T extends { id: string }>(
+  entry: T,
+  labels: readonly MeshcoreChannelLabel[],
+): T & { name: string; raw?: unknown } {
+  const index = parseMeshcoreChannelIndex(entry.id);
+  const label = index === undefined ? undefined : labels.find((item) => item.index === index);
+  if (!label) {
+    return Object.assign({}, entry, { name: entry.id });
+  }
+  const suffix =
+    label.access === "open" ? " (open)" : label.access === "unknown" ? " (key unreadable)" : "";
+  return Object.assign({}, entry, {
+    name: `${entry.id}${suffix}`,
+    raw: { channelName: label.name, access: label.access, keyClass: label.keyClass },
+  });
+}
+
 const meshcoreConfigAdapter = createScopedChannelConfigAdapter<
   ResolvedMeshcoreAccount,
   ResolvedMeshcoreAccount
@@ -171,6 +214,7 @@ export const meshcorePlugin: ChannelPlugin<ResolvedMeshcoreAccount, MeshcoreProb
         blockStreaming: true,
       },
       reload: { configPrefixes: ["channels.meshcore"] },
+      agentPrompt: meshcoreAgentPromptAdapter,
       configSchema: MeshcoreChannelConfigSchema,
       config: {
         ...meshcoreConfigAdapter,
@@ -266,17 +310,24 @@ export const meshcorePlugin: ChannelPlugin<ResolvedMeshcoreAccount, MeshcoreProb
         listPeers: async (params) => listMeshcoreDirectoryPeersFromConfig(params),
         listGroups: async (params) => {
           const entries = await listMeshcoreDirectoryGroupsFromConfig(params);
-          return entries.map((entry) => Object.assign({}, entry, { name: entry.id }));
+          const labels = resolveLiveChannelLabels(params.cfg, params.accountId);
+          return entries.map((entry) => labelMeshcoreDirectoryGroup(entry, labels));
         },
       }),
       status: createComputedAccountStatusAdapter<ResolvedMeshcoreAccount, MeshcoreProbe>({
         defaultRuntime: createDefaultChannelRuntimeState(DEFAULT_ACCOUNT_ID),
-        buildChannelSummary: ({ account, snapshot }) => ({
+        buildChannelSummary: ({ account, cfg, snapshot }) => ({
           ...buildBaseChannelStatusSummary(snapshot),
           host: account.host,
           port: snapshot.port,
           probe: snapshot.probe,
           lastProbeAt: snapshot.lastProbeAt ?? null,
+          // #131: admitted groups on channels with a publicly known key.
+          openGroups: describeMeshcoreListenedChannels({
+            cfg: cfg as CoreConfig,
+            account,
+            labels: getMeshcoreDevice(account.accountId)?.channels,
+          }).openGroups,
         }),
         probeAccount: async ({ cfg, account, timeoutMs }) =>
           probeMeshcore(cfg as CoreConfig, { accountId: account.accountId, timeoutMs }),
@@ -321,6 +372,29 @@ export const meshcorePlugin: ChannelPlugin<ResolvedMeshcoreAccount, MeshcoreProb
     security: {
       resolveDmPolicy: resolveMeshcoreDmPolicy,
       collectWarnings: collectMeshcoreGroupPolicyWarnings,
+      // Flag exec- or write-capable agents behind any admitting policy, not
+      // just "open" (#124, port of openclaw-meshtastic #81). MeshCore DMs are
+      // bound to the sender key, so DM findings are info; group senders are
+      // never authenticated.
+      collectAuditFindings: ({ cfg, account }) => {
+        const config = account.config;
+        const groupPolicy = config.groupPolicy ?? "disabled";
+        const sessionGroups =
+          groupPolicy !== "disabled" && config.groupMonitorMode === "session"
+            ? Object.entries(config.groups ?? { "*": {} }).map(([key, group]) => ({
+                key,
+                tools: group?.tools,
+              }))
+            : [];
+        return collectToolExposureFindings({
+          channel: "meshcore",
+          cfg: cfg as OpenClawConfig,
+          accountId: account.accountId,
+          dmPolicy: config.dmPolicy ?? "pairing",
+          dmVerified: true,
+          sessionGroups,
+        });
+      },
     },
     outbound: {
       base: meshcoreOutboundBaseAdapter,

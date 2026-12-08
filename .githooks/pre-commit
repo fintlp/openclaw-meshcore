@@ -1,0 +1,3 @@
+#!/bin/sh
+# Privacy guard for staged changes. Enable with: git config core.hooksPath .githooks
+exec node scripts/privacy-guard.mjs --staged

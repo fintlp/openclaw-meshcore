@@ -1,0 +1,42 @@
+name: privacy-guard
+
+# Fails when added lines, commit messages or the pull request title and body
+# contain private data. The private denylist lives in the PRIVACY_DENYLIST
+# Actions secret, never in the repository. A finding can be approved only by
+# a login in PRIVACY_APPROVERS, with the privacy-approved label. Every new
+# push removes that label, so an approval covers only what was reviewed.
+# See CONTRIBUTING.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  privacy-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Drop an approval given for older commits
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'privacy-approved')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/privacy-approved"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node scripts/privacy-guard.mjs --ci
+        env:
+          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
+          PRIVACY_APPROVERS: fintlp
+          GITHUB_TOKEN: ${{ github.token }}

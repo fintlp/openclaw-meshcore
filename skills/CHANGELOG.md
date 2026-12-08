@@ -2,6 +2,13 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
+## meshcore-connect 1.1.2 - unreleased
+
+- Task-first description: "Send and receive MeshCore LoRa messages from your OpenClaw agent".
+- The "Which mesh?" note names Meshtastic's TCP port 4403 only; 4433 is not a port stock Meshtastic firmware uses.
+- Flood guards rewritten for the airtime budget in plugin releases after 2026.12.3: 9% of a rolling hour on air, a DM packet limit derived from it (34 per 10 minutes on the EU narrow preset), and agent turns that follow the same limits. Loosening any of it is called a security change.
+- New "Changing settings later" section: explain, show the current value, back up, confirm risky changes, apply one change, verify, undo. Points at `/meshcore-operate` for the full settings table.
+
 ## meshcore-connect 1.1.1 - 2026-12-07
 
 - New compatibility note: use plugin 2026.12.3 or newer before running `openclaw channels status --probe` on a live gateway; older versions can knock the running channel off the node.

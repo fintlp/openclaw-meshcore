@@ -10,6 +10,7 @@ import {
 import { updateNodeStatusOps, writeNodeStatusSnapshot } from "./node-status.js";
 import type { MeshcoreContact, MeshcoreDeviceInfo, MeshcoreSelfInfo } from "./types.js";
 import { decideDmIdentity } from "./dm-identity.js";
+import { labelMeshcoreChannel, type MeshcoreChannelLabel } from "./channel-class.js";
 import {
   bytesToHex,
   hexToBytes,
@@ -24,7 +25,11 @@ export type MeshcoreDeviceHandle = {
   deviceInfo?: MeshcoreDeviceInfo;
   batteryMv?: number;
   contacts: MeshcoreContact[];
-  channels: Array<{ index: number; name: string; secret: Uint8Array }>;
+  /**
+   * Channel labels read on connect (#131): index, name and key class only.
+   * Channel secrets are classified and dropped, never kept here.
+   */
+  channels: MeshcoreChannelLabel[];
   connected: boolean;
 };
 
@@ -415,10 +420,8 @@ function normalizeContact(raw: Record<string, unknown>): MeshcoreContact {
 // meshcore.js emits ChannelInfo by numeric code (Constants.ResponseCodes.ChannelInfo = 18).
 const EVENT_CHANNEL_INFO = 18;
 
-async function queryAllChannels(connection: TCPConnection): Promise<
-  Array<{ index: number; name: string; secret: Uint8Array }>
-> {
-  const channels: Array<{ index: number; name: string; secret: Uint8Array }> = [];
+async function queryAllChannels(connection: TCPConnection): Promise<MeshcoreChannelLabel[]> {
+  const channels: MeshcoreChannelLabel[] = [];
   for (let i = 0; i < 8; i++) {
     try {
       const info = (await new Promise<Record<string, unknown>>((resolve, reject) => {
@@ -427,7 +430,7 @@ async function queryAllChannels(connection: TCPConnection): Promise<
           reject(new Error(`timeout getting channel ${i}`));
         }, 3_000);
         const handler = (value: Record<string, unknown>) => {
-          if (Number(value.channelIdx) !== i) {
+          if (!value || typeof value !== "object" || Number(value.channelIdx) !== i) {
             return;
           }
           clearTimeout(timeout);
@@ -439,15 +442,16 @@ async function queryAllChannels(connection: TCPConnection): Promise<
         };
         connection.on(EVENT_CHANNEL_INFO, handler);
         void connection.sendCommandGetChannel(i);
-      })) as { channelIdx?: number; name?: string; secret?: Uint8Array | number[] };
-      const secret = info.secret ? convertToUint8Array(info.secret) : new Uint8Array(16);
-      channels.push({
-        index: i,
-        name: String(info.name ?? ""),
-        secret,
-      });
+      })) as { channelIdx?: number; name?: unknown; secret?: unknown };
+      // Classify the secret and keep only the label (#131). The secret is
+      // copied, compared and zeroed inside labelMeshcoreChannel; the reply
+      // object is dropped at the end of this iteration.
+      channels.push(labelMeshcoreChannel({ index: i, name: info.name, secret: info.secret }));
+      if (info.secret instanceof Uint8Array) {
+        info.secret.fill(0);
+      }
     } catch {
-      // Ignore missing channel slots and continue.
+      // Ignore missing or malformed channel slots and continue.
     }
   }
   return channels;
