@@ -28,6 +28,7 @@ import {
   PAIRING_APPROVED_MESSAGE,
   type ChannelPlugin,
 } from "./channel-api.js";
+import { meshcoreAgentPromptAdapter } from "./agent-prompt.js";
 import { MeshcoreChannelConfigSchema } from "./config-schema.js";
 import { startMeshcoreGatewayAccount } from "./gateway.js";
 import { meshcoreMessageAdapter } from "./message-adapter.js";
@@ -211,6 +212,7 @@ export const meshcorePlugin: ChannelPlugin<ResolvedMeshcoreAccount, MeshcoreProb
         blockStreaming: true,
       },
       reload: { configPrefixes: ["channels.meshcore"] },
+      agentPrompt: meshcoreAgentPromptAdapter,
       configSchema: MeshcoreChannelConfigSchema,
       config: {
         ...meshcoreConfigAdapter,
