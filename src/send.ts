@@ -3,6 +3,7 @@ import {
   type MessageReceipt,
 } from "openclaw/plugin-sdk/channel-outbound";
 import { resolveMeshcoreAccount } from "./accounts.js";
+import { getContactBookEntries } from "./contact-book.js";
 import {
   attachSendConfirmedHandler,
   connectMeshcoreDevice,
@@ -40,9 +41,10 @@ import {
 const DM_WIRE_PREFIX_BYTES = 6;
 
 /**
- * Refuse a DM whose 6-byte wire prefix also matches a different live radio
- * contact. The companion firmware looks the recipient up by that prefix
- * (CMD_SEND_TXT_MSG) and takes the first match, so with a collision the
+ * Refuse a DM whose 6-byte wire prefix also matches a different known
+ * contact (live radio snapshot or account contact book). The companion
+ * firmware looks the recipient up by that prefix (CMD_SEND_TXT_MSG) and
+ * takes the first match, so with a collision the
  * message could be encrypted to and delivered to the other contact.
  * Contacts without a valid 32-byte key are ignored here.
  */
@@ -448,7 +450,13 @@ export async function sendMessageMeshcore(
   // The companion firmware resolves a DM recipient by the first 6 key bytes
   // only. A full-key target is refused (without session charge) when another
   // live contact shares that prefix, so the node cannot address the wrong peer.
-  assertUnambiguousDmWirePrefix(pubkey, handle.contacts);
+  // The live snapshot is only as fresh as the last contact sync: a contact the
+  // node adds later (0x8A new-advert push) lands in the account contact book
+  // only, so that book is checked too.
+  assertUnambiguousDmWirePrefix(pubkey, [
+    ...(handle.contacts ?? []),
+    ...getContactBookEntries(account.accountId),
+  ]);
 
   // Final-cost admission after target resolution and before the first actual
   // radio frame, always before the old account guard. Pairing is exempt.
