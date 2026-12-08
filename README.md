@@ -308,7 +308,8 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `name` | string | — | Display name of the account. |
 | `defaultTo` | string | — | Default outbound target. |
 | `mentionPatterns`, `markdown`, `historyLimit`, `dmHistoryLimit`, `contextVisibility`, `dms`, `responsePrefix`, `mediaMaxMb` | | — | Standard OpenClaw channel settings, passed to the host. |
-| `chunkMode`, `blockStreaming`, `blockStreamingCoalesce`, `streaming` | | — | Standard OpenClaw delivery settings. `blockStreaming: false` turns off block streaming for this channel. |
+| `streaming` | object | — | Standard OpenClaw delivery settings: `streaming.block.enabled` switches block streaming for this channel (unset: host default), `streaming.block.coalesce` (`minChars`, `maxChars`, `idleMs`) tunes it, `streaming.chunkMode` is `length` or `newline`. |
+| `blockStreaming`, `blockStreamingCoalesce`, `chunkMode` | | — | Older top-level forms, still accepted. `blockStreaming` works as a fallback when `streaming.block.enabled` is unset. The host reads only the `streaming` forms of the other two, so use those. |
 
 #### `sendPacing`
 
