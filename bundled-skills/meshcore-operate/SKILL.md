@@ -78,6 +78,7 @@ The node serves one companion client at a time and the plugin holds it 24/7. Bef
 | Log line `radio stats unavailable` | The node firmware does not answer radio stats requests | Harmless: the measured ceiling is off, the airtime budget still applies. A firmware update brings it back |
 | A paired peer's messages get no answer, log shows `drop inbound turn` | The inbound turn budget, which follows the send limits (10 turns per sender, 34 per account per 10 minutes on EU narrow by default) | Expected for a flood; it clears after the window. It cannot be raised above the send limits; changing those is the owner's decision |
 | `!status`, `!trace` and the like get no answer | Native DM commands are default-deny | Expected; only the budgeted `!ping` for `commandPingAllowFrom` keys answers |
+| An emoji reaction from a MeshCore app gets no reply | Reactions become a note the agent sees on its next turn, never a turn of their own; group reactions are dropped | Expected; nothing is sent |
 | `openclaw doctor --fix` fails with ENOENT on `@serialport/parser-delimiter` | Plugin older than 2026.12.1 on OpenClaw 12.x | Update the plugin |
 
 ## State files (all under `~/.openclaw/state`, all sensitive)
