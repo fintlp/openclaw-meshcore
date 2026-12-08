@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM script without type declarations
-import { addedLinesFromDiff, checkDiff, checkLine, checkTexts, parseDenylist } from "../scripts/privacy-guard.mjs";
+import { addedLinesFromDiff, approvalFromEvents, checkDiff, checkLine, checkTexts, parseDenylist } from "../scripts/privacy-guard.mjs";
 
 // Synthetic private terms only. Never put real private data in this file.
 const DENY = parseDenylist("# comment\nZebrafjord\nQuillbot\n+99 812 345 6789\nab\n");
@@ -125,5 +125,24 @@ describe("privacy guard: diffs and texts", () => {
       { label: "pull request title", line: 1, rules: ["denylist entry 2"] },
       { label: "pull request body", line: 2, rules: ["IPv4 address (use 192.0.2.x, RFC 5737)"] },
     ]);
+  });
+});
+
+describe("privacy guard: maintainer approval label", () => {
+  const ev = (event: string, login: string, name = "privacy-approved") => ({ event, actor: { login }, label: { name } });
+
+  it("counts the label only when an approver applied it last", () => {
+    expect(approvalFromEvents([ev("labeled", "Owner")], ["owner"])).toBe(true);
+    expect(approvalFromEvents([ev("labeled", "someone")], ["owner"])).toBe(false);
+    expect(approvalFromEvents([ev("labeled", "owner"), ev("unlabeled", "owner"), ev("labeled", "someone")], ["owner"])).toBe(false);
+  });
+
+  it("clears the approval when the label is removed, for example after a new push", () => {
+    expect(approvalFromEvents([ev("labeled", "owner"), ev("unlabeled", "github-actions[bot]")], ["owner"])).toBe(false);
+  });
+
+  it("ignores other labels and an empty approver list", () => {
+    expect(approvalFromEvents([ev("labeled", "owner", "docs")], ["owner"])).toBe(false);
+    expect(approvalFromEvents([ev("labeled", "owner")], [])).toBe(false);
   });
 });

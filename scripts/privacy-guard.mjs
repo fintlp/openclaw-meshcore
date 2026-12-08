@@ -270,10 +270,57 @@ function commitMessageSources(range) {
   return shas.map((sha) => ({ label: `commit ${sha.slice(0, 7)} message`, text: git(["log", "-1", "--format=%B", sha]) }));
 }
 
-function runCi() {
+const APPROVAL_LABEL = "privacy-approved";
+
+async function githubGet(path) {
+  const res = await fetch(`${process.env.GITHUB_API_URL || "https://api.github.com"}${path}`, {
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+      "x-github-api-version": "2022-11-28",
+    },
+  });
+  if (!res.ok) throw new Error(`GitHub API ${res.status} for ${path}`);
+  return res.json();
+}
+
+/**
+ * Decide from a pull request's issue events whether the approval label is
+ * currently on and was last applied by an approver. Events are oldest first.
+ * Any later removal (for example by the workflow after a new push) clears it.
+ */
+export function approvalFromEvents(events, approvers, label = APPROVAL_LABEL) {
+  let approved = false;
+  for (const e of events) {
+    if (e?.label?.name !== label) continue;
+    if (e.event === "labeled") approved = approvers.includes(String(e.actor?.login ?? "").toLowerCase());
+    if (e.event === "unlabeled") approved = false;
+  }
+  return approved;
+}
+
+async function prApproved(repo, number, approvers) {
+  if (!process.env.GITHUB_TOKEN || !repo || !number || approvers.length === 0) return false;
+  const events = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const batch = await githubGet(`/repos/${repo}/issues/${number}/events?per_page=100&page=${page}`);
+    events.push(...batch);
+    if (batch.length < 100) break;
+  }
+  const issue = await githubGet(`/repos/${repo}/issues/${number}`);
+  const labelOn = (issue.labels ?? []).some((l) => l?.name === APPROVAL_LABEL);
+  return labelOn && approvalFromEvents(events, approvers);
+}
+
+async function runCi() {
   const eventPath = process.env.GITHUB_EVENT_PATH;
   const event = eventPath && existsSync(eventPath) ? JSON.parse(readFileSync(eventPath, "utf8")) : {};
   const denylist = loadDenylist();
+  const repo = process.env.GITHUB_REPOSITORY;
+  const approvers = String(process.env.PRIVACY_APPROVERS ?? "")
+    .split(/[\s,]+/)
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean);
   let range;
   const texts = [];
   if (event.pull_request) {
@@ -295,12 +342,43 @@ function runCi() {
   }
   const diff = git(["diff", "-U0", "--no-color", "--no-ext-diff", range]);
   const findings = [...checkDiff(diff, denylist), ...checkTexts(texts, denylist)];
-  return report(findings, denylist.length, true);
+  const code = report(findings, denylist.length, true);
+  if (code === 0) return 0;
+
+  // Findings can be approved by an approver with the privacy-approved label.
+  // A new push removes the label (see the workflow), so an approval covers
+  // only the commits it was given for.
+  try {
+    let approvedPr = null;
+    if (event.pull_request) {
+      if (event.action !== "synchronize" && (await prApproved(repo, event.pull_request.number, approvers))) {
+        approvedPr = event.pull_request.number;
+      }
+    } else if (event.after) {
+      // A push to main: accept the approval of the merged pull request that
+      // the pushed commit belongs to.
+      const prs = await githubGet(`/repos/${repo}/commits/${event.after}/pulls`);
+      for (const pr of prs) {
+        if (pr.merged_at && (await prApproved(repo, pr.number, approvers))) {
+          approvedPr = pr.number;
+          break;
+        }
+      }
+    }
+    if (approvedPr !== null) {
+      console.log(`::notice::privacy-guard: findings approved by a maintainer on pull request #${approvedPr} (label ${APPROVAL_LABEL}).`);
+      return 0;
+    }
+  } catch (err) {
+    console.log(`::warning::privacy-guard: could not read the approval label: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  console.log(`privacy-guard: a maintainer can approve these findings with the ${APPROVAL_LABEL} label (see CONTRIBUTING.md).`);
+  return 1;
 }
 
-function main(argv) {
+async function main(argv) {
   const denylist = () => loadDenylist();
-  if (argv.includes("--ci")) return runCi();
+  if (argv.includes("--ci")) return await runCi();
   if (argv.includes("--staged")) {
     const list = denylist();
     const diff = git(["diff", "--cached", "-U0", "--no-color", "--no-ext-diff"]);
@@ -327,5 +405,5 @@ function main(argv) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  process.exit(main(process.argv.slice(2)));
+  main(process.argv.slice(2)).then((code) => process.exit(code));
 }

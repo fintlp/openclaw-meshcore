@@ -102,6 +102,12 @@ The `privacy-guard` workflow checks every pull request and every push to `main`:
 
 A line that must keep such a value on purpose can carry the comment `privacy-guard: allow`. Use it rarely.
 
+### Approving a finding
+
+`privacy-guard` is a required check on `main`, so a pull request with a finding cannot be merged until the finding is fixed or approved. Only the maintainer can approve: add the `privacy-approved` label to the pull request. The check runs again and passes only when the label was applied by a login listed in `PRIVACY_APPROVERS` in the workflow. A label added by anyone else does not count.
+
+An approval covers only the commits that were reviewed. Every new push removes the label, and the check fails again until the maintainer adds it again. After the merge, the check on `main` accepts the approval of the merged pull request.
+
 The same check can run on your machine before each commit:
 
 ```
