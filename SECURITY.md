@@ -236,7 +236,9 @@ is pending**: dispatched and dead-lettered rows are blanked in place
 (SQLite `secure_delete` plus a WAL truncate checkpoint every hour — the
 store lives for the process lifetime, so the checkpoint, not close, is the
 real mechanism), leaving dedupe keys and metadata (sender, timestamps,
-attempts) on a 30-day / 50 000-event pruning budget. Pending bodies share the exposure class of the
+attempts) on a 30-day / 50 000-event pruning budget. Those keys are also the
+DM replay protection: a DM whose key is still in the log is dropped, so
+opting out of durability also turns it off. Pending bodies share the exposure class of the
 host session store. Wire encryption (SignedPlain, channel PSKs) is unchanged
 — the log never holds keys. Set `durability.enabled: false` to opt out, and
 delete the `.sqlite` file and its `-wal`/`-shm` sidecars to remove any kept

@@ -16,6 +16,7 @@ Added
 
 Security
 
+- DM replay protection (#132). The firmware keeps only 160 packet hashes and does not check DM timestamps, so a recorded DM sent on air again after the 24 h dedupe window used to be admitted again with the original sender's identity. For DMs the durability store now treats a key match (sender prefix, sender timestamp, text) as a duplicate for 30 days, and logs a repeat older than 24 h as `drop replayed DM` without dispatching it. A new DM only matches when the same sender reports the same second and the same text. Channel traffic keeps the 24 h window. Protection needs durability on (the default) and is bounded by `retentionDays` and `maxEvents`. Port of openclaw-meshtastic #93.
 - zod is now 4.6.7, which fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized collections). zod only validates operator-written config here, never mesh traffic, so exposure was low (#91).
 - A DM to a full public key is now refused when another known contact (the node's synced contact list or the account contact book) shares its first 6 key bytes. The companion firmware picks the DM recipient by that 6-byte prefix, so such a message could have been encrypted to and delivered to the other contact. The refusal happens before any radio frame and before the session send budget is charged. Abbreviated targets were already refused when ambiguous (#130).
 

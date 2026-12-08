@@ -106,9 +106,13 @@ export function probeInboundDuplicate(params: {
     store && params.replayOf === undefined
       ? store.findDuplicate(params.accountId, dedupeKey)
       : null;
-  if (existingDupe && (existingDupe.state === "dispatched" || existingDupe.state === "dead")) {
+  // #132: a DM match older than the 24 h retransmit window is a replay. It is
+  // dropped whatever the stored row's state, never redelivered.
+  if (existingDupe && (existingDupe.replay || existingDupe.state === "dispatched" || existingDupe.state === "dead")) {
     runtime.log?.(
-      `meshcore: drop duplicate inbound (sender ${message.senderNodeId} ts ${message.timestamp})`,
+      existingDupe.replay
+        ? `meshcore: drop replayed DM (sender ${message.senderNodeId} ts ${message.timestamp} was first received more than 24 h ago)`
+        : `meshcore: drop duplicate inbound (sender ${message.senderNodeId} ts ${message.timestamp})`,
     );
     return { kind: "drop" };
   }
@@ -258,7 +262,9 @@ export function intakeAndClaimInboundEvent(params: {
     });
     if (res.duplicate) {
       runtime.log?.(
-        `meshcore: drop duplicate inbound (sender ${message.senderNodeId} ts ${message.timestamp})`,
+        res.replay
+          ? `meshcore: drop replayed DM (sender ${message.senderNodeId} ts ${message.timestamp} was first received more than 24 h ago)`
+          : `meshcore: drop duplicate inbound (sender ${message.senderNodeId} ts ${message.timestamp})`,
       );
       return { kind: "stop" };
     }
