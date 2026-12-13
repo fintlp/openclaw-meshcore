@@ -116,6 +116,14 @@ describe("meshcore cases (fake peer, temp gateway.log)", () => {
     expect((await reactionIn.run(t.ctx)).status).toBe("FAIL");
   });
 
+  it("reaction fails when the host ran an agent turn for it, even without a reply", async () => {
+    const s = setup(() => s.log(`[turn/execution] visible channel turn dispatched with no queued reply payloads: channel=meshcore messageId=mc-dm-${s.ctx.peer.publicKeyHex}-1765000000-x sessionKey=agent:main:meshcore:direct:x`));
+    s.ctx.state.dm = { senderTimestamp: 1, text: "x", sentAt: Date.now() };
+    const r = await reactionIn.run(s.ctx);
+    expect(r.status).toBe("FAIL");
+    expect(r.summary).toContain("agent turn");
+  });
+
   it("chunking checks size and [i/n] numbering", async () => {
     const s = setup(() => {
       s.gatewaySays("[1/2] " + "a".repeat(100));

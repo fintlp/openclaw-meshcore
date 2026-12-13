@@ -219,7 +219,12 @@ export const reactionIn: TestCase<McContext> = {
     await sleep(Math.max(0, ms(ctx, 60_000) - (Date.now() - sentAt)), ctx.signal);
     const leaked = silenceOutcome(ctx, sentAt, "reaction");
     if (leaked) return leaked;
-    if (!line) return { status: "INCONCLUSIVE", summary: "no reaction line and no reply (frame not received?)" };
+    // Without reaction handling the host runs a normal agent turn; when the agent stays silent nothing goes on air,
+    // but the host logs the turn. That turn is the failure this case exists to catch.
+    const turnRe = new RegExp(`turn dispatched.*channel=meshcore messageId=mc-dm-${ctx.peer.publicKeyHex}-`, "i");
+    const turn = ctx.tail.find(mark, turnRe);
+    if (turn) return { status: "FAIL", summary: "the reaction started an agent turn (the agent sent no reply)", evidence: [turn.slice(0, 200)] };
+    if (!line) return { status: "INCONCLUSIVE", summary: "no reaction line, no agent turn and no reply (frame not received?)" };
     return { status: "PASS", summary: "reaction queued for the session, no agent turn, no reply", evidence: [line] };
   },
 };
