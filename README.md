@@ -115,6 +115,20 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
 
 The full config reference lives below in this README.
 
+## Versions to run, and why
+
+Keep the node firmware, OpenClaw and this plugin up to date. Each minimum below exists because something breaks or gets weaker without it. Checked against the MeshCore companion firmware source in December 2026.
+
+| Component | Minimum | Why | What happens below it |
+|---|---|---|---|
+| Node companion firmware | 1.16 | The oldest firmware this plugin was verified with (TCP companion protocol, DMs, contact sync). | Untested; the protocol details the plugin relies on may differ. |
+| Node companion firmware | 1.19.0 (recommended, current stable in December 2026) | Rejects a DM whose text is not valid UTF-8. A MeshCore DM carries only a 2-byte MAC, so a random forgery passes about k times in 65,536 (k = contacts sharing the sender's 1-byte hash); 1.19.0 drops most of those. | Forged DMs are more likely to reach the plugin. The plugin's pairing, contact checks and replay protection still apply. |
+| OpenClaw host | 2026.10.5 | The SDK APIs the plugin uses (async session envelope, channel prompt hooks, setup contract) exist from this version on. | The plugin does not install. |
+| OpenClaw host 2026.12.x | plugin 2026.12.1 | Older plugins break `openclaw doctor --fix` on 12.x hosts. | `doctor --fix` fails with ENOENT. |
+| This plugin | latest release | Security fixes ship only in the latest release (see SECURITY.md). | Known issues stay open. |
+
+MeshCore DMs are always encrypted by the node with the contact's shared secret; there is no channel-key fallback, so the plugin needs no firmware gate for DMs.
+
 ## Compatibility & maintenance policy
 
 OpenClaw core ships often, and its plugin SDK evolves with it. This plugin is maintained against that reality under an explicit policy, so you can rely on it long-term:
