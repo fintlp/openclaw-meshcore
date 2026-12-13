@@ -92,6 +92,17 @@ describe("meshcore cases (fake peer, temp gateway.log)", () => {
     expect(r.summary).toContain("openclaw pairing approve meshcore AB12CD");
   });
 
+  it("dm spots the host's pairing reply even when the first part lacks the word pairing", async () => {
+    const s = setup(() => {
+      s.gatewaySays("[1/3] OpenClaw: access not configured.\n\nYour MeshCore id: !b1c2d3e4f5a6");
+      s.gatewaySays("[2/3] Pairing code:\n```\nAB12CD\n```");
+      s.gatewaySays("[3/3] Ask the bot owner to approve with:\n```\nopenclaw pairing approve meshcore AB12CD\n```");
+    });
+    const r = await dm.run(s.ctx);
+    expect(r.status).toBe("INCONCLUSIVE");
+    expect(r.summary).toContain("openclaw pairing approve meshcore AB12CD");
+  });
+
   it("sends reactions the plugin's own parser recognises", () => {
     expect(parseMeshcoreReaction(mc1Reaction("👍"), false)).toMatchObject({ emoji: "👍", format: "mc1" });
   });
