@@ -214,7 +214,8 @@ export const reactionIn: TestCase<McContext> = {
   async run(ctx) {
     if (!ctx.state.dm) return { status: "SKIP", summary: "needs an answered DM first" };
     const { sentAt, mark } = await sendDm(ctx, mc1Reaction("👍"), "reaction");
-    const re = new RegExp(`meshcore: reaction account=\\S+ fingerprint=${fingerprint(ctx)} \\(mc1\\) queued`, "i");
+    // The plugin logs "meshcore: reaction ..."; the gateway log file shows it as "[meshcore] reaction ...".
+    const re = new RegExp(`(?:meshcore:|\\[meshcore\\]) reaction account=\\S+ fingerprint=${fingerprint(ctx)} \\(mc1\\) queued`, "i");
     const line = await ctx.tail.waitFor(mark, re, ms(ctx, 45_000), ctx.signal);
     await sleep(Math.max(0, ms(ctx, 60_000) - (Date.now() - sentAt)), ctx.signal);
     const leaked = silenceOutcome(ctx, sentAt, "reaction");

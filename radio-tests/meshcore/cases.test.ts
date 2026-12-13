@@ -115,6 +115,14 @@ describe("meshcore cases (fake peer, temp gateway.log)", () => {
     t.ctx.state.dm = { senderTimestamp: 1, text: "x", sentAt: Date.now() };
     expect((await reactionIn.run(t.ctx)).status).toBe("FAIL");
   });
+  it("reaction passes only with the plugin line and no reply (gateway log file format)", async () => {
+    const s = setup(() => s.log("[meshcore] reaction account=default fingerprint=!b1c2d3e4f5a6 (mc1) queued for the session (no agent turn)"));
+    s.ctx.state.dm = { senderTimestamp: 1, text: "x", sentAt: Date.now() };
+    expect((await reactionIn.run(s.ctx)).status).toBe("PASS");
+    const t = setup(() => t.gatewaySays("Thanks for the thumbs up!"));
+    t.ctx.state.dm = { senderTimestamp: 1, text: "x", sentAt: Date.now() };
+    expect((await reactionIn.run(t.ctx)).status).toBe("FAIL");
+  });
 
   it("reaction fails when the host ran an agent turn for it, even without a reply", async () => {
     const s = setup(() => s.log(`[turn/execution] visible channel turn dispatched with no queued reply payloads: channel=meshcore messageId=mc-dm-${s.ctx.peer.publicKeyHex}-1765000000-x sessionKey=agent:main:meshcore:direct:x`));
