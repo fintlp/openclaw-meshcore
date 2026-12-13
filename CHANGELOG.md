@@ -6,7 +6,7 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
-## 2026.12.4 - 2026-12-08
+## 2026.12.4 - 2026-12-13
 
 Security and airtime release. New defaults: an airtime budget of 9% of an hour with a measured ceiling, an inbound turn budget and DM replay protection. Channels with a publicly known key are labelled open. Read the upgrade notes before updating. The minimum OpenClaw version stays 2026.10.5.
 
