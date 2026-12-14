@@ -23,7 +23,8 @@
     "prepack": "npm run sync-manifest && npm run build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "sdk-deprecations": "node scripts/sdk-deprecations.mjs"
+    "sdk-deprecations": "node scripts/sdk-deprecations.mjs",
+    "licenses": "node scripts/check-licenses.mjs"
   },
   "dependencies": {
     "@liamcottle/meshcore.js": "1.15.1",
