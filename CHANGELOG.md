@@ -8,6 +8,10 @@ canonical source for that text.
 
 ## Unreleased
 
+Changed
+
+- Inbound messages now use the current OpenClaw channel interfaces instead of two deprecated ones. The message context is built with runtime.channel.inbound.buildContext instead of runtime.channel.reply.finalizeInboundContext, and the reply turn is handed to the host as a routed turn plan, so the host records the session and dispatches the reply itself instead of receiving recordInboundSession from the plugin. Neither old call had a removal date. The context the agent sees keeps every field and value it had before (a test compares both paths on the real host); the host builder adds a few fields of its own. Both replacements exist in OpenClaw 2026.10.5, so the minimum version stays 2026.10.5.
+
 Dependencies
 
 - @liamcottle/meshcore.js 1.15.0 to 1.15.1: the library now understands the companion ControlData push and more Cayenne LPP telemetry types (analog input, frequency, altitude, distance). The plugin does not use either yet; the update keeps it on the current library.

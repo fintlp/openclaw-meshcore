@@ -1,3 +1,4 @@
+import { buildChannelInboundEventContext } from "openclaw/plugin-sdk/channel-inbound";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { finalizeInboundContext } from "openclaw/plugin-sdk/reply-runtime";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
@@ -214,6 +215,7 @@ function makeRuntimeWithDispatch(inboundRunMock = vi.fn(async () => ({ dispatche
         dispatchReplyWithBufferedBlockDispatcher: vi.fn(),
       },
       inbound: {
+        buildContext: buildChannelInboundEventContext,
         run: inboundRunMock,
       },
       session: {
@@ -465,6 +467,15 @@ describe("meshcore inbound behavior", () => {
 
     expect(inboundRunMock).toHaveBeenCalledTimes(1);
     const turn = inboundRunMock.mock.calls[0][0].adapter.resolveTurn();
+    // Routed turn plan: the host owns the session store, the inbound session
+    // record and the reply dispatcher (no deprecated recordInboundSession).
+    expect(turn.route).toEqual({ agentId: "meshcore", sessionKey: expect.any(String) });
+    expect(turn.route.sessionKey).toBe(turn.ctxPayload.SessionKey);
+    expect("recordInboundSession" in turn).toBe(false);
+    expect("storePath" in turn).toBe(false);
+    expect("dispatchReplyWithBufferedBlockDispatcher" in turn).toBe(false);
+    // The context comes from the host builder, which marks access as decided.
+    expect(turn.ctxPayload.InboundAccessAuthorized).toBe(true);
     // finalizeInboundContext is the real OpenClaw normalization step; arbitrary
     // keys survive it, so the meaningful assertion is the POST-normalization
     // shape. The compiled runtime then reads the capital-C field at:
@@ -542,6 +553,7 @@ describe("meshcore inbound behavior", () => {
           dispatchReplyWithBufferedBlockDispatcher: vi.fn(),
         },
         inbound: {
+          buildContext: buildChannelInboundEventContext,
           run: inboundRunMock,
         },
         session: {
