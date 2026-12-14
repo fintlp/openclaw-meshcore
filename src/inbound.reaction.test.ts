@@ -1,3 +1,4 @@
+import { buildChannelInboundEventContext } from "openclaw/plugin-sdk/channel-inbound";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { finalizeInboundContext } from "openclaw/plugin-sdk/reply-runtime";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
@@ -194,6 +195,7 @@ function makeRuntimeWithDispatch(inboundRunMock = vi.fn(async () => ({ dispatche
         dispatchReplyWithBufferedBlockDispatcher: vi.fn(),
       },
       inbound: {
+        buildContext: buildChannelInboundEventContext,
         run: inboundRunMock,
       },
       session: {
