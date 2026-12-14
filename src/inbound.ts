@@ -63,6 +63,7 @@ import {
 } from "./inbound-decisions.js";
 import { packetsThatFit } from "./airtime-budget.js";
 import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
+import { buildMeshcoreInboundContextParams } from "./inbound-context.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
 import {
@@ -801,7 +802,7 @@ export async function handleMeshcoreInbound(params: {
 
   try {
   const fromLabel = message.isGroup ? message.target : message.senderNodeId;
-  const { storePath, envelopeOptions, previousTimestamp } =
+  const { envelopeOptions, previousTimestamp } =
     await resolveInboundSessionEnvelopeContextAsync({
       cfg: config as OpenClawConfig,
       agentId: route.agentId,
@@ -822,57 +823,44 @@ export async function handleMeshcoreInbound(params: {
 
   const groupSystemPrompt = groupMatch.groupConfig?.systemPrompt?.trim() || undefined;
 
-  const ctxPayload = core.channel.reply.finalizeInboundContext({
-    Body: body,
-    RawBody: rawBody,
-    CommandBody: rawBody,
-    From: message.isGroup
-      ? `meshcore:channel:${message.target}`
-      : `meshcore:${message.senderNodeId}`,
-    To: `meshcore:${peerId}`,
-    SessionKey: route.sessionKey,
-    AccountId: account.accountId,
-    ChatType: message.isGroup ? "group" : "direct",
-    ConversationLabel: fromLabel,
-    SenderName: message.senderName ?? message.senderNodeId,
-    SenderId: message.senderNodeId,
-    GroupSubject: message.isGroup ? message.target : undefined,
-    GroupSystemPrompt: message.isGroup ? groupSystemPrompt : undefined,
-    Provider: CHANNEL_ID,
-    Surface: CHANNEL_ID,
-    WasMentioned: message.isGroup ? wasMentioned : undefined,
-    MessageSid: message.messageId,
-    Timestamp: message.timestamp,
-    OriginatingChannel: CHANNEL_ID,
-    OriginatingTo: `meshcore:${peerId}`,
-    CommandAuthorized: commandAuthorized,
-    CommandInterpretationSuppressed:
-      message.isGroup || commandDecision.commandInterpretationSuppressed ? true : undefined,
-    ReplyToId: message.replyToId,
-    ChannelStructuredContext: [
-      {
-        label: "MeshCore Message Security",
-        source: "meshcore",
-        type: "mesh_security",
-        payload: message.meshSecurity,
-      },
-      ...(params.replayOf !== undefined
-        ? [
-            {
-              label: "MeshCore Replay",
-              source: "meshcore",
-              type: "mesh_replay",
-              payload: {
-                replayed: true,
-                receivedAt: params.replayReceivedAt ?? message.timestamp,
-                senderTs: message.timestamp,
-                replayedAt: Date.now(),
+  const ctxPayload = await core.channel.inbound.buildContext(
+    buildMeshcoreInboundContextParams({
+      message,
+      accountId: account.accountId,
+      agentId: route.agentId,
+      sessionKey: route.sessionKey,
+      peerId,
+      body,
+      rawBody,
+      wasMentioned,
+      commandAuthorized,
+      commandInterpretationSuppressed: commandDecision.commandInterpretationSuppressed === true,
+      groupSystemPrompt,
+      channelStructuredContext: [
+        {
+          label: "MeshCore Message Security",
+          source: "meshcore",
+          type: "mesh_security",
+          payload: message.meshSecurity,
+        },
+        ...(params.replayOf !== undefined
+          ? [
+              {
+                label: "MeshCore Replay",
+                source: "meshcore",
+                type: "mesh_replay",
+                payload: {
+                  replayed: true,
+                  receivedAt: params.replayReceivedAt ?? message.timestamp,
+                  senderTs: message.timestamp,
+                  replayedAt: Date.now(),
+                },
               },
-            },
-          ]
-        : []),
-    ],
-  });
+            ]
+          : []),
+      ],
+    }),
+  );
 
   // Envelope setup awaits above can outlive the monitor. Re-check at the
   // last possible point so an aborted replay never starts a new host turn.
@@ -896,16 +884,13 @@ export async function handleMeshcoreInbound(params: {
         kind: "message" as const,
       }),
       resolveTurn: () => ({
+        // Routed turn plan: the host resolves the session store, records the
+        // inbound session and dispatches the reply itself.
         cfg: config as OpenClawConfig,
         channel: CHANNEL_ID,
         accountId: account.accountId,
-        agentId: route.agentId,
-        routeSessionKey: route.sessionKey,
-        storePath,
+        route: { agentId: route.agentId, sessionKey: route.sessionKey },
         ctxPayload,
-        recordInboundSession: core.channel.session.recordInboundSession,
-        dispatchReplyWithBufferedBlockDispatcher:
-          core.channel.reply.dispatchReplyWithBufferedBlockDispatcher,
         delivery: {
           deliver: async (payload: OutboundReplyPayload) => {
             await deliverMeshcoreReply({

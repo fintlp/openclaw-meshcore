@@ -1,3 +1,4 @@
+import { buildChannelInboundEventContext } from "openclaw/plugin-sdk/channel-inbound";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,7 +71,7 @@ function createRuntime() {
         formatAgentEnvelope: vi.fn(({ body }) => ({ storePath: "/tmp/sessions.json", body })),
         dispatchReplyWithBufferedBlockDispatcher: vi.fn(),
       },
-      inbound: { run: vi.fn() },
+      inbound: { buildContext: buildChannelInboundEventContext, run: vi.fn() },
       session: {
         recordInboundSession: vi.fn(),
         resolveStorePath: vi.fn(() => "/tmp/sessions.json"),
