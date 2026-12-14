@@ -91,12 +91,15 @@ ClawHub scans every submitted version with ClawScan and shows the verdict on the
 
 ClawScan (`@openclaw/clawscan`, from github.com/openclaw/clawscan) has a `clawhub` profile that matches ClawHub's production setup. For a plugin it runs the A.I.G MCP code audit (`aig-mcp`) over the plugin without `node_modules`, then the same evidence-only judge. It needs Docker running and an OpenAI API key, and each run costs some API usage. The scan uses an LLM: a clean local result lowers the risk of a finding, it does not guarantee a clean ClawHub verdict.
 
-Setup, once per machine. Store the key in the macOS Keychain; it never goes into a file, a repo or a chat:
+Setup, once per machine. Store the key in the macOS Keychain; it never goes into a file, a repo or a chat. Copy the key with the copy button on the OpenAI page, then read it from the clipboard: the interactive `-w` prompt of `security` accepts only 128 characters and silently cuts longer OpenAI keys (the API then answers 401). Clear the clipboard afterwards.
 
 ```bash
 npm install -g @openclaw/clawscan
-security add-generic-password -a "$USER" -s clawscan-openai -w
+security add-generic-password -U -a "$USER" -s clawscan-openai -w "$(pbpaste)"
+pbcopy < /dev/null
 ```
+
+Check the key before a scan: `curl -s -o /dev/null -w '%{http_code}' https://api.openai.com/v1/models -H "Authorization: Bearer $(security find-generic-password -a "$USER" -s clawscan-openai -w)"` must print 200. The scanner runtime image is about 4 GB; if the first scan fails with "docker: unexpected EOF", pull it once with `docker pull ghcr.io/openclaw/clawscan-runtime:latest`.
 
 Scan the packed package, not the source tree: ClawHub scans the published artifact (dist, manifest, README, bundled skills). From the clean release worktree, after `npm ci` and `npm run build`:
 
