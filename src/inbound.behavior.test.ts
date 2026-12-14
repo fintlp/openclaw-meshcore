@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { finalizeInboundContext } from "openclaw/plugin-sdk/reply-runtime";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
 import { resolveMeshcoreAccount } from "./accounts.js";
-import { resolveCommandAuthorization } from "openclaw/plugin-sdk/command-auth-native";
-import { createOpenClawCodingTools } from "openclaw/plugin-sdk/agent-harness";
+import * as commandAuthNative from "openclaw/plugin-sdk/command-auth-native";
+import type { CommandAuthorization } from "openclaw/plugin-sdk/command-auth-native";
+import { createOpenClawCodingToolsAsync } from "openclaw/plugin-sdk/agent-harness";
 import { handleMeshcoreInbound } from "./inbound.js";
 import { meshcoreDedupeKey, openDurabilityStore } from "./durability.js";
 import {
@@ -22,6 +23,26 @@ import { createDmIdentityEvidence } from "./dm-identity.js";
 import { resetPairingRequestBudgetForTests } from "./pairing-budget.js";
 import { clearSendRateLimitState } from "./rate-limit.js";
 import { chunkTextWithNumbering } from "./send.js";
+
+type CommandAuthParams = { ctx: unknown; cfg: unknown; commandAuthorized: boolean };
+type CommandAuthResult = CommandAuthorization;
+
+// The synchronous resolveCommandAuthorization is removed in the first
+// January 2027 stable host. Prefer the async variant and fall back to the
+// sync one only on hosts that predate it (the 2026.10.5 floor).
+async function resolveCommandAuthorizationCompat(params: CommandAuthParams): Promise<CommandAuthResult> {
+  const sdk = commandAuthNative as unknown as {
+    resolveCommandAuthorizationAsync?: (p: CommandAuthParams) => Promise<CommandAuthResult>;
+    resolveCommandAuthorization?: (p: CommandAuthParams) => CommandAuthResult;
+  };
+  if (typeof sdk.resolveCommandAuthorizationAsync === "function") {
+    return await sdk.resolveCommandAuthorizationAsync(params);
+  }
+  if (typeof sdk.resolveCommandAuthorization === "function") {
+    return sdk.resolveCommandAuthorization(params);
+  }
+  throw new Error("host exports no command authorization resolver");
+}
 
 vi.mock("openclaw/plugin-sdk/routing", () => ({
   resolveAgentRoute: vi.fn(({ peer }) => ({
@@ -1229,14 +1250,14 @@ describe("meshcore inbound behavior", () => {
       expect(finalized.CommandInterpretationSuppressed).toBe(true);
       expect(finalized.RawBody).toBe("/status");
 
-      const authorization = resolveCommandAuthorization({
+      const authorization = await resolveCommandAuthorizationCompat({
         ctx: finalized,
         cfg: config,
         commandAuthorized: finalized.CommandAuthorized === true,
       });
       expect(authorization.senderIsOwner).toBe(false);
       expect(authorization.isAuthorizedSender).toBe(false);
-      const tools = createOpenClawCodingTools({
+      const tools = await createOpenClawCodingToolsAsync({
         config,
         workspaceDir: "/tmp",
         sessionKey: String(finalized.SessionKey),
