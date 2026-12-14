@@ -6,7 +6,9 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
-## Unreleased
+## 2026.12.6 - 2026-12-14
+
+Maintenance release: inbound messages use the current OpenClaw channel interfaces, and meshcore.js and the development tools are updated. No change to defaults or limits. The minimum OpenClaw version stays 2026.10.5.
 
 Changed
 
