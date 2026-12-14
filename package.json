@@ -22,7 +22,8 @@
     "sync-manifest": "tsx scripts/sync-manifest.ts",
     "prepack": "npm run sync-manifest && npm run build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sdk-deprecations": "node scripts/sdk-deprecations.mjs"
   },
   "dependencies": {
     "@liamcottle/meshcore.js": "1.15.0",

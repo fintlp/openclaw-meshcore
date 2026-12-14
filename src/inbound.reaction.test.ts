@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { finalizeInboundContext } from "openclaw/plugin-sdk/reply-runtime";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
 import { resolveMeshcoreAccount } from "./accounts.js";
-import { resolveCommandAuthorization } from "openclaw/plugin-sdk/command-auth-native";
-import { createOpenClawCodingTools } from "openclaw/plugin-sdk/agent-harness";
 import { handleMeshcoreInbound } from "./inbound.js";
 import { meshcoreDedupeKey, openDurabilityStore } from "./durability.js";
 import {
