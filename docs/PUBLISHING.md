@@ -111,6 +111,8 @@ tar xzf fintlp-openclaw-meshcore-*.tgz
 OPENAI_API_KEY="$(security find-generic-password -a "$USER" -s clawscan-openai -w)" clawscan /tmp/clawscan-pre/package --profile clawhub --output /tmp/clawscan-pre/report.json
 ```
 
+What to expect: the scan takes about 25 to 30 minutes per package and ends with a summary. Publish only when it shows `issues_found: 0`, `gate: pass`, `clean: 1` and `errors: 0`. The judge's verdict in the report must be `benign` (`jq '.judge.result.verdict' /tmp/clawscan-pre/report.json`). A run that ends with "scan incomplete" or "judge not started" has checked nothing: read the scanner error in the report (an invalid key shows as 401, a broken image pull as "docker: unexpected EOF"), fix it and scan again. After a clean scan, confirm that the package you publish is the one you scanned: build from the merge commit in a clean checkout and compare `dist/`, README, manifest, shrinkwrap and bundled skills with the scanned `package/` folder (`diff -r`).
+
 Read the verdict and every finding before publishing. Fix real findings in the release PR and scan again. If a finding is a false positive, note why in the release PR; publish only with maintainer review.
 
 After publishing, fetch ClawHub's own report for the record:
@@ -119,6 +121,16 @@ After publishing, fetch ClawHub's own report for the record:
 clawhub scan download @fintlp/openclaw-meshcore --kind plugin --version <VERSION> -o /tmp/clawscan-pre/clawhub-report.zip
 clawhub package moderation-status @fintlp/openclaw-meshcore
 ```
+
+### Screening record
+
+| Version | Local ClawScan (clawhub profile) | ClawHub scan |
+|---|---|---|
+| 2026.12.4 | not run (the step did not exist yet) | MT suspicious: unknown gateway firmware failed open (fixed in 2026.12.5); MC clean |
+| 2026.12.5 | both clean, verdict benign | both clean |
+| 2026.12.6 | both clean, verdict benign | both clean |
+
+Add a row for every release.
 
 ## Release rules (issue #62; verified 2026-11-18)
 
