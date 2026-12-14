@@ -11,13 +11,30 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Node 24 and 26 are the two runtime lines OpenClaw supports
+  # (engines: >=24.16 <25 || >=26.1). "test" (Node 24) is the required check
+  # on main; test-node26 runs the same steps on Node 26.
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run sdk-deprecations
+
+  test-node26:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
           cache: npm
       - run: npm ci
       - run: npm run typecheck
@@ -32,8 +49,8 @@ jobs:
   test-floor-host:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -54,8 +71,8 @@ jobs:
         host: [latest, beta]
     continue-on-error: ${{ matrix.host == 'beta' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
