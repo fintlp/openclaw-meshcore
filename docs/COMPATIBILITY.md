@@ -24,6 +24,7 @@ Floor: OpenClaw ≥ 2026.10.5 (`peerDependencies`, `compat.pluginApi`, `install.
 |---|---|---|---|
 | Heltec WiFi LoRa 32 V4 | MeshCore companion 1.16 (TCP) | ✅ verified (2026-10-01 → 10-04) | Full two-way DM, contact sync, GPS adverts, battery (cmd 20), GetStats. Telemetry self-request is out of spec (expected: telemetry requests target *remote* nodes). |
 | Heltec WiFi LoRa 32 V3 | MeshCore companion (TCP) | 🟡 expected | Same firmware family; untested by us. |
+| ESP32-class node (WiFi) | MeshCore companion 1.19.0 (TCP) | 🟡 expected | Recommended firmware: rejects DMs with invalid UTF-8 text. Minimum versions and the reasons: README, "Versions to run, and why". |
 | LilyGo handheld | MeshOS 1.3.6 | ✅ verified as peer (2026-10-01 → 10-03) | Adverts + DMs work once in the node's contact list. Quirks below. |
 
 ## Known interop quirks

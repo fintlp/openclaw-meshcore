@@ -6,6 +6,16 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## 2026.12.5 - 2026-12-13
+
+Docs release, in step with openclaw-meshtastic 2026.12.5. No code changes. The minimum OpenClaw version stays 2026.10.5.
+
+Docs
+
+- New README section "Versions to run, and why": a table of the minimum node firmware, OpenClaw and plugin versions, the reason for each and what happens below it. Companion firmware 1.19.0 is recommended because it drops DMs whose text is not valid UTF-8, which stops most forgeries of the 2-byte DM MAC.
+- The bundled operate skill has the same table, so the agent can explain it to the owner.
+- docs/COMPATIBILITY.md lists companion firmware 1.19.0.
+
 ## 2026.12.4 - 2026-12-13
 
 Security and airtime release. New defaults: an airtime budget of 9% of an hour with a measured ceiling, an inbound turn budget and DM replay protection. Channels with a publicly known key are labelled open. Read the upgrade notes before updating. The minimum OpenClaw version stays 2026.10.5.
