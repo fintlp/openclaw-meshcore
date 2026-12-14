@@ -6,6 +6,13 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Dependencies
+
+- @liamcottle/meshcore.js 1.15.0 to 1.15.1: the library now understands the companion ControlData push and more Cayenne LPP telemetry types (analog input, frequency, altitude, distance). The plugin does not use either yet; the update keeps it on the current library.
+- Development only: vitest 4.1.12 (fixes two vitest advisories), @types/node 24 to match the supported Node lines, non-breaking npm audit fixes in the development tree. CI runs on Node 24 and 26 and uses actions/checkout and actions/setup-node v7 (Node 24 action runtime).
+
 ## 2026.12.5 - 2026-12-13
 
 Docs release, in step with openclaw-meshtastic 2026.12.5. No code changes. The minimum OpenClaw version stays 2026.10.5.

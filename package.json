@@ -26,17 +26,17 @@
     "sdk-deprecations": "node scripts/sdk-deprecations.mjs"
   },
   "dependencies": {
-    "@liamcottle/meshcore.js": "1.15.0",
+    "@liamcottle/meshcore.js": "1.15.1",
     "@noble/curves": "1.9.7",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^25.9.1",
+    "@types/node": "^24.19.5",
     "openclaw": "2026.12.3",
     "tsdown": "0.22.0",
     "tsx": "4.21.0",
     "typescript": "5.9.3",
-    "vitest": "4.1.7"
+    "vitest": "4.1.12"
   },
   "peerDependencies": {
     "openclaw": ">=2026.10.5"
