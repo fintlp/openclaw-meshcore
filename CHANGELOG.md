@@ -8,6 +8,21 @@ canonical source for that text.
 
 ## Unreleased
 
+Added
+
+- Channel monitor (#166, port of openclaw-meshtastic #133). New groupAlerts setting, off by default: a group text that was written to the group log and contains one of the configured keywords (whole words, any case, message text only, optional channel list) is also appended to an alert feed, state/meshcore-group-alerts.jsonl (mode 0600). At most maxPerHour alerts per rolling hour (default 6); held-back matches are counted on the next alert, and the same text within 10 minutes counts once. The feed is only appended to and is deleted and restarted at 256 KiB or when its oldest entry passes groupLog.retentionHours, so an OpenClaw stream automation can follow it with tail -F. The plugin sends nothing and starts no agent turn; groups stay receive-only.
+- New owner command /meshcore_log_clear: without arguments it shows how many group log messages are stored and their time range; "until <ISO time>" deletes messages received at or before that time (UTC unless the time has an offset); "all" deletes everything. It also empties the alert feed. Owner only (commands.ownerAllowFrom), never from a mesh channel. groupLog.retentionHours stays the hard limit.
+- The bundled operate skill has a step-by-step recipe (monitor-recipe.md) for periodic summaries (isolated agent turn limited to reading files), keyword alerts (stream automation with a script, no model call), a reminder to clear the log, email delivery through the agent's mail tool, a dashboard on request (show_widget in the Control UI and apps, text elsewhere), and how to change or remove each part. Destinations are the owner's own chats only. Uses OpenClaw automation features that exist in 2026.10.5, so the minimum version stays 2026.10.5.
+- Station statistics (#168, in step with openclaw-meshtastic #135). While connected, the plugin asks the node for its own counters about every 5 minutes (companion GetStats core, radio and packets, local frames with no airtime) and stores the latest reading under stats in state/meshcore-node-status.json: battery, uptime, errors, queue length, noise floor, last RSSI and SNR, transmit and receive airtime since boot, and packet counts (flood, direct, receive errors). Read only: GetStats requests change nothing on the node. Firmware that does not answer core or packet stats is no longer asked after three failures. The operate skill can answer channel-noise and packet questions from it.
+
+Docs
+
+- The bundled operate skill explains which mesh questions it can answer from current data (the contact book of stations and adverts heard, the own node's status) and which need a record kept over time (the opt-in group log for channel messages; station history is not recorded). For trends it tells the agent to say what is missing and to offer a daily count snapshot only with the owner's explicit yes.
+
+## 2026.12.6 - 2026-12-14
+
+Maintenance release: inbound messages use the current OpenClaw channel interfaces, and meshcore.js and the development tools are updated. No change to defaults or limits. The minimum OpenClaw version stays 2026.10.5.
+
 Changed
 
 - Inbound messages now use the current OpenClaw channel interfaces instead of two deprecated ones. The message context is built with runtime.channel.inbound.buildContext instead of runtime.channel.reply.finalizeInboundContext, and the reply turn is handed to the host as a routed turn plan, so the host records the session and dispatches the reply itself instead of receiving recordInboundSession from the plugin. Neither old call had a removal date. The context the agent sees keeps every field and value it had before (a test compares both paths on the real host); the host builder adds a few fields of its own. Both replacements exist in OpenClaw 2026.10.5, so the minimum version stays 2026.10.5.

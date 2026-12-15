@@ -2,6 +2,7 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -126,6 +127,75 @@ export function pruneGroupLogFile(path: string, limits: GroupLogLimits, now = Da
   rmSync(tmpPath, { force: true });
   writeFileSync(tmpPath, lines.length ? `${lines.join("\n")}\n` : "", { mode: 0o600 });
   renameSync(tmpPath, path);
+}
+
+export type GroupLogClearResult = { removed: number; kept: number };
+
+/**
+ * Remove entries from a group log: all of them, or those received at or before
+ * `untilMs`. Owner-approved clearing (#166). Atomic like a prune pass; the
+ * caller runs in the gateway process, so it cannot interleave with an append.
+ * Corrupt lines are dropped as well.
+ */
+export function clearGroupLogFile(path: string, untilMs?: number): GroupLogClearResult {
+  if (!existsSync(path)) {
+    return { removed: 0, kept: 0 };
+  }
+  const lines = readLines(path);
+  const kept =
+    untilMs === undefined
+      ? []
+      : lines.filter((line) => {
+          const t = entryTime(line);
+          return t !== undefined && t > untilMs;
+        });
+  if (kept.length === 0) {
+    rmSync(path, { force: true });
+  } else {
+    const tmpPath = `${path}.tmp`;
+    rmSync(tmpPath, { force: true });
+    writeFileSync(tmpPath, `${kept.join("\n")}\n`, { mode: 0o600 });
+    renameSync(tmpPath, path);
+  }
+  return { removed: lines.length - kept.length, kept: kept.length };
+}
+
+/** Summary of one log file for status lines: entry count and time range. */
+export function describeGroupLogFile(path: string): { entries: number; oldest?: string; newest?: string } {
+  let entries = 0;
+  let oldest = Number.POSITIVE_INFINITY;
+  let newest = Number.NEGATIVE_INFINITY;
+  for (const line of readLines(path)) {
+    const t = entryTime(line);
+    if (t === undefined) {
+      continue;
+    }
+    entries += 1;
+    oldest = Math.min(oldest, t);
+    newest = Math.max(newest, t);
+  }
+  if (entries === 0) {
+    return { entries: 0 };
+  }
+  return { entries, oldest: new Date(oldest).toISOString(), newest: new Date(newest).toISOString() };
+}
+
+/** Group log files of all accounts in the state dir (or the test override). */
+export function listGroupLogPaths(): string[] {
+  if (testGroupLogPath) {
+    return existsSync(testGroupLogPath) ? [testGroupLogPath] : [];
+  }
+  const dir = pluginStateDir();
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((n) => n.startsWith(GROUP_LOG_BASENAME) && n.endsWith(".jsonl"))
+    .sort()
+    .map((n) => join(dir, n));
 }
 
 /** Prune one account's log now (called at channel start). */
