@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   appendGroupLogEntry,
+  clearGroupLogFile,
+  describeGroupLogFile,
+  listGroupLogPaths,
   DEFAULT_GROUP_LOG_MAX_BYTES,
   DEFAULT_GROUP_LOG_RETENTION_HOURS,
   GROUP_LOG_PRUNE_INTERVAL_MS,
@@ -131,5 +134,45 @@ describe("group digest log", () => {
 
   it("returns an empty array when no log exists", () => {
     expect(readGroupLogEntries()).toEqual([]);
+  });
+});
+
+describe("group log clearing (owner command)", () => {
+  let path: string;
+  beforeEach(() => {
+    path = join(mkdtempSync(join(tmpdir(), "meshcore-group-clear-")), "group-log.jsonl");
+    setGroupLogPathForTests(path);
+  });
+  afterEach(() => {
+    resetGroupLogStateForTests();
+  });
+
+  it("removes entries up to and including the given time and keeps newer ones", () => {
+    appendGroupLogEntry(entry("one", NOW - 2 * HOUR), undefined, undefined, NOW);
+    appendGroupLogEntry(entry("two", NOW - HOUR), undefined, undefined, NOW);
+    appendGroupLogEntry(entry("three", NOW), undefined, undefined, NOW);
+    expect(clearGroupLogFile(path, NOW - HOUR)).toEqual({ removed: 2, kept: 1 });
+    expect(readGroupLogEntries().map((e) => e.text)).toEqual(["three"]);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("removes everything without a time and deletes the file", () => {
+    appendGroupLogEntry(entry("one"), undefined, undefined, NOW);
+    writeFileSync(path, `${readFileSync(path, "utf8")}{broken\n`);
+    expect(clearGroupLogFile(path)).toEqual({ removed: 2, kept: 0 });
+    expect(readdirSync(dirname(path))).toEqual([]);
+    expect(clearGroupLogFile(path)).toEqual({ removed: 0, kept: 0 });
+  });
+
+  it("describes count and time range, and lists the test log", () => {
+    expect(listGroupLogPaths()).toEqual([]);
+    appendGroupLogEntry(entry("one", NOW - HOUR), undefined, undefined, NOW);
+    appendGroupLogEntry(entry("two", NOW), undefined, undefined, NOW);
+    expect(describeGroupLogFile(path)).toEqual({
+      entries: 2,
+      oldest: new Date(NOW - HOUR).toISOString(),
+      newest: new Date(NOW).toISOString(),
+    });
+    expect(listGroupLogPaths()).toEqual([path]);
   });
 });

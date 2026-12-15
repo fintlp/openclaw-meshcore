@@ -553,6 +553,37 @@
       },
       "additionalProperties": false
     },
+    "groupAlerts": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "keywords": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 64
+          }
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          }
+        },
+        "maxPerHour": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        }
+      },
+      "additionalProperties": false
+    },
     "advertOnConnect": {
       "default": false,
       "type": "boolean"
@@ -1134,6 +1165,37 @@
                 "type": "integer",
                 "minimum": 65536,
                 "maximum": 104857600
+              }
+            },
+            "additionalProperties": false
+          },
+          "groupAlerts": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "keywords": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64
+                }
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                }
+              },
+              "maxPerHour": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
               }
             },
             "additionalProperties": false
@@ -1759,6 +1821,37 @@
               "type": "integer",
               "minimum": 65536,
               "maximum": 104857600
+            }
+          },
+          "additionalProperties": false
+        },
+        "groupAlerts": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "keywords": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 64
+              }
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 7
+              }
+            },
+            "maxPerHour": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
             }
           },
           "additionalProperties": false

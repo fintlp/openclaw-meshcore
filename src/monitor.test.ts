@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildInboundMessage, monitorMeshcoreProvider, resetPositionResyncStateForTests } from "./monitor.js";
+import { setGroupAlertFeedPathForTests } from "./group-alerts.js";
 import { resolvePubkeyFromDmPrefix } from "./identity-binding.js";
 import {
   getContactBookEntries,
@@ -1302,6 +1303,82 @@ describe("monitorMeshcoreProvider", () => {
 
     handle.connection.emit("disconnected");
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+  });
+
+  it("writes a keyword alert for a logged group text when groupAlerts is on (#166)", async () => {
+    const feed = join(mkdtempSync(join(tmpdir(), "meshcore-alerts-")), "alerts.jsonl");
+    setGroupAlertFeedPathForTests(feed);
+    try {
+      const handle = createConnection();
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      resolveMeshcoreAccountMock.mockReturnValue(
+        createResolvedAccount({
+          config: {
+            dmPolicy: "pairing",
+            allowFrom: [],
+            groupPolicy: "allowlist",
+            groupAllowFrom: [],
+            channels: [0],
+            groups: { "channel:0": {} },
+            groupMonitorMode: "digest",
+            groupAlerts: { enabled: true, keywords: ["Repeater"] },
+          },
+        }),
+      );
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        onMessage: vi.fn(),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      handle.connection.emit(8, { channelIdx: 0, txtType: 0, senderTimestamp: 1700000001, text: "all quiet" });
+      handle.connection.emit(8, { channelIdx: 0, txtType: 0, senderTimestamp: 1700000002, text: "the repeater is down" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(readGroupLogEntries()).toHaveLength(2);
+      const lines = readFileSync(feed, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ channel: "channel:0", keywords: ["repeater"], text: "the repeater is down" });
+      handle.connection.emit("disconnected");
+      await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+    } finally {
+      setGroupAlertFeedPathForTests(undefined);
+    }
+  });
+
+  it("writes no keyword alert when groupAlerts is off (default)", async () => {
+    const feed = join(mkdtempSync(join(tmpdir(), "meshcore-alerts-")), "alerts.jsonl");
+    setGroupAlertFeedPathForTests(feed);
+    try {
+      const handle = createConnection();
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      resolveMeshcoreAccountMock.mockReturnValue(
+        createResolvedAccount({
+          config: {
+            dmPolicy: "pairing",
+            allowFrom: [],
+            groupPolicy: "allowlist",
+            groupAllowFrom: [],
+            channels: [0],
+            groups: { "channel:0": {} },
+            groupMonitorMode: "digest",
+          },
+        }),
+      );
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        onMessage: vi.fn(),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      handle.connection.emit(8, { channelIdx: 0, txtType: 0, senderTimestamp: 1700000003, text: "the repeater is down" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(readGroupLogEntries()).toHaveLength(1);
+      expect(existsSync(feed)).toBe(false);
+      handle.connection.emit("disconnected");
+      await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+    } finally {
+      setGroupAlertFeedPathForTests(undefined);
+    }
   });
 
   it("contains a digest log write failure: logged, no throw, channel stays up", async () => {

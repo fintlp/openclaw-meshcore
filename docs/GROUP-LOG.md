@@ -85,6 +85,53 @@ tail -n 20 ~/.openclaw/state/meshcore-group-log.jsonl
 jq -r '[.ts, .channel, (.name // .senderPubkeyPrefix // "?"), .text] | @tsv' ~/.openclaw/state/meshcore-group-log.jsonl
 ```
 
+## Keyword alerts (`groupAlerts`, off by default)
+
+With `groupAlerts` on, a text that was just written to the group log is also checked against your keywords. A hit is appended to a second file, the alert feed, which an OpenClaw automation follows and forwards to your chat. The plugin itself sends nothing, transmits nothing and starts no agent turn.
+
+```json
+"groupAlerts": { "enabled": true, "keywords": ["repeater", "power cut"], "channels": [0], "maxPerHour": 6 }
+```
+
+| Setting | Default | Effect |
+|---|---|---|
+| `groupAlerts.enabled` | `false` | Turns keyword alerts on. Without keywords it stays off |
+| `groupAlerts.keywords` | `[]` | Up to 50 words or phrases (2 to 64 characters). Matched as whole words, any case, in the message text only (not in names) |
+| `groupAlerts.channels` | all monitored | Channel slot indices (0 to 7) to watch |
+| `groupAlerts.maxPerHour` | `6` | Alerts per rolling hour, 1 to 60. Further matches are counted, and the next alert carries the count as `suppressed` |
+
+The same text within 10 minutes counts once. Only messages that were logged can alert: with `groupPolicy` `"disabled"` or in `session` mode, nothing is checked.
+
+Alert feed: `~/.openclaw/state/meshcore-group-alerts.jsonl` (named accounts `meshcore-group-alerts.<accountId>.jsonl`), mode 0600, one line per hit with the log fields plus `keywords` and optional `suppressed`:
+
+```json
+{"ts":"2026-12-07T18:04:11.512Z","channel":"channel:0","senderPubkeyPrefix":"aabbccdd1122","name":"Hilltop","keywords":["repeater"],"text":"The repeater on the hill is down"}
+```
+
+The feed is never rewritten in place, so `tail -F` follows it without replaying old lines. It is deleted and started fresh at 256 KiB, when its oldest entry is older than `groupLog.retentionHours`, and when you clear the log. The group log itself is rewritten on every cleanup pass, so follow the feed, not the log.
+
+## Summaries and alerts in a chat
+
+The bundled operate skill has a step-by-step recipe (`bundled-skills/meshcore-operate/monitor-recipe.md`) that your agent follows to set up, test, change and remove:
+
+- a summary automation on your schedule (an isolated agent turn that can only read files, delivered to the chat you choose, or by email when the agent has a mail tool),
+- an alert automation (a stream that follows the alert feed and a small script that forwards each hit, with no model call),
+- a daily reminder when stored messages are waiting to be cleared (only without summaries).
+
+All of them deliver to your own chat only, never onto the mesh.
+
+## Clearing the log
+
+Send one of these from your own chat (owner only, never from a mesh channel):
+
+| Command | Effect |
+|---|---|
+| `/meshcore_log_clear` | Shows how many messages are stored and their time range |
+| `/meshcore_log_clear until 2026-12-07T18:00:00Z` | Deletes messages received at or before that time |
+| `/meshcore_log_clear all` | Deletes everything |
+
+Clearing also empties the alert feed. Each summary ends with the `until` command for exactly the messages it covered. `groupLog.retentionHours` stays the hard limit: nothing is kept longer, cleared or not.
+
 ## Privacy
 
 The log holds the full text of everything said on the monitored channels, by people who did not choose to be recorded, for up to `retentionHours`.
