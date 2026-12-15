@@ -273,6 +273,7 @@ What is stored where (paths under `~/.openclaw`):
 | Direct messages the agent handled | OpenClaw session store, `agents/<agentId>/agent/openclaw-agent.sqlite`, archives in `agents/<agentId>/sessions/` | Yes, full text and the agent's replies | Host policy `session.maintenance`: DM sessions are archived after 30 days idle by default and archives are kept until disk-budget cleanup. Not controlled by this plugin. |
 | Pending inbound messages | `state/meshcore-durability-<accountId>.sqlite` (plus `-wal`/`-shm`) | Only until the turn completes, then blanked | Metadata 30 days / 50 000 events. File mode is not set by the plugin (your umask). |
 | Group log (digest mode, opt-in) | `state/meshcore-group-log.jsonl` | Yes, full channel text | `groupLog.retentionHours` (72) and `groupLog.maxBytes` (5 MiB). Mode 0600. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
+| Keyword alert feed (opt-in) | `state/meshcore-group-alerts.jsonl` (mode 0600) | Yes, the matching channel texts | Deleted at 256 KiB, when its oldest entry passes `groupLog.retentionHours`, and by `/meshcore_log_clear`. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
 | Gateway log | OpenClaw log files | No by default; up to 80 characters per message with `logInboundMessageContent: true` | Host log rotation |
 | Pairing requests and approved senders | `state/openclaw.sqlite` (host) | No | Until removed |
 | Contact book, node status | `state/meshcore-advert-contacts.json`, `state/meshcore-node-status.json` | No | Capped, see README |

@@ -42,7 +42,18 @@ import {
   refreshMeshcoreDeviceContacts,
   type MeshcoreDeviceHandle,
 } from "./device-client.js";
-import { appendGroupLogEntry, pruneGroupLog, resolveGroupLogLimits } from "./group-log.js";
+import {
+  appendGroupAlert,
+  GroupAlertGate,
+  pruneGroupAlertFeed,
+  resolveGroupAlertPolicy,
+} from "./group-alerts.js";
+import {
+  appendGroupLogEntry,
+  GROUP_LOG_PRUNE_INTERVAL_MS,
+  pruneGroupLog,
+  resolveGroupLogLimits,
+} from "./group-log.js";
 import { isOutboundEcho, rememberOutboundEcho } from "./echo-dedupe.js";
 import { readNodeStatusSnapshot, updateNodeStatusOps } from "./node-status.js";
 import { handleMeshcoreInbound } from "./inbound.js";
@@ -521,22 +532,84 @@ export function monitorMeshcoreProvider(
     // Digest log writes are best effort: a full disk or a permission error is
     // logged and swallowed so it can never reach the gateway process.
     const groupLogLimits = resolveGroupLogLimits(account.config.groupLog);
+
+    // Keyword alerts (#166), off by default: a logged group text that matches
+    // a keyword is appended to the alert feed for an owner automation to
+    // forward. Nothing is sent from here. Errors stay here.
+    const groupAlertPolicy = resolveGroupAlertPolicy(account.config.groupAlerts);
+    const groupAlertGate = groupAlertPolicy.enabled ? new GroupAlertGate(groupAlertPolicy) : undefined;
+    let lastAlertFeedPrune = 0;
+    const pruneAlertFeed = () => {
+      try {
+        pruneGroupAlertFeed(account.accountId, groupLogLimits.retentionHours);
+      } catch (err) {
+        runtime.error?.(
+          `[${account.accountId}] meshcore group alert feed prune failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      lastAlertFeedPrune = Date.now();
+    };
+    if ((account.config.groupMonitorMode ?? "digest") === "digest") {
+      pruneAlertFeed();
+    }
+    const groupAlertHook = (
+      admitted: MeshcoreInboundMessage,
+      ts: string,
+      senderPubkeyPrefix: string | undefined,
+    ) => {
+      if (!groupAlertGate) {
+        return;
+      }
+      try {
+        if (Date.now() - lastAlertFeedPrune >= GROUP_LOG_PRUNE_INTERVAL_MS) {
+          pruneAlertFeed();
+        }
+        const channelIndex = parseMeshcoreChannelIndex(admitted.target) ?? -1;
+        const { decision, keywords } = groupAlertGate.decide(channelIndex, admitted.text);
+        if (decision.action !== "write") {
+          return;
+        }
+        appendGroupAlert(
+          {
+            ts,
+            channel: admitted.target,
+            ...(senderPubkeyPrefix ? { senderPubkeyPrefix } : {}),
+            ...(admitted.senderName ? { name: admitted.senderName } : {}),
+            keywords,
+            text: admitted.text,
+            ...(decision.suppressedBefore > 0 ? { suppressed: decision.suppressedBefore } : {}),
+          },
+          account.accountId,
+        );
+        runtime.log?.(
+          `[${account.accountId}] group alert written on ${admitted.target} (keywords: ${keywords.length})`,
+        );
+      } catch (err) {
+        runtime.error?.(
+          `[${account.accountId}] meshcore group alert write failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    };
+
     const groupDigestHook =
       (inbound: MeshcoreInboundMessage) => (admitted: MeshcoreInboundMessage) => {
         try {
+          const ts = new Date().toISOString();
+          const senderPubkeyPrefix = /^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
+            ? inbound.senderNodeId.slice(0, 12)
+            : undefined;
           appendGroupLogEntry(
             {
-              ts: new Date().toISOString(),
+              ts,
               channel: admitted.target,
-              ...(/^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
-                ? { senderPubkeyPrefix: inbound.senderNodeId.slice(0, 12) }
-                : {}),
+              ...(senderPubkeyPrefix ? { senderPubkeyPrefix } : {}),
               name: admitted.senderName,
               text: admitted.text,
             },
             account.accountId,
             groupLogLimits,
           );
+          groupAlertHook(admitted, ts, senderPubkeyPrefix);
         } catch (err) {
           runtime.error?.(
             `[${account.accountId}] meshcore group digest write failed: ${err instanceof Error ? err.message : String(err)}`,

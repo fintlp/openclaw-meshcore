@@ -89,6 +89,10 @@ export const meshcoreChannelConfigUiHints = {
     label: "MeshCore Group Log Limits",
     help: "Digest log limits. retentionHours (default 72) drops older entries; maxBytes (default 5242880, 5 MiB) drops the oldest entries when the file grows past it. The log keeps full message text on disk, readable by the gateway user only.",
   },
+  groupAlerts: {
+    label: "MeshCore Keyword Alerts",
+    help: "Default off. When enabled, a group text that was written to the group log and contains one of keywords (case-insensitive, whole words, message text only) is also appended to state/meshcore-group-alerts.jsonl. An OpenClaw automation can follow that file and forward hits to the owner's chat; the plugin itself sends nothing and starts no agent turn. channels limits it to some channel indices. maxPerHour (default 6) caps alerts per rolling hour; held-back matches are counted on the next alert. Needs digest mode and a groupPolicy that admits channel traffic.",
+  },
   advertOnConnect: {
     label: "Advert on Connect",
     help: "Send one self-advert immediately after the node connects (default: false). Respect shared airtime — see docs/USAGE.md.",

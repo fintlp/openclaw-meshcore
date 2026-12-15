@@ -574,6 +574,37 @@
             },
             "additionalProperties": false
           },
+          "groupAlerts": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "keywords": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64
+                }
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                }
+              },
+              "maxPerHour": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              }
+            },
+            "additionalProperties": false
+          },
           "advertOnConnect": {
             "default": false,
             "type": "boolean"
@@ -1130,6 +1161,37 @@
                   },
                   "additionalProperties": false
                 },
+                "groupAlerts": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "keywords": {
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 64
+                      }
+                    },
+                    "channels": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 7
+                      }
+                    },
+                    "maxPerHour": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 60
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "commandRepliesEnabled": {
                   "type": "boolean"
                 },
@@ -1357,6 +1419,10 @@
         "groupLog": {
           "label": "MeshCore Group Log Limits",
           "help": "Digest log limits. retentionHours (default 72) drops older entries; maxBytes (default 5242880, 5 MiB) drops the oldest entries when the file grows past it. The log keeps full message text on disk, readable by the gateway user only."
+        },
+        "groupAlerts": {
+          "label": "MeshCore Keyword Alerts",
+          "help": "Default off. When enabled, a group text that was written to the group log and contains one of keywords (case-insensitive, whole words, message text only) is also appended to state/meshcore-group-alerts.jsonl. An OpenClaw automation can follow that file and forward hits to the owner's chat; the plugin itself sends nothing and starts no agent turn. channels limits it to some channel indices. maxPerHour (default 6) caps alerts per rolling hour; held-back matches are counted on the next alert. Needs digest mode and a groupPolicy that admits channel traffic."
         },
         "advertOnConnect": {
           "label": "Advert on Connect",

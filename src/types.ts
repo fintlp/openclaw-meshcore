@@ -98,6 +98,16 @@ export type MeshcoreAccountConfig = {
     /** Keep the file at most this many bytes by dropping the oldest entries (default 5242880). */
     maxBytes?: number;
   };
+  /** Keyword alerts on monitored channels (default off): logged group texts that match a keyword go to the alert feed. */
+  groupAlerts?: {
+    enabled?: boolean;
+    /** Words or phrases, matched case-insensitively as whole words in the message text only. */
+    keywords?: string[];
+    /** MeshCore channel indices (0-7) to watch; empty or missing means every monitored channel. */
+    channels?: number[];
+    /** At most this many alerts per rolling hour (default 6); further matches are counted, not written. */
+    maxPerHour?: number;
+  };
   /** Send a self-advert immediately after connecting (default: false). */
   advertOnConnect?: boolean;
   /** Hours between scheduled self-adverts while connected. 0 disables scheduled adverts (default). Values >0 are clamped to a minimum of 1 hour. */
