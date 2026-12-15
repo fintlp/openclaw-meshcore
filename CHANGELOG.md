@@ -17,6 +17,7 @@ Added
 
 Docs
 
+- README licence section and CONTRIBUTING: contributions are accepted under the MIT licence, and CI now checks that every runtime dependency uses a permissive licence (npm run licenses).
 - The bundled operate skill explains which mesh questions it can answer from current data (the contact book of stations and adverts heard, the own node's status) and which need a record kept over time (the opt-in group log for channel messages; station history is not recorded). For trends it tells the agent to say what is missing and to offer a daily count snapshot only with the owner's explicit yes.
 
 ## 2026.12.6 - 2026-12-14
@@ -31,10 +32,6 @@ Dependencies
 
 - @liamcottle/meshcore.js 1.15.0 to 1.15.1: the library now understands the companion ControlData push and more Cayenne LPP telemetry types (analog input, frequency, altitude, distance). The plugin does not use either yet; the update keeps it on the current library.
 - Development only: vitest 4.1.12 (fixes two vitest advisories), @types/node 24 to match the supported Node lines, non-breaking npm audit fixes in the development tree. CI runs on Node 24 and 26 and uses actions/checkout and actions/setup-node v7 (Node 24 action runtime).
-
-Docs
-
-- README licence section and CONTRIBUTING: contributions are accepted under the MIT licence, and CI now checks that every runtime dependency uses a permissive licence (npm run licenses).
 
 ## 2026.12.5 - 2026-12-13
 
