@@ -97,7 +97,7 @@ export const LOG_CLEAR_COMMAND = "meshcore_log_clear";
 
 const USAGE =
   `Usage: /${LOG_CLEAR_COMMAND} until <time> (ISO 8601, for example 2026-01-31T18:00:00Z) ` +
-  `deletes entries received at or before that time; /${LOG_CLEAR_COMMAND} all deletes everything.`;
+  `deletes entries received at or before that time (UTC unless the time has an offset); /${LOG_CLEAR_COMMAND} all deletes everything.`;
 
 function shortTime(iso?: string): string {
   return iso ? `${iso.slice(0, 16).replace("T", " ")} UTC` : "-";
@@ -140,7 +140,10 @@ export function parseLogClearArgs(args?: string): { kind: "all" } | { kind: "unt
   if (rest.length !== 1 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(rest[0]!)) {
     return { kind: "invalid" };
   }
-  const untilMs = Date.parse(rest[0]!);
+  // The command speaks UTC (summaries print UTC times), so a time without an
+  // offset is UTC, not the gateway's local time.
+  const raw = rest[0]!;
+  const untilMs = Date.parse(/(?:z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`);
   return Number.isFinite(untilMs) ? { kind: "until", untilMs } : { kind: "invalid" };
 }
 

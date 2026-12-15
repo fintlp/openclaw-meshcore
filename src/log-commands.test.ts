@@ -54,6 +54,9 @@ describe("/meshcore_log_clear", () => {
     expect(parseLogClearArgs(" ALL ")).toEqual({ kind: "all" });
     expect(parseLogClearArgs("until 2026-12-15T10:00:00Z")).toEqual({ kind: "until", untilMs: NOW - 2 * HOUR });
     expect(parseLogClearArgs("2026-12-15T10:00Z")).toEqual({ kind: "until", untilMs: NOW - 2 * HOUR });
+    // No offset means UTC, never the gateway's local time zone.
+    expect(parseLogClearArgs("until 2026-12-15T10:00")).toEqual({ kind: "until", untilMs: NOW - 2 * HOUR });
+    expect(parseLogClearArgs("until 2026-12-15T11:00:00+01:00")).toEqual({ kind: "until", untilMs: NOW - 2 * HOUR });
     expect(parseLogClearArgs("until yesterday")).toEqual({ kind: "invalid" });
     expect(parseLogClearArgs("everything now")).toEqual({ kind: "invalid" });
   });
