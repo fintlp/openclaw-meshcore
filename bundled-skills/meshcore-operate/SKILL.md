@@ -139,9 +139,9 @@ Decide first which kind of question the owner asks, because the answer comes fro
 **Current state: read it, nothing has to be recorded.**
 
 - `~/.openclaw/state/meshcore-advert-contacts.json`: stations from the node's own contact list plus every advert the radio reported while the gateway was connected (the node reports unknown stations even with auto-add off, but does not keep them). Per station: `advName`, `type` (chat, repeater, room server or sensor), `outPathLen` (hops on the known path, `-1` = no path yet), `lastAdvert` and `lastHeardAt` (epoch seconds), `lat`/`lon` when advertised.
-- `~/.openclaw/state/meshcore-node-status.json`: the own node's connection state, reconnects and battery.
+- `~/.openclaw/state/meshcore-node-status.json`: the own node's connection state, reconnects and battery, and under `stats` its own counters as last reported (about every 5 minutes while connected): `core` (battery, uptime, errors, queue), `radio` (noise floor, last RSSI and SNR, transmit and receive airtime in seconds since boot) and `packets` (received, sent, flood and direct, receive errors). `stats.capturedAt` says how fresh the reading is.
 
-That answers "which repeaters are around", "who advertised today", "how many hops to X". Stations heard while the gateway was disconnected are missing. The node can also report its radio counters (noise floor, packets, airtime), but the plugin does not store them yet; say so rather than guessing.
+That answers "which repeaters are around", "who advertised today", "how many hops to X", "how noisy is the channel", "how many packets has the node heard". Stations heard while the gateway was disconnected are missing. The counters count since the node's last boot (see `uptimeSecs`), not since a date; for "per hour" or "today" they need two readings over time, so say that instead of dividing by the uptime as if it were a rate for the period asked.
 
 **History: only what OpenClaw recorded.** The node keeps the current state and no message archive. Anything over time (messages per hour, the busiest sender this week, stations per day, trends) needs a record kept by OpenClaw:
 
@@ -190,7 +190,7 @@ MeshCore DMs are always encrypted by the node; there is no channel-key fallback.
 ## State files (all under `~/.openclaw/state`, all sensitive)
 
 - `meshcore-advert-contacts.json`: the contact book with positions of other people's radios.
-- `meshcore-node-status.json`: the own node's identity, position and battery.
+- `meshcore-node-status.json`: the own node's identity, position, battery and latest counters (`stats`).
 - `meshcore-group-log.jsonl`: the group digest, only when monitoring is on.
 - `meshcore-group-alerts.jsonl`: keyword hits, only when `groupAlerts` is on (mode 0600). Same fields as the group log plus `keywords` and, after held-back matches, `suppressed`. Append-only hand-off file for the alert automation; deleted and restarted at 256 KiB, when its oldest entry passes `groupLog.retentionHours`, and by `/meshcore_log_clear`.
 - `meshcore-airtime-<accountId>.json`: the bot's airtime charges for the last hour (timestamps and milliseconds only). Deleting it resets the budget; do not, except on the owner's decision.

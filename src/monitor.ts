@@ -55,7 +55,7 @@ import {
   resolveGroupLogLimits,
 } from "./group-log.js";
 import { isOutboundEcho, rememberOutboundEcho } from "./echo-dedupe.js";
-import { readNodeStatusSnapshot, updateNodeStatusOps } from "./node-status.js";
+import { readNodeStatusSnapshot, updateNodeStationStats, updateNodeStatusOps } from "./node-status.js";
 import { handleMeshcoreInbound } from "./inbound.js";
 import { DEFAULT_DURABILITY_CONFIG, type DurabilityStore } from "./durability.js";
 import {
@@ -1040,11 +1040,14 @@ export function monitorMeshcoreProvider(
       })();
     }, 5_000);
 
-    // Node radio stats feed the measured airtime ceiling (no airtime cost).
+    // Node radio stats feed the measured airtime ceiling (no airtime cost);
+    // every 5 min the node's core/radio/packet counters go into the status file
+    // (read only, local companion frames).
     const stopAirtimeSampler = startNodeAirtimeSampler({
       connection: handle.connection as unknown as Parameters<typeof startNodeAirtimeSampler>[0]["connection"],
       accountId: account.accountId,
       log: (line) => console.log(line),
+      onStationStats: (stats) => updateNodeStationStats(stats, account.accountId),
     });
     unsubscribers.push(stopAirtimeSampler);
 
