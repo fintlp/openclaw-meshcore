@@ -58,7 +58,7 @@ A stream automation follows the alert feed and forwards each hit with a small sc
 ```bash
 mkdir -p "$HOME/.openclaw/monitor"
 cat > "$HOME/.openclaw/monitor/meshcore-alert.js" <<'EOF'
-const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, " ").slice(0, max);
+const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u061c\u180e\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, " ").slice(0, max);
 const lines = String(trigger.streamBatch ?? "").split("\n").filter(Boolean);
 const seen = new Set(trigger.state?.seen ?? []);
 const out = [];
