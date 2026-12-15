@@ -2,6 +2,10 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
+## meshcore-connect 1.2.0 - Unreleased
+
+- New section "Channel monitor and station stats" for plugin 2026.12.7 and newer: summaries and keyword alerts to the owner's own chat, /meshcore_log_clear, read-only station statistics, and where the bundled operate skill takes over. Publish together with plugin 2026.12.7.
+
 ## meshcore-connect 1.1.2 - 2026-12-13
 
 - Task-first description: "Send and receive MeshCore LoRa messages from your OpenClaw agent".
