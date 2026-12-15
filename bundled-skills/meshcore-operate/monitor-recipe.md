@@ -148,7 +148,7 @@ Clearing also empties the alert feed. `groupLog.retentionHours` (default 72) sta
 
 When the owner asks for a dashboard or overview:
 
-- **Current state** from `meshcore-advert-contacts.json` (stations from the node's contact list and every advert heard while the gateway was connected: name, type, hops, last advert, position) and `meshcore-node-status.json` (own node: connection, reconnects, battery).
+- **Current state** from `meshcore-advert-contacts.json` (stations from the node's contact list and every advert heard while the gateway was connected: name, type, hops, last advert, position) and `meshcore-node-status.json` (own node: connection, reconnects, battery, and the latest counters under `stats`: noise floor, last RSSI/SNR, airtime and packets since boot).
 - **History** from the group log only: messages per hour and per channel, most active senders, keyword hits. Say when the log is off or shorter than the period asked.
 - In the Control UI or the OpenClaw apps, show it with `show_widget` (charts and tables; pin it only when the owner asks). On WhatsApp, Telegram and other chats, send a short text overview instead.
 - Positions of other people's nodes are personal data: show them only to the owner, coarse unless asked, and never put them on a public page.

@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   buildNodeStatusSnapshot,
+  decodeNodeStationStats,
   readNodeStatusSnapshot,
   resetNodeStatusStateForTests,
   setNodeStatusPathForTests,
+  updateNodeStationStats,
   updateNodeStatusOps,
   writeNodeStatusSnapshot,
 } from "./node-status.js";
@@ -239,5 +241,87 @@ describe("node status snapshot", () => {
     const snapshot = readNodeStatusSnapshot()!;
     expect(snapshot.lastAdvertAt).toBeUndefined();
     expect(snapshot.advertScope).toBeUndefined();
+  });
+});
+
+describe("station statistics (B-48)", () => {
+  const T = Date.UTC(2026, 11, 15, 12, 0, 0);
+  const core = { batteryMilliVolts: 4105, uptimeSecs: 86_400, errors: 0, queueLen: 1 };
+  const radio = { noiseFloor: -112, lastRssi: -97, lastSnr: 6.25, txAirSecs: 420, rxAirSecs: 3_600 };
+  const packets = {
+    recv: 1200,
+    sent: 80,
+    nSentFlood: 30,
+    nSentDirect: 50,
+    nRecvFlood: 900,
+    nRecvDirect: 300,
+    nRecvErrors: 12,
+  };
+
+  beforeEach(() => {
+    const dir = mkdtempSync(join(tmpdir(), "meshcore-node-stats-"));
+    setNodeStatusPathForTests(join(dir, "node-status.json"));
+  });
+
+  afterEach(() => {
+    resetNodeStatusStateForTests();
+  });
+
+  it("decodes all three groups with readable names", () => {
+    expect(decodeNodeStationStats({ core, radio, packets }, T)).toEqual({
+      capturedAt: new Date(T).toISOString(),
+      core: { batteryMv: 4105, uptimeSecs: 86_400, errors: 0, queueLen: 1 },
+      radio: { noiseFloor: -112, lastRssi: -97, lastSnr: 6.25, txAirSecs: 420, rxAirSecs: 3_600 },
+      packets: {
+        recv: 1200,
+        sent: 80,
+        sentFlood: 30,
+        sentDirect: 50,
+        recvFlood: 900,
+        recvDirect: 300,
+        recvErrors: 12,
+      },
+    });
+  });
+
+  it("drops a group with a missing or out-of-range field, and keeps the rest", () => {
+    const out = decodeNodeStationStats(
+      {
+        core: { ...core, batteryMilliVolts: "4105" },
+        radio: { ...radio, lastRssi: 500 },
+        packets: { ...packets, nRecvErrors: null },
+      },
+      T,
+    )!;
+    expect(out.core).toBeUndefined();
+    expect(out.radio).toBeUndefined();
+    expect(out.packets).toEqual({
+      recv: 1200,
+      sent: 80,
+      sentFlood: 30,
+      sentDirect: 50,
+      recvFlood: 900,
+      recvDirect: 300,
+    });
+    expect(decodeNodeStationStats({ radio: { noiseFloor: Number.NaN } }, T)).toBeUndefined();
+    expect(decodeNodeStationStats({}, T)).toBeUndefined();
+  });
+
+  it("stores the reading in the status file, refreshes batteryMv, keeps it across a reconnect", () => {
+    const stats = decodeNodeStationStats({ core, radio, packets }, T)!;
+    updateNodeStationStats(stats);
+    expect(readNodeStatusSnapshot()).toBeUndefined();
+
+    writeNodeStatusSnapshot(makeSelfInfo(), { connectionState: "connected", since: T, reconnectCount: 1 });
+    updateNodeStationStats(stats);
+    let snapshot = readNodeStatusSnapshot()!;
+    expect(snapshot.stats).toEqual(stats);
+    expect(snapshot.batteryMv).toBe(4105);
+
+    updateNodeStatusOps({ connectionState: "disconnected", since: new Date(T).toISOString() });
+    writeNodeStatusSnapshot(makeSelfInfo(), { connectionState: "connected", since: T + 1, reconnectCount: 2 });
+    snapshot = readNodeStatusSnapshot()!;
+    expect(snapshot.stats).toEqual(stats);
+    expect(snapshot.reconnectCount).toBe(2);
   });
 });

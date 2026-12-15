@@ -117,3 +117,95 @@ describe("loosening the limits", () => {
   });
 });
 
+
+describe("station statistics poll (B-48)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    clearAirtimeState();
+  });
+
+  const radio = { noiseFloor: -110, lastRssi: -90, lastSnr: 5, txAirSecs: 100, rxAirSecs: 200 };
+  const core = { batteryMilliVolts: 4000, uptimeSecs: 60, errors: 0, queueLen: 0 };
+  const packets = { recv: 5, sent: 2, nSentFlood: 1, nSentDirect: 1, nRecvFlood: 3, nRecvDirect: 2, nRecvErrors: 0 };
+
+  it("asks core and packets on the first and every fifth radio sample, in sequence, and reports them", async () => {
+    vi.useFakeTimers();
+    let active = 0;
+    let overlap = false;
+    const wrap = <T>(value: T) =>
+      vi.fn(async () => {
+        active += 1;
+        if (active > 1) overlap = true;
+        await Promise.resolve();
+        active -= 1;
+        return { data: value as Record<string, unknown> };
+      });
+    const getStatsRadio = wrap(radio);
+    const getStatsCore = wrap(core);
+    const getStatsPackets = wrap(packets);
+    const onStationStats = vi.fn();
+    const stop = startNodeAirtimeSampler({
+      connection: { getStatsRadio, getStatsCore, getStatsPackets },
+      accountId: "st1",
+      onStationStats,
+      now: () => NOW,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onStationStats).toHaveBeenCalledTimes(1);
+    expect(onStationStats.mock.calls[0]![0]).toMatchObject({
+      core: { batteryMv: 4000 },
+      radio: { noiseFloor: -110 },
+      packets: { recv: 5, recvErrors: 0 },
+    });
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(getStatsRadio).toHaveBeenCalledTimes(5);
+    expect(getStatsCore).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getStatsCore).toHaveBeenCalledTimes(2);
+    expect(getStatsPackets).toHaveBeenCalledTimes(2);
+    expect(onStationStats).toHaveBeenCalledTimes(2);
+    expect(overlap).toBe(false);
+    stop();
+  });
+
+  it("keeps radio stats and the airtime counter when core/packets fail, and stops asking after three failures", async () => {
+    vi.useFakeTimers();
+    const getStatsRadio = vi.fn(async () => ({ data: radio }));
+    const getStatsCore = vi.fn(async () => {
+      throw new Error("Err");
+    });
+    const getStatsPackets = vi.fn(async () => {
+      throw new Error("Err");
+    });
+    const onStationStats = vi.fn(() => {
+      throw new Error("callback must not break the sampler");
+    });
+    const stop = startNodeAirtimeSampler({
+      connection: { getStatsRadio, getStatsCore, getStatsPackets },
+      accountId: "st2",
+      onStationStats,
+      statsEvery: 1,
+      now: () => NOW,
+    });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(getStatsRadio).toHaveBeenCalledTimes(6);
+    expect(getStatsCore.mock.calls.length + getStatsPackets.mock.calls.length).toBe(3);
+    expect(onStationStats).toHaveBeenCalledTimes(6);
+    expect(onStationStats.mock.calls[5]![0]).toEqual({
+      capturedAt: new Date(NOW).toISOString(),
+      radio: { noiseFloor: -110, lastRssi: -90, lastSnr: 5, txAirSecs: 100, rxAirSecs: 200 },
+    });
+    expect(getNodeAirtime("st2")).toBeDefined();
+    stop();
+  });
+
+  it("asks nothing extra without a callback", async () => {
+    vi.useFakeTimers();
+    const getStatsRadio = vi.fn(async () => ({ data: radio }));
+    const getStatsCore = vi.fn(async () => ({ data: core }));
+    const stop = startNodeAirtimeSampler({ connection: { getStatsRadio, getStatsCore }, accountId: "st3" });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(getStatsCore).not.toHaveBeenCalled();
+    stop();
+  });
+});
