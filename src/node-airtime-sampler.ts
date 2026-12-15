@@ -63,14 +63,17 @@ export function startNodeAirtimeSampler(params: {
   let inFlight = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let radioSuccesses = 0;
-  let extraFailures = 0;
+  // Counted per stats type: firmware that lacks one group must not keep the
+  // other alive (or be kept asked) by resetting a shared counter.
+  const extraFailures = { core: 0, packets: 0 };
   const timeoutMs = params.timeoutMs ?? SAMPLE_TIMEOUT_MS;
   const statsEvery = Math.max(1, Math.floor(params.statsEvery ?? NODE_STATION_STATS_EVERY));
 
   const askExtra = async (
+    kind: keyof typeof extraFailures,
     fn: (() => Promise<StatsResponse>) | undefined,
   ): Promise<Record<string, unknown> | undefined> => {
-    if (typeof fn !== "function" || extraFailures >= MAX_CONSECUTIVE_FAILURES) {
+    if (typeof fn !== "function" || extraFailures[kind] >= MAX_CONSECUTIVE_FAILURES) {
       return undefined;
     }
     try {
@@ -79,10 +82,10 @@ export function startNodeAirtimeSampler(params: {
       if (!data || typeof data !== "object") {
         throw new Error("empty stats response");
       }
-      extraFailures = 0;
+      extraFailures[kind] = 0;
       return data;
     } catch {
-      extraFailures += 1;
+      extraFailures[kind] += 1;
       return undefined;
     }
   };
@@ -91,11 +94,11 @@ export function startNodeAirtimeSampler(params: {
     if (!params.onStationStats) {
       return;
     }
-    const core = await askExtra(connection.getStatsCore);
+    const core = await askExtra("core", connection.getStatsCore);
     if (stopped) {
       return;
     }
-    const packets = await askExtra(connection.getStatsPackets);
+    const packets = await askExtra("packets", connection.getStatsPackets);
     if (stopped) {
       return;
     }

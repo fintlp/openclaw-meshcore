@@ -189,13 +189,36 @@ describe("station statistics poll (B-48)", () => {
     });
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(getStatsRadio).toHaveBeenCalledTimes(6);
-    expect(getStatsCore.mock.calls.length + getStatsPackets.mock.calls.length).toBe(3);
+    expect(getStatsCore).toHaveBeenCalledTimes(3);
+    expect(getStatsPackets).toHaveBeenCalledTimes(3);
     expect(onStationStats).toHaveBeenCalledTimes(6);
     expect(onStationStats.mock.calls[5]![0]).toEqual({
       capturedAt: new Date(NOW).toISOString(),
       radio: { noiseFloor: -110, lastRssi: -90, lastSnr: 5, txAirSecs: 100, rxAirSecs: 200 },
     });
     expect(getNodeAirtime("st2")).toBeDefined();
+    stop();
+  });
+
+  it("counts failures per stats type: a missing core group neither stops packets nor keeps itself asked", async () => {
+    vi.useFakeTimers();
+    const getStatsRadio = vi.fn(async () => ({ data: radio }));
+    const getStatsCore = vi.fn(async () => {
+      throw new Error("Err");
+    });
+    const getStatsPackets = vi.fn(async () => ({ data: packets }));
+    const onStationStats = vi.fn();
+    const stop = startNodeAirtimeSampler({
+      connection: { getStatsRadio, getStatsCore, getStatsPackets },
+      accountId: "st4",
+      onStationStats,
+      statsEvery: 1,
+      now: () => NOW,
+    });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(getStatsCore).toHaveBeenCalledTimes(3);
+    expect(getStatsPackets).toHaveBeenCalledTimes(6);
+    expect(onStationStats.mock.calls[5]![0]).toMatchObject({ packets: { recv: 5 } });
     stop();
   });
 
