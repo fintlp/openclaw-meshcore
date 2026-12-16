@@ -6,7 +6,9 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
-## Unreleased
+## 2026.12.7 - 2026-12-16
+
+Feature release, in step with openclaw-meshtastic 2026.12.7: channel monitor (keyword alerts and periodic summaries to the owner's own chat), owner command to clear the group log, read-only station statistics, and owner commands from the Control UI. Groups stay receive-only. Security-relevant: owner-check change for plugin commands. The minimum OpenClaw version stays 2026.10.5.
 
 Added
 
