@@ -11,11 +11,10 @@ canonical source for that text.
 Fixed
 
 - A connection that stays open while the node sends nothing is now noticed within minutes instead of after the host's 30 minute stale-socket check. A link watchdog ends the connection when no data at all has come from the node for 300 seconds, and the host reconnects. The node answers the plugin's local 5 s poll, which never goes on air, so a healthy link is never that quiet. New setting `linkWatchdogSeconds` (default 300, 0 = off, 60 to 3600). Port of the openclaw-meshtastic link watchdog; on MeshCore no silent link has been seen so far.
-- Inbound turn budget: when the account cap was reached, every refused message remembered its sender id for the log throttle and never let it go, so a flood of messages with made-up sender ids grew the gateway's memory until a restart, and each new id wrote a log line. Account-cap drops are now logged once per account and window and keep no per-sender state; only admitted senders are tracked (at most 1,000 per account, as before). Present since 2026.12.4. Found by the ClawHub security scan of openclaw-meshtastic 2026.12.7. Same fix as openclaw-meshtastic.
 
-## 2026.12.7 - 2026-12-16
+## 2026.12.8 - 2026-12-16
 
-Feature release, in step with openclaw-meshtastic 2026.12.7: channel monitor (keyword alerts and periodic summaries to the owner's own chat), owner command to clear the group log, read-only station statistics, and owner commands from the Control UI. Groups stay receive-only. Security-relevant: owner-check change for plugin commands. The minimum OpenClaw version stays 2026.10.5.
+Feature and security fix release, in step with openclaw-meshtastic 2026.12.8: channel monitor (keyword alerts and periodic summaries to the owner's own chat), owner command to clear the group log, read-only station statistics, and owner commands from the Control UI. Groups stay receive-only. Security-relevant: owner-check change for plugin commands, and an inbound flood with made-up sender ids can no longer grow the gateway's memory while the account turn budget is used up. Version 2026.12.7 was not published; its changes are part of this release. The minimum OpenClaw version stays 2026.10.5.
 
 Added
 
@@ -26,6 +25,7 @@ Added
 
 Fixed
 
+- Inbound turn budget: when the account cap was reached, every refused message remembered its sender id for the log throttle and never let it go, so a flood of messages with made-up sender ids grew the gateway's memory until a restart, and each new id wrote a log line. Account-cap drops are now logged once per account and window and keep no per-sender state; only admitted senders are tracked (at most 1,000 per account, as before). Present since 2026.12.4. Found by the ClawHub security scan of openclaw-meshtastic 2026.12.7. Same fix as openclaw-meshtastic.
 - Owner commands (/meshcore_log_clear) now work from the Control UI, the terminal UI and the CLI. They are registered with the operator.admin scope, so OpenClaw checks the owner itself: a Gateway client needs the admin scope, a chat sender must be a configured command owner (commands.ownerAllowFrom). Mesh channels stay refused in every case. Before, the plugin never saw the owner flag for these clients and refused the owner without a hint. Security-relevant: reviewed as an owner-check change.
 - The alert script in the monitor recipe also strips the line and paragraph separators (U+2028, U+2029) and other invisible marks, so a channel text cannot fake a second line in an alert.
 
