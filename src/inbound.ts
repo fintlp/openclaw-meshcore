@@ -729,7 +729,9 @@ export async function handleMeshcoreInbound(params: {
           "meshcore: drop inbound turn (" + budgetDecision.scope + " budget) account=" + account.accountId +
             " fingerprint=" + fingerprintNodeId(message.senderNodeId) +
             " retryAfterMs=" + budgetDecision.retryAfterMs +
-            " (further drops for this sender are not logged in this window)",
+            (budgetDecision.scope === "account"
+              ? " (further account budget drops are not logged in this window)"
+              : " (further drops for this sender are not logged in this window)"),
         );
       }
       return;
