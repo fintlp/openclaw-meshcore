@@ -22,6 +22,7 @@ Fixed
 
 Docs
 
+- README licence section and CONTRIBUTING: contributions are accepted under the MIT licence, and CI now checks that every runtime dependency uses a permissive licence (npm run licenses).
 - README: how to switch the operate skill back on when `openclaw doctor --fix` ran before the channel was configured.
 - The bundled operate skill explains which mesh questions it can answer from current data (the contact book of stations and adverts heard, the own node's status) and which need a record kept over time (the opt-in group log for channel messages; station history is not recorded). For trends it tells the agent to say what is missing and to offer a daily count snapshot only with the owner's explicit yes.
 

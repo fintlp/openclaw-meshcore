@@ -27,6 +27,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run sdk-deprecations
+      - run: npm run licenses
 
   test-node26:
     runs-on: ubuntu-latest
