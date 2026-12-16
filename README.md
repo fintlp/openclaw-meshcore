@@ -104,6 +104,7 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
 - [docs/USAGE.md](docs/USAGE.md): day-2 operation from within OpenClaw: pairing lifecycle, agent-visible node data, group digest monitoring, position admin.
 - [docs/NODE-SETUP.md](docs/NODE-SETUP.md): node preparation and operational behavior (the one-client rule, contact management, GPS adverts).
 - [bundled-skills/meshcore-operate](bundled-skills/meshcore-operate/SKILL.md): operator skill shipped with the plugin. Run `/meshcore-operate` from an owner channel for status, pairing, updates and troubleshooting. Telegram shows it as `/meshcore_operate`, because Telegram command names allow only letters, digits and underscores. Slash command only; it never enters a model prompt.
+  If `/meshcore-operate` is missing after install: `openclaw doctor --fix` run before `channels.meshcore` was configured switches the skill off, and it stays off after you configure the channel (host behaviour). Turn it back on with `openclaw config set skills.entries.meshcore-operate.enabled true --strict-json`, then restart the gateway.
 - [skills/meshcore-connect](skills/meshcore-connect/SKILL.md): the onboarding skill on ClawHub (`@fintlp/meshcore-connect`), published separately ([skills/CHANGELOG.md](skills/CHANGELOG.md)).
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md): verified firmware/software matrix and interop quirks.
 - [docs/GROUP-LOG.md](docs/GROUP-LOG.md): the group digest log: format, retention and size limits, and how to have your agent summarize it.
