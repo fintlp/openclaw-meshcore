@@ -6,6 +6,12 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Fixed
+
+- Inbound turn budget: when the account cap was reached, every refused message remembered its sender id for the log throttle and never let it go, so a flood of messages with made-up sender ids grew the gateway's memory until a restart, and each new id wrote a log line. Account-cap drops are now logged once per account and window and keep no per-sender state; only admitted senders are tracked (at most 1,000 per account, as before). Present since 2026.12.4. Found by the ClawHub security scan of openclaw-meshtastic 2026.12.7. Same fix as openclaw-meshtastic.
+
 ## 2026.12.7 - 2026-12-16
 
 Feature release, in step with openclaw-meshtastic 2026.12.7: channel monitor (keyword alerts and periodic summaries to the owner's own chat), owner command to clear the group log, read-only station statistics, and owner commands from the Control UI. Groups stay receive-only. Security-relevant: owner-check change for plugin commands. The minimum OpenClaw version stays 2026.10.5.

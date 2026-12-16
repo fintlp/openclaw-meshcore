@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   chargeInboundTurn,
+  loggedSenderCountForTests,
   resolveTurnBudget,
   trackedSenderCountForTests,
   type ResolvedTurnBudget,
@@ -111,5 +112,36 @@ describe("inbound turn budget: charging", () => {
       expect(charge(`s${i}`, T0 + i, wide).allowed).toBe(true);
     }
     expect(trackedSenderCountForTests("default")).toBeLessThanOrEqual(1_000);
+  });
+
+  it("account-cap drops from many made-up senders keep no per-sender state and log once per window", () => {
+    for (const s of ["a", "b", "c", "d", "e"]) {
+      expect(charge(s, T0).allowed).toBe(true);
+    }
+    let logged = 0;
+    for (let i = 0; i < 20_000; i++) {
+      const d = charge(`spoof${i}`, T0 + 1 + (i % 1_000));
+      expect(d).toMatchObject({ allowed: false, scope: "account" });
+      if (d.log) logged += 1;
+    }
+    expect(logged).toBe(1);
+    expect(trackedSenderCountForTests("default")).toBe(5);
+    expect(loggedSenderCountForTests("default")).toBe(0);
+    // The next window logs again, once.
+    for (let i = 0; i < 5; i++) {
+      expect(charge(`w${i}`, T0 + 60_001).allowed).toBe(true);
+    }
+    const again = [0, 1, 2].map((i) => charge(`y${i}`, T0 + 60_002).log);
+    expect(again).toEqual([true, false, false]);
+  });
+
+  it("sender-cap log entries stay within the tracked-sender bound", () => {
+    const tight: ResolvedTurnBudget = { enabled: true, sender: { max: 1, windowMs: 600_000 } };
+    for (let i = 0; i < 3_000; i++) {
+      charge(`s${i}`, T0 + i, tight);
+      charge(`s${i}`, T0 + i, tight);
+    }
+    expect(trackedSenderCountForTests("default")).toBeLessThanOrEqual(1_000);
+    expect(loggedSenderCountForTests("default")).toBeLessThanOrEqual(1_000);
   });
 });
