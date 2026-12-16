@@ -146,6 +146,7 @@ Clearing also empties the alert feed. `groupLog.retentionHours` (default 72) sta
 ## 9. Change or remove
 
 - List: `openclaw automations list`. Change schedule, destination or message with `openclaw automations edit <job-id> ...`; remove with `openclaw automations remove <job-id>`.
+- After a plugin update that changes this recipe's alert script: an existing alert automation keeps the script it was created with. Save the new script (step 4), remove the old alert automation with `openclaw automations remove <job-id>` and create it again with the step 4 command. Use the same channel and target as before (`openclaw automations list` shows them).
 - Keywords: set `groupAlerts` again (step 3). Alerts off: `openclaw config set channels.meshcore.groupAlerts.enabled false --strict-json`, then remove the alert automation.
 - Logging off: `openclaw config set channels.meshcore.groupPolicy '"disabled"' --strict-json`, then ask whether to delete the stored log (`/meshcore_log_clear all`).
 
