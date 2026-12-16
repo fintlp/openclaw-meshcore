@@ -4,7 +4,7 @@ Skills in this folder are published to ClawHub separately from the plugin, with 
 
 ## meshcore-connect 1.2.0 - 2026-12-16
 
-- New section "Channel monitor and station stats" for plugin 2026.12.7 and newer: summaries and keyword alerts to the owner's own chat, /meshcore_log_clear, read-only station statistics, and where the bundled operate skill takes over. Publish together with plugin 2026.12.7.
+- New section "Channel monitor and station stats" for plugin 2026.12.8 and newer: summaries and keyword alerts to the owner's own chat, /meshcore_log_clear, read-only station statistics, and where the bundled operate skill takes over. Publish together with plugin 2026.12.8.
 
 ## meshcore-connect 1.1.2 - 2026-12-13
 
