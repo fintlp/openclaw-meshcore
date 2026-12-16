@@ -131,3 +131,37 @@ describe("dashboard gateway method", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "UNAVAILABLE" } });
   });
 });
+
+describe("static HTML report", () => {
+  it("is self-contained, escapes mesh text and leaves out positions and keys", async () => {
+    const { renderDashboardHtml } = await import("./dashboard-report.js");
+    vi.useFakeTimers();
+    heardAt(NOW_MS, { publicKey: key("55"), advName: "<img src=x onerror=alert(1)>", outPathLen: 1, type: 1, advLat: 47_123_456, advLon: 15_000_000 });
+    const html = renderDashboardHtml(buildDashboardSnapshot([{ accountId: ACCT }], { now: NOW_MS }));
+    expect(html).not.toMatch(/<script|<img|https?:\/\/(?!www\.w3\.org)/i);
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(html).toContain("default-src 'none'");
+    expect(html).not.toContain("47.12");
+    expect(html).not.toContain("55".repeat(32));
+  });
+
+  it("writes one 0600 file per account selection and replaces it", async () => {
+    const { setReportDirForTests } = await import("./dashboard-report.js");
+    const { handleReportRequest } = await import("./dashboard-method.js");
+    const { readdirSync, statSync } = await import("node:fs");
+    setReportDirForTests(join(dir, "reports"));
+    try {
+      const cfg = () => ({ channels: { meshcore: { enabled: true, host: "192.0.2.10" } } }) as never;
+      const results: Array<{ ok: boolean; payload?: { path: string } }> = [];
+      const push = (ok: boolean, payload?: unknown) => results.push({ ok, payload: payload as never });
+      handleReportRequest({}, push, cfg, NOW_MS);
+      handleReportRequest({ accountId: "../evil" }, push, cfg, NOW_MS);
+      handleReportRequest({}, push, cfg, NOW_MS);
+      expect(results.every((r) => r.ok)).toBe(true);
+      expect(readdirSync(join(dir, "reports")).sort()).toEqual(["meshcore-report.___evil.html", "meshcore-report.html"]);
+      expect(statSync(results[0]!.payload!.path).mode & 0o777).toBe(0o600);
+    } finally {
+      setReportDirForTests(undefined);
+    }
+  });
+});
