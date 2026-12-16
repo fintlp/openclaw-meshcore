@@ -17,6 +17,7 @@ Added
 
 Fixed
 
+- Owner commands (/meshcore_log_clear) now work from the Control UI, the terminal UI and the CLI. They are registered with the operator.admin scope, so OpenClaw checks the owner itself: a Gateway client needs the admin scope, a chat sender must be a configured command owner (commands.ownerAllowFrom). Mesh channels stay refused in every case. Before, the plugin never saw the owner flag for these clients and refused the owner without a hint. Security-relevant: reviewed as an owner-check change.
 - The alert script in the monitor recipe also strips the line and paragraph separators (U+2028, U+2029) and other invisible marks, so a channel text cannot fake a second line in an alert.
 
 Docs

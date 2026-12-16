@@ -44,7 +44,7 @@ describe("/meshcore_log_clear", () => {
     const registerCommand = vi.fn();
     registerLogCommands({ registerCommand });
     expect(registerCommand).toHaveBeenCalledWith(
-      expect.objectContaining({ name: LOG_CLEAR_COMMAND, requireAuth: true, acceptsArgs: true }),
+      expect.objectContaining({ name: LOG_CLEAR_COMMAND, requireAuth: true, acceptsArgs: true, requiredScopes: ["operator.admin"] }),
     );
     expect(() => registerLogCommands({})).not.toThrow();
   });
@@ -96,5 +96,22 @@ describe("/meshcore_log_clear", () => {
     expect(readGroupLogEntries()).toHaveLength(1);
     expect((await handleLogClear(owner("all"))).text).toContain("Deleted 1 message");
     expect(readGroupLogEntries()).toEqual([]);
+  });
+
+  it("accepts the operator from the Control UI or terminal UI (admin scope, no sender id)", async () => {
+    const res = await handleLogClear({
+      channel: "webchat",
+      isAuthorizedSender: true,
+      gatewayClientScopes: ["operator.admin", "operator.read"],
+      config: {},
+    });
+    expect(res.text).toMatch(/group log is empty|holds/);
+  });
+
+  it("refuses a Gateway client without the admin scope, and any mesh channel even with it", async () => {
+    const readOnly = await handleLogClear({ channel: "webchat", isAuthorizedSender: true, gatewayClientScopes: ["operator.read"], config: {} });
+    expect(readOnly.text).toContain("Only the owner");
+    const mesh = await handleLogClear({ channel: "meshcore", isAuthorizedSender: true, gatewayClientScopes: ["operator.admin"], config: {} });
+    expect(mesh.text).toContain("Only the owner");
   });
 });
