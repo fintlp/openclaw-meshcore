@@ -1450,5 +1450,14 @@
         }
       }
     }
+  },
+  "dashboard": {
+    "dataBindings": [
+      {
+        "id": "dashboard.snapshot",
+        "method": "meshcore.dashboard.snapshot",
+        "description": "Read-only MeshCore station overview: own node, contacts heard, airtime, and group-log activity per hour. No positions, full keys or message text."
+      }
+    ]
   }
 }

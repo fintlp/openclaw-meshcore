@@ -1,0 +1,159 @@
+<!-- MeshCore station dashboard widget (template). Pin with show_widget:
+     name "meshcore-dashboard", pin true, capabilities.tools ["meshcore.dashboard.snapshot"].
+     Reads the plugin's read-only feed every 60 s. Node names come from the mesh:
+     they are untrusted text and are only ever set with textContent. -->
+<style>
+  .mt { --series: #257de0; font-family: var(--font-body, system-ui); color: var(--text, #191919); }
+  @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .mt { --series: #338ced; } }
+  :root[data-theme="dark"] .mt { --series: #338ced; }
+  .mt header { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .mt h3 { margin: 0; color: var(--text-strong, inherit); font-size: 15px; }
+  .mt .muted { color: var(--muted, #666); font-size: 12px; }
+  .mt .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 10px 0; }
+  .mt .tile { background: var(--card, #f5f5f5); border: 1px solid var(--border, #ddd); border-radius: var(--radius, 8px); padding: 8px 10px; }
+  .mt .tile b { display: block; font-size: 20px; color: var(--text-strong, inherit); font-variant-numeric: tabular-nums; }
+  .mt .tile span { font-size: 12px; color: var(--muted, #666); }
+  .mt .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .mt figure { margin: 0; }
+  .mt figcaption { font-size: 12px; color: var(--muted, #666); margin-bottom: 4px; }
+  .mt svg text { fill: var(--muted, #666); font-size: 10px; }
+  .mt svg .bar { fill: var(--series); }
+  .mt svg .hit { fill: transparent; }
+  .mt svg .hit:hover + .bar, .mt svg .bar:hover { opacity: .75; }
+  .mt svg .grid { stroke: var(--border, #ddd); stroke-width: 1; }
+  .mt table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+  .mt th, .mt td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border, #ddd); font-variant-numeric: tabular-nums; }
+  .mt .err { color: var(--danger, #c00); font-size: 12px; min-height: 1em; }
+  .mt select, .mt button { font-size: 12px; }
+</style>
+<div class="mt">
+  <header>
+    <h3>MeshCore stations</h3>
+    <div>
+      <select id="acct" aria-label="Account"></select>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+  </header>
+  <div class="muted" id="stamp">Loading…</div>
+  <div class="err" id="err" role="status"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="charts">
+    <figure><figcaption id="capHour">Group messages per hour</figcaption><svg id="perHour" width="100%" height="120" role="img"></svg></figure>
+    <figure><figcaption>Contacts heard in 24 h, by hops on the stored path</figcaption><svg id="hops" width="100%" height="120" role="img"></svg></figure>
+  </div>
+  <table aria-label="Recently heard stations">
+    <thead><tr><th>Contact</th><th>Type</th><th>Heard</th><th>Hops</th></tr></thead>
+    <tbody id="nodes"></tbody>
+  </table>
+</div>
+<script>
+(() => {
+  const BINDING = "meshcore.dashboard.snapshot";
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  let last = null;
+  let selected = "";
+
+  const el = (tag, text, attrs) => {
+    const n = tag.includes(":") ? document.createElementNS(NS, tag.split(":")[1]) : document.createElement(tag);
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
+    return n;
+  };
+  const ago = (s) => {
+    if (!s) return "-";
+    const d = Math.max(0, Date.now() / 1000 - s);
+    return d < 3600 ? Math.round(d / 60) + " min" : d < 86400 ? Math.round(d / 3600) + " h" : Math.round(d / 86400) + " d";
+  };
+  const fmt = (v, unit) => (v === undefined || v === null ? "-" : v + (unit || ""));
+
+  function bars(svg, labels, values, tipFor) {
+    svg.replaceChildren();
+    const w = svg.clientWidth || 300, h = 120, pad = { l: 26, b: 16, t: 6 };
+    const max = Math.max(1, ...values);
+    const bw = (w - pad.l) / Math.max(1, values.length);
+    const y = (v) => h - pad.b - (v / max) * (h - pad.b - pad.t);
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.append(el("svg:line", null, { class: "grid", x1: pad.l, x2: w, y1: h - pad.b, y2: h - pad.b }));
+    svg.append(el("svg:text", max, { x: 0, y: pad.t + 8 }));
+    svg.append(el("svg:text", 0, { x: 0, y: h - pad.b }));
+    values.forEach((v, i) => {
+      const x = pad.l + i * bw;
+      const g = el("svg:g");
+      const hit = el("svg:rect", null, { class: "hit", x, y: pad.t, width: bw, height: h - pad.b - pad.t });
+      const barW = Math.max(1, Math.min(40, bw - 2));
+      const top = y(v);
+      const bar = el("svg:rect", null, { class: "bar", x: x + (bw - barW) / 2, y: top, width: barW, height: Math.max(0, h - pad.b - top), rx: Math.min(4, barW / 2) });
+      const tip = el("svg:title", tipFor(i, v));
+      hit.append(tip.cloneNode(true));
+      bar.append(tip);
+      g.append(hit, bar);
+      svg.append(g);
+      if (labels[i]) svg.append(el("svg:text", labels[i], { x: Math.min(x + bw / 2, w - 12), y: h - 3, "text-anchor": "middle" }));
+    });
+  }
+
+  function render() {
+    if (!last) return;
+    const accounts = last.accounts || [];
+    const sel = $("acct");
+    sel.replaceChildren(...accounts.map((a) => el("option", a.name || a.accountId, { value: a.accountId })));
+    sel.hidden = accounts.length < 2;
+    const a = accounts.find((x) => x.accountId === selected) || accounts[0];
+    $("stamp").textContent = "Updated " + new Date(last.generatedAt).toLocaleTimeString() + (a && a.selfId ? " · own node " + a.selfId : "");
+    if (!a) { $("tiles").replaceChildren(el("div", "No enabled MeshCore account.")); return; }
+    sel.value = a.accountId;
+    const s = a.stations, air = a.airtime, own = a.own || {};
+    const botPct = air.botBudgetMs ? Math.round((air.botUsedMs / air.botBudgetMs) * 100) : 0;
+    const tiles = [
+      [own.connectionState || "-", own.since ? "since " + new Date(own.since).toLocaleString() : "link to the node"],
+      [s.heard1h, "contacts heard 1 h"],
+      [s.heard24h, `heard 24 h (${s.total} known)`],
+      [fmt(air.nodeTxPercent, " %"), "own node TX, last hour"],
+      [air.budgetEnabled ? botPct + " %" : "off", "bot airtime budget used"],
+      [own.batteryMv ? (own.batteryMv / 1000).toFixed(2) + " V" : "-", "own node battery"],
+    ];
+    if (own.noiseFloor !== undefined) tiles.push([own.noiseFloor + " dBm", "noise floor"]);
+    if (own.reconnectCount !== undefined) tiles.push([own.reconnectCount, "link restarts"]);
+    $("tiles").replaceChildren(...tiles.map(([v, l]) => { const t = el("div", null, { class: "tile" }); t.append(el("b", v), el("span", l)); return t; }));
+
+    const gl = a.groupLog;
+    const n = gl.perHour.length;
+    const hourLabels = gl.perHour.map((_, i) => (n - 1 - i) % 12 === 0 ? (i === n - 1 ? "now" : "-" + (n - 1 - i) + "h") : "");
+    $("capHour").textContent = gl.mode === "digest"
+      ? `Group messages per hour, last ${n} h (log keeps ${gl.retentionHours} h)`
+      : "Group messages per hour: the group log is off (groupMonitorMode is not digest)";
+    bars($("perHour"), hourLabels, gl.perHour, (i, v) => `${n - 1 - i === 0 ? "this hour" : (n - 1 - i) + " h ago"}: ${v} message${v === 1 ? "" : "s"}`);
+
+    const order = ["0", "1", "2", "3", "4", "5", "6", "7", "flood"];
+    const keys = order.filter((k) => s.byHops24h[k]);
+    bars($("hops"), keys.map((k) => (k === "0" ? "direct" : k)), keys.map((k) => s.byHops24h[k]), (i, v) => `${keys[i] === "0" ? "direct" : keys[i]}: ${v} contact${v === 1 ? "" : "s"}`);
+
+    $("nodes").replaceChildren(...a.nodes.filter((x) => !x.self).slice(0, 15).map((x) => {
+      const tr = el("tr");
+      tr.append(
+        el("td", x.name),
+        el("td", x.role || "-"),
+        el("td", ago(x.lastHeard)),
+        el("td", x.hopsAway === undefined ? "flood" : x.hopsAway),
+      );
+      return tr;
+    }));
+  }
+
+  async function load() {
+    try {
+      last = await openclaw.data.read(BINDING, { hours: 72 });
+      $("err").textContent = "";
+      render();
+    } catch (e) {
+      $("err").textContent = "Could not read the MeshCore feed: " + (e && e.message ? e.message : String(e));
+    }
+  }
+
+  $("acct").addEventListener("change", (e) => { selected = e.target.value; render(); });
+  $("refresh").addEventListener("click", load);
+  load();
+  setInterval(load, 60000);
+})();
+</script>

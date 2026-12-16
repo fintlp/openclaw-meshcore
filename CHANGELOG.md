@@ -6,6 +6,12 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Added
+
+- Live station dashboard (read-only), in step with openclaw-meshtastic. New gateway method meshcore.dashboard.snapshot (operator.read scope), declared as a dashboard data binding in openclaw.plugin.json, returns one bounded overview: own node (connection, link restarts, battery, noise floor, last RSSI/SNR, packet counters), contacts heard in 1 h and 24 h by type and hops, the bot's airtime budget use, group messages per hour (from the group log, up to 168 h), per channel and the five most active senders, and the 50 most recently heard contacts. No positions, full keys or message text. The bundled operate skill ships a widget template (dashboard-widget.html) that the agent pins to a Control UI dashboard; it refreshes every 60 seconds without a model turn after the owner approves the feed. Nothing is transmitted and nothing new is configured. Groups stay receive-only. The minimum OpenClaw version stays 2026.10.5.
+
 ## 2026.12.8 - 2026-12-16
 
 Feature and security fix release, in step with openclaw-meshtastic 2026.12.8: channel monitor (keyword alerts and periodic summaries to the owner's own chat), owner command to clear the group log, read-only station statistics, and owner commands from the Control UI. Groups stay receive-only. Security-relevant: owner-check change for plugin commands, and an inbound flood with made-up sender ids can no longer grow the gateway's memory while the account turn budget is used up. Version 2026.12.7 was not published; its changes are part of this release. The minimum OpenClaw version stays 2026.10.5.
