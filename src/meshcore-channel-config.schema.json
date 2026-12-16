@@ -623,6 +623,12 @@
       "type": "integer",
       "minimum": 0
     },
+    "contactBookExpiryDays": {
+      "default": 30,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+    },
     "accounts": {
       "type": "object",
       "propertyNames": {
@@ -1875,6 +1881,11 @@
         "contactBookMaxEntries": {
           "type": "integer",
           "minimum": 0
+        },
+        "contactBookExpiryDays": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3650
         },
         "advertOnConnect": {
           "type": "boolean"

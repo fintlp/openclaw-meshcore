@@ -86,6 +86,9 @@ const CHANNEL_ID = "meshcore" as const;
 /** A waiting-messages poll without an answer for this long counts as lost. */
 const WAITING_MESSAGES_POLL_STALE_MS = 30_000;
 
+/** How often a long connection re-reads the node's contact list so old contacts can expire. */
+const CONTACT_EXPIRY_SYNC_MS = 24 * 60 * 60 * 1000;
+
 // Track the last staleness-based position re-sync per contact so a moving
 // peer triggers at most one getContacts call per POSITION_RESYNC_AFTER_MS window.
 const lastPositionResyncByContact = new Map<string, number>();
@@ -684,6 +687,8 @@ export function monitorMeshcoreProvider(
       rememberContact,
       accountId: account.accountId,
       contactBookMaxEntries: account.config.contactBookMaxEntries,
+      contactBookExpiryDays: account.config.contactBookExpiryDays,
+      selfPublicKey: handle.selfInfo?.publicKey,
       log: (message) => logger.info(message),
       debugLog: (message) => {
         if (core.logging.shouldLogVerbose()) {
@@ -709,6 +714,7 @@ export function monitorMeshcoreProvider(
         unsubscribe();
       }
       clearInterval(pollTimer);
+      clearInterval(contactExpiryTimer);
       void disconnectMeshcoreDevice(account.accountId);
     };
 
@@ -1061,6 +1067,11 @@ export function monitorMeshcoreProvider(
       })();
     }, 5_000);
 
+    // Contacts expire after a sync of the node's contact list. Connects and
+    // adverts already trigger one; this covers a long quiet connection. Local
+    // companion frames only, nothing on air.
+    const contactExpiryTimer = setInterval(() => contactSync.schedule(), CONTACT_EXPIRY_SYNC_MS);
+
     // Node radio stats feed the measured airtime ceiling (no airtime cost);
     // every 5 min the node's core/radio/packet counters go into the status file
     // (read only, local companion frames).
@@ -1086,6 +1097,8 @@ export function monitorMeshcoreProvider(
       rememberContact,
       accountId: account.accountId,
       contactBookMaxEntries: account.config.contactBookMaxEntries,
+      contactBookExpiryDays: account.config.contactBookExpiryDays,
+      selfPublicKey: handle.selfInfo?.publicKey,
       log: (message) => logger.info(message),
       debugLog: (message) => {
         if (core.logging.shouldLogVerbose()) {

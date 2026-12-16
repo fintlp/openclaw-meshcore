@@ -601,6 +601,46 @@ export function rememberContact(
   persistContacts(accountId);
 }
 
+export const DEFAULT_CONTACT_BOOK_EXPIRY_DAYS = 30;
+
+/**
+ * Remove contacts that were not heard for expiryDays (0 = never). Returns the
+ * number of removed contacts.
+ *
+ * Call this only right after a successful sync of the node's own contact list:
+ * the sync refreshes lastHeardAt of every contact on the node, so what expires
+ * here is neither heard recently nor on the node. Contacts on the node must
+ * stay, because their rows are the conflict check for shared DM key prefixes.
+ *
+ * The age uses lastHeardAt and discoveredAt (gateway clock), not lastAdvert,
+ * which is the sender's clock and can be wrong or made up. keepPublicKey is the
+ * own node, which is never in its own contact list.
+ */
+export function expireContacts(
+  accountId: string,
+  expiryDays: number,
+  keepPublicKey?: Uint8Array,
+): number {
+  if (!(expiryDays > 0)) {
+    return 0;
+  }
+  ensureLoaded();
+  const cutoff = Math.floor(Date.now() / 1000) - expiryDays * 86_400;
+  const keepHex = keepPublicKey ? publicKeyHexFromBytes(keepPublicKey) : undefined;
+  const map = getAccountMap(accountId);
+  let removed = 0;
+  for (const [hex, entry] of map) {
+    if (hex !== keepHex && Math.max(entry.lastHeardAt, entry.discoveredAt) < cutoff) {
+      map.delete(hex);
+      removed += 1;
+    }
+  }
+  if (removed > 0) {
+    persistContacts(accountId);
+  }
+  return removed;
+}
+
 /**
  * Persist the local node's own coordinates/advert name from SelfInfo.
  * SelfInfo doesn't carry path/type/lastAdvert metadata, so those fields stay

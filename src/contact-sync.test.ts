@@ -68,6 +68,80 @@ describe("contact-list sync", () => {
     };
   }
 
+  describe("contact expiry", () => {
+    const DAY = 86_400_000;
+    const START = Date.parse("2026-01-01T00:00:00Z");
+    const keyOf = (n: number) => new Uint8Array(32).fill(n);
+    const names = () => getContactBookEntries(accountId).map((e) => e.advName).sort();
+    const sync = (overrides: Record<string, unknown> = {}) =>
+      syncContactsFromNode(makeDeps({ contactBookExpiryDays: 30, ...overrides }) as never);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+      vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("removes a contact only after it was not heard for the configured days", async () => {
+      rememberContact({ publicKey: keyOf(1), advName: "Gone" }, accountId);
+      vi.setSystemTime(START + 30 * DAY);
+      await sync();
+      expect(names()).toEqual(["Gone"]);
+      vi.setSystemTime(START + 30 * DAY + 1_000);
+      await sync();
+      expect(names()).toEqual([]);
+      expect(console.log).toHaveBeenCalledWith(expect.stringContaining("removed 1 contact(s)"));
+    });
+
+    it("keeps contacts that are still on the node, however old their advert is", async () => {
+      const onNode = makeContact(keyOf(1), { advName: "OnNode", lastAdvert: 1 });
+      const getContacts = vi.fn().mockResolvedValue([onNode]);
+      await sync({ getContacts });
+      rememberContact(
+        { publicKey: keyOf(2), advName: "SyncedOnce", source: "contact-sync" },
+        accountId,
+      );
+      vi.setSystemTime(START + 90 * DAY);
+      await sync({ getContacts });
+      expect(names()).toEqual(["OnNode"]);
+    });
+
+    it("measures the age by the gateway clock, not by the sender's advert time", async () => {
+      rememberContact({ publicKey: keyOf(1), advName: "Future", lastAdvert: 4_000_000_000 }, accountId);
+      vi.setSystemTime(START + 20 * DAY);
+      rememberContact({ publicKey: keyOf(2), advName: "WrongClock", lastAdvert: 1 }, accountId);
+      vi.setSystemTime(START + 31 * DAY);
+      await sync();
+      expect(names()).toEqual(["WrongClock"]);
+    });
+
+    it("keeps the own node", async () => {
+      rememberContact({ publicKey: keyOf(9), advName: "Self" }, accountId);
+      vi.setSystemTime(START + 90 * DAY);
+      await sync({ selfPublicKey: keyOf(9) });
+      expect(names()).toEqual(["Self"]);
+    });
+
+    it("removes nothing when the sync fails, or when expiry is off", async () => {
+      rememberContact({ publicKey: keyOf(1), advName: "Old" }, accountId);
+      vi.setSystemTime(START + 900 * DAY);
+      await sync({ getContacts: vi.fn().mockRejectedValue(new Error("no answer")) });
+      await sync({ contactBookExpiryDays: 0 });
+      await sync({ contactBookExpiryDays: undefined });
+      expect(names()).toEqual(["Old"]);
+    });
+
+    it("leaves other accounts alone", async () => {
+      rememberContact({ publicKey: keyOf(1), advName: "Other" }, "other-account");
+      vi.setSystemTime(START + 90 * DAY);
+      await sync();
+      expect(getContactBookEntries("other-account")).toHaveLength(1);
+    });
+  });
+
   it("syncs full metadata from getContacts into the contact book", async () => {
     const outPath1 = new Uint8Array(64);
     outPath1[0] = 0xab;

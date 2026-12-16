@@ -1129,6 +1129,34 @@ describe("monitorMeshcoreProvider", () => {
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
   });
 
+  it("re-reads the node's contact list once a day so old contacts can expire", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const account = createResolvedAccount();
+    resolveMeshcoreAccountMock.mockReturnValue(
+      createResolvedAccount({ config: { ...account.config, contactBookExpiryDays: 45 } }),
+    );
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncContactsFromNodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ contactBookExpiryDays: 45 }),
+    );
+    contactSyncScheduleMock.mockClear();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).toHaveBeenCalledTimes(1);
+    abortController.abort();
+    await monitorPromise;
+    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("does not pile up waiting-messages polls on a node that stopped answering", async () => {
     vi.useFakeTimers();
     const handle = createConnection();

@@ -109,6 +109,7 @@ Class: **S** security (who can reach the agent or what it may do), **A** airtime
 | `logInboundMessageContent` | `false` | Puts up to 80 characters of message text into the gateway log | P |
 | `durability` | on | Keeps pending messages across restarts. `enabled: false` can lose messages; delete the `.sqlite` files to drop the kept copy | P |
 | `contactBookMaxEntries` | `500` | Cap on the stored contact book of other people's nodes | P |
+| `contactBookExpiryDays` | `30` | Days without hearing a contact after which it is removed from the stored contact book (`0` = never). Contacts still in the node's own list stay; pairing is not affected | P |
 | `transport`, `host`, `port`, `channels` | `"tcp"`, port 5000 | How the gateway reaches the node (TCP is the only transport), and which channel slots it listens on. A wrong value takes the channel down | C |
 | `enabled` | `true` | Switches the whole channel off and on. Off stops receiving and sending on this node | C |
 | `accounts`, `defaultAccount` | none | More node connections. Each named account inherits the top-level settings and can override them for itself. `durability`, `sessionSendRateLimit`, `inboundTurnBudget`, `airtimeBudget` and `groupLog` merge field by field; any other object set on an account, such as `sendRateLimit`, `sendPacing` or `sendRetry`, replaces the top-level one as a whole | C |
