@@ -15,8 +15,14 @@ Added
 - The bundled operate skill has a step-by-step recipe (monitor-recipe.md) for periodic summaries (isolated agent turn limited to reading files), keyword alerts (stream automation with a script, no model call), a reminder to clear the log, email delivery through the agent's mail tool, a dashboard on request (show_widget in the Control UI and apps, text elsewhere), and how to change or remove each part. Destinations are the owner's own chats only. Uses OpenClaw automation features that exist in 2026.10.5, so the minimum version stays 2026.10.5.
 - Station statistics (#168, in step with openclaw-meshtastic #135). While connected, the plugin asks the node for its own counters about every 5 minutes (companion GetStats core, radio and packets, local frames with no airtime) and stores the latest reading under stats in state/meshcore-node-status.json: battery, uptime, errors, queue length, noise floor, last RSSI and SNR, transmit and receive airtime since boot, and packet counts (flood, direct, receive errors). Read only: GetStats requests change nothing on the node. Firmware that does not answer core or packet stats is no longer asked after three failures. The operate skill can answer channel-noise and packet questions from it.
 
+Fixed
+
+- Owner commands (/meshcore_log_clear) now work from the Control UI, the terminal UI and the CLI. They are registered with the operator.admin scope, so OpenClaw checks the owner itself: a Gateway client needs the admin scope, a chat sender must be a configured command owner (commands.ownerAllowFrom). Mesh channels stay refused in every case. Before, the plugin never saw the owner flag for these clients and refused the owner without a hint. Security-relevant: reviewed as an owner-check change.
+- The alert script in the monitor recipe also strips the line and paragraph separators (U+2028, U+2029) and other invisible marks, so a channel text cannot fake a second line in an alert.
+
 Docs
 
+- README: how to switch the operate skill back on when `openclaw doctor --fix` ran before the channel was configured.
 - The bundled operate skill explains which mesh questions it can answer from current data (the contact book of stations and adverts heard, the own node's status) and which need a record kept over time (the opt-in group log for channel messages; station history is not recorded). For trends it tells the agent to say what is missing and to offer a daily count snapshot only with the owner's explicit yes.
 
 ## 2026.12.6 - 2026-12-14

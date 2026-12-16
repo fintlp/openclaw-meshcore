@@ -19,6 +19,8 @@ type CommandContext = {
   channelId?: string;
   isAuthorizedSender: boolean;
   senderIsOwner?: boolean;
+  /** Operator scopes of a Gateway client (Control UI, terminal UI, CLI); absent for chat channels. */
+  gatewayClientScopes?: string[];
   args?: string;
   config: unknown;
 };
@@ -26,6 +28,16 @@ type CommandContext = {
 type CommandResult = { text: string };
 
 const MESH_CHANNELS = new Set(["meshtastic", "meshcore"]);
+
+/**
+ * Owner commands are registered with this operator scope. The host then
+ * enforces it itself: a Gateway client (Control UI, terminal UI, CLI) needs
+ * the admin scope, and a chat sender must be a configured command owner
+ * (commands.ownerAllowFrom). It also makes the host pass senderIsOwner to
+ * the handler; without a required scope a community plugin never sees it,
+ * which is why the Control UI and terminal UI were refused before.
+ */
+export const OWNER_COMMAND_SCOPE = "operator.admin" as const;
 
 function norm(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, "");
@@ -41,6 +53,11 @@ export function isOwnerOnNonMeshChannel(ctx: CommandContext): boolean {
     return false;
   }
   if (ctx.senderIsOwner === true) {
+    return true;
+  }
+  // A Gateway client with the admin scope is the operator (Control UI,
+  // terminal UI, CLI). Chat senders have no client scopes.
+  if (Array.isArray(ctx.gatewayClientScopes) && ctx.gatewayClientScopes.includes(OWNER_COMMAND_SCOPE)) {
     return true;
   }
   const commands = (ctx.config as { commands?: { ownerAllowFrom?: unknown } } | undefined)?.commands;
@@ -89,6 +106,7 @@ type CommandApi = {
     description: string;
     acceptsArgs?: boolean;
     requireAuth?: boolean;
+    requiredScopes?: Array<typeof OWNER_COMMAND_SCOPE>;
     handler: (ctx: CommandContext) => CommandResult | Promise<CommandResult>;
   }) => void;
 };
@@ -188,6 +206,7 @@ export function registerLogCommands(api: CommandApi): void {
     description: "Owner only: show or delete stored MeshCore group log messages (until <time> | all)",
     acceptsArgs: true,
     requireAuth: true,
+    requiredScopes: [OWNER_COMMAND_SCOPE],
     handler: handleLogClear,
   });
 }
