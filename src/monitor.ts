@@ -83,6 +83,9 @@ import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
 
 const CHANNEL_ID = "meshcore" as const;
 
+/** A waiting-messages poll without an answer for this long counts as lost. */
+const WAITING_MESSAGES_POLL_STALE_MS = 30_000;
+
 // Track the last staleness-based position re-sync per contact so a moving
 // peer triggers at most one getContacts call per POSITION_RESYNC_AFTER_MS window.
 const lastPositionResyncByContact = new Map<string, number>();
@@ -680,6 +683,7 @@ export function monitorMeshcoreProvider(
       getContacts: async () => handle.connection.getContacts(),
       rememberContact,
       accountId: account.accountId,
+      contactBookMaxEntries: account.config.contactBookMaxEntries,
       log: (message) => logger.info(message),
       debugLog: (message) => {
         if (core.logging.shouldLogVerbose()) {
@@ -1030,12 +1034,29 @@ export function monitorMeshcoreProvider(
     unsubscribers.push(() => handle.connection.off(Constants.PushCodes.SendConfirmed, guardedOnSendConfirmed));
 
     // Periodically drain any queued messages (firmware may emit MsgWaiting push).
+    // One poll at a time: meshcore.js waits for the answer without a timeout, so
+    // on a node that stopped answering every further poll would stay pending with
+    // its listeners, and all of them would ask again at once when it comes back.
+    // A poll without an answer for WAITING_MESSAGES_POLL_STALE_MS counts as lost.
+    let pollStartedAt: number | undefined;
     const pollTimer = setInterval(() => {
+      const startedAt = performance.now();
+      if (
+        pollStartedAt !== undefined &&
+        startedAt - pollStartedAt < WAITING_MESSAGES_POLL_STALE_MS
+      ) {
+        return;
+      }
+      pollStartedAt = startedAt;
       void (async () => {
         try {
           await handle.connection.getWaitingMessages();
         } catch {
           // Best-effort polling.
+        } finally {
+          if (pollStartedAt === startedAt) {
+            pollStartedAt = undefined;
+          }
         }
       })();
     }, 5_000);

@@ -560,11 +560,16 @@ export function ensureIdentityBindingEvictionListener(): void {
     if (!map) return;
     const entries = getContactBookEntries(accountId);
     const present = new Set(entries.map((e) => bytesToHex(e.publicKey).toLowerCase()));
+    let evicted = false;
     for (const pubkeyHex of Array.from(map.keys())) {
       if (!present.has(pubkeyHex)) {
         map.delete(pubkeyHex);
+        evicted = true;
       }
     }
-    persistObservations();
+    // Most contact-book changes evict nothing: no file write for those.
+    if (evicted) {
+      persistObservations();
+    }
   });
 }

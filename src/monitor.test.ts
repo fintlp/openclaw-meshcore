@@ -1129,6 +1129,39 @@ describe("monitorMeshcoreProvider", () => {
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
   });
 
+  it("does not pile up waiting-messages polls on a node that stopped answering", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    const answers: Array<() => void> = [];
+    const poll = vi.fn(() => new Promise<unknown[]>((resolve) => answers.push(() => resolve([]))));
+    handle.connection.getWaitingMessages = poll;
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(1);
+    // No answer: no second poll until the first one counts as lost.
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(poll).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    // A late answer to the lost poll does not release the current one.
+    answers[0]?.();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    // Answered: back to one poll every 5 seconds.
+    answers[1]?.();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(3);
+    abortController.abort();
+    await monitorPromise;
+    vi.useRealTimers();
+  });
+
   it("0x80 push does not schedule a contact sync when stored metadata is complete", async () => {
     vi.useFakeTimers();
     const nowSeconds = 2_000_000_000;

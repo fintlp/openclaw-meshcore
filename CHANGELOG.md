@@ -6,6 +6,17 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Fixes from a stress test with simulated nodes (thousands of senders, long runtimes). No memory leak was found in the monitor, the diagnostics or the station statistics; these are unneeded disk writes and short pauses.
+
+Fixed
+
+- Group log: once the log had reached groupLog.maxBytes, every further message rewrote the whole file (about 20 ms of blocked gateway and 5 MB of disk writes per message at the default size). An over-size log is now cut back to 90% of maxBytes, so a rewrite is rare.
+- Contact book: a node contact sync wrote the whole file once per contact (350 contacts blocked the gateway for about 0.8 seconds on every connect). A sync is now one write. Adverts write the file at most every 10 seconds, and pending changes are written on disconnect. The book in memory is always current.
+- The delayed contact sync after an advert now respects contactBookMaxEntries, like the sync on connect.
+- Waiting messages poll: a node that stopped answering on an open connection collected one more unanswered request every 5 seconds. Now only one is open at a time, and it counts as lost after 30 seconds.
+
 ## 2026.12.8 - 2026-12-16
 
 Feature and security fix release, in step with openclaw-meshtastic 2026.12.8: channel monitor (keyword alerts and periodic summaries to the owner's own chat), owner command to clear the group log, read-only station statistics, and owner commands from the Control UI. Groups stay receive-only. Security-relevant: owner-check change for plugin commands, and an inbound flood with made-up sender ids can no longer grow the gateway's memory while the account turn budget is used up. Version 2026.12.7 was not published; its changes are part of this release. The minimum OpenClaw version stays 2026.10.5.
