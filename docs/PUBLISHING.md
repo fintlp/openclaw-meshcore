@@ -134,8 +134,6 @@ clawhub package moderation-status @fintlp/openclaw-meshcore
 
 Add a row for every release.
 
-While a flagged version is the ClawHub latest, `openclaw doctor --fix` can pull it into an unpinned install on a gateway host. Pin the version, or skip `doctor --fix`, until a clean version is latest.
-
 ## Release rules (issue #62; verified 2026-11-18)
 
 `dist/` is gitignored and `prepack` rebuilds it, the README ships in the package, and `clawhub package publish` reads the GitHub source on `main`. So:
