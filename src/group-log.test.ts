@@ -93,6 +93,33 @@ describe("group digest log", () => {
     expect(texts[0]).not.toMatch(/^msg 0 /);
   });
 
+  it("does not rewrite a full log for every further message", () => {
+    const limits = { retentionHours: 72, maxBytes: 100_000 };
+    let rewrites = 0;
+    let inode: number | undefined;
+    for (let i = 0; i < 2_000; i++) {
+      appendGroupLogEntry(entry(`msg ${i} ${"x".repeat(60)}`), undefined, limits, NOW);
+      const now = statSync(groupLogPath);
+      // A prune pass replaces the file (temp file plus rename), an append does not.
+      if (inode !== undefined && now.ino !== inode) rewrites += 1;
+      inode = now.ino;
+      expect(now.size).toBeLessThanOrEqual(limits.maxBytes);
+    }
+    expect(rewrites).toBeGreaterThan(5);
+    expect(rewrites).toBeLessThan(50);
+    expect(readGroupLogEntries().at(-1)?.text).toMatch(/^msg 1999 /);
+  });
+
+  it("leaves a log under the cap untrimmed on a routine prune", () => {
+    const line = JSON.stringify(entry("x".repeat(60)));
+    const count = 20;
+    writeFileSync(groupLogPath, `${line}\n`.repeat(count));
+    const size = statSync(groupLogPath).size;
+    // 95% full: above the prune target, below the cap.
+    pruneGroupLog(undefined, { retentionHours: 72, maxBytes: Math.ceil(size / 0.95) }, NOW);
+    expect(readGroupLogEntries()).toHaveLength(count);
+  });
+
   it("appends between prune passes and prunes again after the interval", () => {
     appendGroupLogEntry(entry("first"), undefined, undefined, NOW);
     // An entry that is already stale, written between passes, stays until the next pass.
