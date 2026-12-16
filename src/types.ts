@@ -66,6 +66,12 @@ export type MeshcoreAccountConfig = {
   sendRetry?: { enabled?: boolean; maxAttempts?: number; backoffMs?: number };
   /** When true, inbound info logs include up to 80 characters of message text (default: metadata only). */
   logInboundMessageContent?: boolean;
+  /**
+   * Seconds without any data from the node before the connection is rebuilt
+   * (default 300, 0 = off, minimum 60). Uses the existing local 5 s poll;
+   * nothing is sent on air.
+   */
+  linkWatchdogSeconds?: number;
   /** Deprecated and ignored (#128): companion firmware rejects SignedPlain sends; DMs always go out as Plain. */
   outboundSignedPlain?: boolean;
   /** Override the node's advertised latitude, decimal degrees (-90..90). Both advertLat and advertLon must be set to apply. */

@@ -500,6 +500,86 @@ describe("monitorMeshcoreProvider", () => {
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
   });
 
+  describe("link watchdog", () => {
+    async function settle(promise: Promise<unknown>): Promise<string> {
+      let state = "pending";
+      promise.then(
+        () => {
+          state = "resolved";
+        },
+        (err) => {
+          state = `rejected:${(err as Error).message}`;
+        },
+      );
+      for (let i = 0; i < 20; i += 1) {
+        await Promise.resolve();
+      }
+      return state;
+    }
+
+    async function startWithFakeClock(config: Record<string, unknown> = {}) {
+      const base = createResolvedAccount();
+      resolveMeshcoreAccountMock.mockReturnValue({ ...base, config: { ...base.config, ...config } });
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+      const handle = createConnection();
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      const abortController = new AbortController();
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        abortSignal: abortController.signal,
+      });
+      monitorPromise.catch(() => undefined);
+      await vi.waitFor(() => {
+        expect(logSpy.mock.calls.some((c) => String(c[0]).includes("connected to MeshCore"))).toBe(true);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return { handle, abortController, monitorPromise, logSpy };
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("rejects after 300 s without any frame from the node", async () => {
+      const { monitorPromise, logSpy } = await startWithFakeClock();
+      vi.advanceTimersByTime(270_000);
+      expect(await settle(monitorPromise)).toBe("pending");
+      vi.advanceTimersByTime(60_000);
+      expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default");
+      expect(logSpy.mock.calls.some((c) => String(c[0]).includes("no data from the node"))).toBe(true);
+    });
+
+    it("rx frames keep the link alive", async () => {
+      const { handle, monitorPromise } = await startWithFakeClock();
+      for (let i = 0; i < 20; i += 1) {
+        vi.advanceTimersByTime(30_000);
+        handle.connection.emit("rx", new Uint8Array([0x00]));
+      }
+      expect(await settle(monitorPromise)).toBe("pending");
+      vi.advanceTimersByTime(330_000);
+      expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
+    });
+
+    it("0 turns it off, and a stop wins", async () => {
+      const { monitorPromise, abortController } = await startWithFakeClock({ linkWatchdogSeconds: 0 });
+      vi.advanceTimersByTime(3_600_000);
+      expect(await settle(monitorPromise)).toBe("pending");
+      abortController.abort();
+      expect(await settle(monitorPromise)).toBe("resolved");
+    });
+
+    it("uses linkWatchdogSeconds from the account", async () => {
+      const { monitorPromise } = await startWithFakeClock({ linkWatchdogSeconds: 90 });
+      vi.advanceTimersByTime(60_000);
+      expect(await settle(monitorPromise)).toBe("pending");
+      vi.advanceTimersByTime(60_000);
+      expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
+    });
+  });
+
   it("strips the 4 leading signature bytes from SignedPlain DMs (txtType=2)", async () => {
     const handle = createConnection();
     handle.contacts = [radioContact()];

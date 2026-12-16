@@ -325,6 +325,7 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `sendRetry` | object | see below | DM delivery-report auto-retry (default **off**). |
 | `durability` | object | see below | Inbound at-least-once delivery across gateway restarts (default **on**). |
 | `logInboundMessageContent` | boolean | `false` | When `true`, inbound log lines include up to 80 chars of text. |
+| `linkWatchdogSeconds` | integer | `300` | Rebuilds the connection when no data at all comes from the node for this many seconds while the socket stays open. The node answers the plugin's local 5 s poll, so a healthy link never stays silent that long. Nothing is sent on air. `0` turns it off, otherwise 60 to 3600. |
 | `advertLat` | number (-90..90) | - | Override the node's advertised latitude. Requires `advertLon` and a difference >1e-5° from current position. |
 | `advertLon` | number (-180..180) | - | Override the node's advertised longitude. Requires `advertLat` and a difference >1e-5° from current position. |
 | `groupMonitorMode` | `"digest" \| "session"` | `"digest"` | How admitted group/broadcast messages (see `groupPolicy`) are handled. `"digest"` appends them to `state/meshcore-group-log.jsonl` without waking an agent session (the default); `"session"` routes each to an agent session like a DM. Groups remain receive-only in both modes. |

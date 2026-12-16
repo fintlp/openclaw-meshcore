@@ -107,6 +107,7 @@ Class: **S** security (who can reach the agent or what it may do), **A** airtime
 | `groupLog.retentionHours`, `groupLog.maxBytes` | `72`, 5 MiB | How long the digest keeps strangers' messages on disk | P |
 | `groupAlerts` | off, no keywords, 6 per hour | Group texts that were logged and contain a keyword go to an alert feed that an owner automation forwards to the owner's chat. Nothing on air, no agent turn | P |
 | `logInboundMessageContent` | `false` | Puts up to 80 characters of message text into the gateway log | P |
+| `linkWatchdogSeconds` | `300` | Reconnects when the node sends nothing for this long although the connection is open. Local poll only, nothing on air. `0` turns it off | - |
 | `durability` | on | Keeps pending messages across restarts. `enabled: false` can lose messages; delete the `.sqlite` files to drop the kept copy | P |
 | `contactBookMaxEntries` | `500` | Cap on the stored contact book of other people's nodes | P |
 | `transport`, `host`, `port`, `channels` | `"tcp"`, port 5000 | How the gateway reaches the node (TCP is the only transport), and which channel slots it listens on. A wrong value takes the channel down | C |
@@ -171,6 +172,7 @@ MeshCore DMs are always encrypted by the node; there is no channel-key fallback.
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
+| The log shows "no data from the node for N s although the connection is open; reconnecting" | The node stopped answering over an open connection. The link watchdog (`linkWatchdogSeconds`, default 300) rebuilds the connection; the host restarts the channel a few seconds later | Usually nothing to do. If it repeats, check the node's WiFi and power, and that no second companion client uses the same node |
 | Connects, then drops; handshakes stall | Another companion client (phone app, second gateway) holds the node | Disconnect the other client; the plugin reconnects |
 | A peer's DMs never arrive | Firmware drops DMs from senders not in the node's contact list | Enable auto-add contacts on the node or add the peer in the MeshCore app |
 | Node that used to work looks dead | Dead battery or power, or an IoT VLAN with client isolation | Check the device physically; probe from the same VLAN |

@@ -78,6 +78,7 @@ import { formatMeshcoreEndpoint } from "./transport.js";
 import { getMeshcoreRuntime } from "./runtime.js";
 import { sendMessageMeshcore } from "./send.js";
 import { SessionSendRateLimitExceededError } from "./session-rate-limit.js";
+import { resolveLinkWatchdogMs, startLinkWatchdog } from "./link-watchdog.js";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
 
@@ -920,7 +921,39 @@ export function monitorMeshcoreProvider(
     // frame. Forward that as transport activity so the watchdog sees the
     // truth: the socket is alive, just silent (issue #3 — 90.5% of observed
     // restarts landed on exactly 2100.000s, a watchdog artifact, not a drop).
+    // Link watchdog: the 5 s poll below is answered by the node over the same
+    // connection, so a healthy link is never silent for long. A connection
+    // that stays open while the node sends nothing (seen once on the
+    // Meshtastic side for 32 min, no socket error) ends the lifecycle after
+    // linkWatchdogSeconds, and the host reconnects. Stopped by doCleanup().
+    const linkWatchdogMs = resolveLinkWatchdogMs(account.config.linkWatchdogSeconds);
+    const linkWatchdog = startLinkWatchdog({
+      timeoutMs: linkWatchdogMs,
+      onSilent: (silentMs) => {
+        if (settled || opts.abortSignal?.aborted) {
+          return;
+        }
+        const seconds = Math.round(silentMs / 1_000);
+        console.log(
+          `[${account.accountId}] meshcore: no data from the node for ${seconds} s although the connection is open; reconnecting (linkWatchdogSeconds ${linkWatchdogMs / 1_000})`,
+        );
+        const now = Date.now();
+        updateNodeStatusOps(
+          { connectionState: "disconnected", since: toIso(now) },
+          account.accountId,
+        );
+        opts.statusSink?.({
+          connected: false,
+          lastError: `link silent for ${seconds} s`,
+          lastEventAt: now,
+        });
+        doCleanup();
+        rejectMonitor?.(new Error(`MeshCore link silent for ${seconds} s`));
+      },
+    });
+    unsubscribers.push(linkWatchdog.stop);
     const onRx = () => {
+      linkWatchdog.touch();
       opts.statusSink?.({ lastTransportActivityAt: Date.now() });
     };
     const guardedOnRx = guardListener("rx", onRx);

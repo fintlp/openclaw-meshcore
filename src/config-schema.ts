@@ -154,6 +154,7 @@ const MeshcoreAccountSchemaBase = z
       .strict()
       .optional(),
     logInboundMessageContent: z.boolean().optional(),
+    linkWatchdogSeconds: z.union([z.literal(0), z.number().int().min(60).max(3_600)]).optional(),
     outboundSignedPlain: z.boolean().optional().default(false),
     advertOnConnect: z.boolean().optional().default(false),
     advertIntervalHours: z.number().min(0).optional().default(0).transform((value) => {

@@ -10,6 +10,7 @@ canonical source for that text.
 
 Fixed
 
+- A connection that stays open while the node sends nothing is now noticed within minutes instead of after the host's 30 minute stale-socket check. A link watchdog ends the connection when no data at all has come from the node for 300 seconds, and the host reconnects. The node answers the plugin's local 5 s poll, which never goes on air, so a healthy link is never that quiet. New setting `linkWatchdogSeconds` (default 300, 0 = off, 60 to 3600). Port of the openclaw-meshtastic link watchdog; on MeshCore no silent link has been seen so far.
 - Inbound turn budget: when the account cap was reached, every refused message remembered its sender id for the log throttle and never let it go, so a flood of messages with made-up sender ids grew the gateway's memory until a restart, and each new id wrote a log line. Account-cap drops are now logged once per account and window and keep no per-sender state; only admitted senders are tracked (at most 1,000 per account, as before). Present since 2026.12.4. Found by the ClawHub security scan of openclaw-meshtastic 2026.12.7. Same fix as openclaw-meshtastic.
 
 ## 2026.12.7 - 2026-12-16
