@@ -680,6 +680,7 @@ export function monitorMeshcoreProvider(
       getContacts: async () => handle.connection.getContacts(),
       rememberContact,
       accountId: account.accountId,
+      contactBookMaxEntries: account.config.contactBookMaxEntries,
       log: (message) => logger.info(message),
       debugLog: (message) => {
         if (core.logging.shouldLogVerbose()) {
@@ -1030,12 +1031,25 @@ export function monitorMeshcoreProvider(
     unsubscribers.push(() => handle.connection.off(Constants.PushCodes.SendConfirmed, guardedOnSendConfirmed));
 
     // Periodically drain any queued messages (firmware may emit MsgWaiting push).
+    // Never more than one poll at a time: meshcore.js waits for the answer
+    // without a timeout and does not tie an answer to its request, so further
+    // polls on a node that stopped answering would each keep listeners and a
+    // pending promise, and one answer would release all of them at once into a
+    // burst of new requests. A node that never answers is left to the idle
+    // transport watchdog and the reconnect, which start a fresh poll loop.
+    let pollPending = false;
     const pollTimer = setInterval(() => {
+      if (pollPending) {
+        return;
+      }
+      pollPending = true;
       void (async () => {
         try {
           await handle.connection.getWaitingMessages();
         } catch {
           // Best-effort polling.
+        } finally {
+          pollPending = false;
         }
       })();
     }, 5_000);

@@ -193,6 +193,7 @@ function createConnection() {
     connection: emitter as unknown as {
       on: (event: string | number, listener: (...args: any[]) => void) => unknown;
       off: (event: string | number, listener: (...args: any[]) => void) => unknown;
+      once: (event: string | number, listener: (...args: any[]) => void) => unknown;
       emit: (event: string | number, ...args: unknown[]) => boolean;
       getContacts: ReturnType<typeof vi.fn>;
       getWaitingMessages: () => Promise<unknown[]>;
@@ -1127,6 +1128,99 @@ describe("monitorMeshcoreProvider", () => {
 
     handle.connection.emit("disconnected");
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+  });
+
+  it("delayed contact sync keeps the contact book at contactBookMaxEntries", async () => {
+    const maxEntries = 3;
+    const keyFor = (n: number) => hexToBytes("c0ffee" + n.toString(16).padStart(2, "0") + "00".repeat(28));
+    for (let n = 0; n < maxEntries; n++) {
+      rememberContact({ publicKey: keyFor(n), advName: `Known${n}`, lastAdvert: 1_700_000_000 + n }, "default", maxEntries);
+    }
+    expect(getContactBookEntries("default")).toHaveLength(maxEntries);
+
+    const handle = createConnection();
+    // The node returns twice as many contacts as the cap allows.
+    handle.connection.getContacts.mockResolvedValue(
+      Array.from({ length: maxEntries * 2 }, (_, i) => ({
+        publicKey: keyFor(0x40 + i),
+        advName: `Node${i}`,
+        lastAdvert: 1_700_001_000 + i,
+      })),
+    );
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    resolveMeshcoreAccountMock.mockReturnValue(
+      createResolvedAccount({
+        config: { ...createResolvedAccount().config, contactBookMaxEntries: maxEntries },
+      } as Partial<ReturnType<typeof createResolvedAccount>>),
+    );
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // Run the real sync with exactly the deps the monitor wired into the
+    // delayed (throttled) sync.
+    const { createThrottledContactSync } = await import("./contact-sync.js");
+    const throttledDeps = vi.mocked(createThrottledContactSync).mock.calls.at(-1)?.[0];
+    expect(throttledDeps).toBeDefined();
+    const actualSync = await vi.importActual<typeof import("./contact-sync.js")>("./contact-sync.js");
+    await actualSync.syncContactsFromNode(throttledDeps!);
+
+    expect(handle.connection.getContacts).toHaveBeenCalled();
+    expect(getContactBookEntries("default")).toHaveLength(maxEntries);
+
+    abortController.abort();
+    await monitorPromise;
+  });
+
+  it("never starts a waiting-messages poll while one is still pending", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    // Like meshcore.js: each request adds listeners on the shared connection
+    // emitter and waits without a timeout; an answer is not tied to a request,
+    // it resolves every poll that is waiting at that moment.
+    const NO_MORE_MESSAGES = "test-no-more-messages";
+    const poll = vi.fn(
+      () =>
+        new Promise<unknown[]>((resolve) => {
+          handle.connection.once(NO_MORE_MESSAGES, () => resolve([]));
+        }),
+    );
+    handle.connection.getWaitingMessages = poll;
+    const pendingListeners = () =>
+      (handle.connection as unknown as EventEmitter).listenerCount(NO_MORE_MESSAGES);
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(pendingListeners()).toBe(1);
+    // The node stays silent for 10 minutes: no further request, no new listeners.
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(pendingListeners()).toBe(1);
+    // One answer frees the single pending poll; no burst of requests follows.
+    handle.connection.emit(NO_MORE_MESSAGES);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pendingListeners()).toBe(0);
+    expect(poll).toHaveBeenCalledTimes(1);
+    // Back to one poll per 5-second tick.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    expect(pendingListeners()).toBe(1);
+    handle.connection.emit(NO_MORE_MESSAGES);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(3);
+    abortController.abort();
+    await monitorPromise;
+    vi.useRealTimers();
   });
 
   it("0x80 push does not schedule a contact sync when stored metadata is complete", async () => {

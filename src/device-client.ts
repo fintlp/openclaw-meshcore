@@ -2,6 +2,8 @@ import { Constants, TCPConnection } from "@liamcottle/meshcore.js";
 import { setAccountRadio } from "./airtime-budget.js";
 import { meshcoreRadioFromSelfInfo } from "./lora-radio.js";
 import {
+  batchContactBookChanges,
+  flushContactBookWrites,
   rememberContact,
   rememberSelfInfo,
   resolveContactPubkeyByPrefix,
@@ -682,6 +684,9 @@ export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Pro
 }
 
 export async function disconnectMeshcoreDevice(accountId: string): Promise<void> {
+  // Channel stop and one-shot CLI connections both end here: write the
+  // contact-book changes that still wait for their write window.
+  flushContactBookWrites();
   const handle = devices.get(accountId);
   if (!handle) {
     return;
@@ -732,13 +737,15 @@ export async function refreshMeshcoreDeviceContacts(params: {
   if (!Array.isArray(raw)) throw new Error("contact sync returned a non-array");
   const contacts = raw.map((row) => normalizeContact(row));
   params.handle.contacts = contacts;
-  for (const contact of contacts) {
-    rememberContact(
-      { ...contact, source: "contact-sync", identityBasis: "firmware-advert-verified" },
-      params.handle.accountId,
-      params.contactBookMaxEntries,
-    );
-  }
+  batchContactBookChanges(() => {
+    for (const contact of contacts) {
+      rememberContact(
+        { ...contact, source: "contact-sync", identityBasis: "firmware-advert-verified" },
+        params.handle.accountId,
+        params.contactBookMaxEntries,
+      );
+    }
+  });
 }
 
 /**

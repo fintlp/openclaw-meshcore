@@ -329,7 +329,7 @@ function ensureLoaded(): void {
 type ContactBookChangeListener = (accountId?: string) => void;
 const changeListeners: ContactBookChangeListener[] = [];
 
-/** @internal Register a callback invoked after each contact-book write. */
+/** @internal Register a callback invoked after each contact-book change (once per batch). */
 export function onContactBookChange(listener: ContactBookChangeListener): () => void {
   changeListeners.push(listener);
   return () => {
@@ -444,8 +444,83 @@ function writeContactsToDisk(): void {
   }
 }
 
-function persistContacts(accountId?: string): void {
+/**
+ * Minimum time between two writes of the contact book file. Every write
+ * rewrites the whole file, so a busy mesh must not cause one per advert. A
+ * change after a quiet period is written at once; changes inside the window
+ * are written together when it ends, or on disconnect
+ * (flushContactBookWrites). The in-memory book is always current.
+ */
+export const CONTACT_BOOK_WRITE_INTERVAL_MS = 10_000;
+let writeWindow: ReturnType<typeof setTimeout> | null = null;
+let writePending = false;
+
+function openWriteWindow(): void {
+  writeWindow = setTimeout(() => {
+    writeWindow = null;
+    if (writePending) {
+      writePending = false;
+      writeContactsToDisk();
+      openWriteWindow();
+    }
+  }, CONTACT_BOOK_WRITE_INTERVAL_MS);
+  // A pending write must not keep a finished CLI process alive.
+  writeWindow.unref?.();
+}
+
+function scheduleContactsWrite(): void {
+  if (writeWindow) {
+    writePending = true;
+    return;
+  }
   writeContactsToDisk();
+  openWriteWindow();
+}
+
+/** Write pending contact-book changes now. No-op when nothing is pending. */
+export function flushContactBookWrites(): void {
+  if (writeWindow) {
+    clearTimeout(writeWindow);
+    writeWindow = null;
+  }
+  if (writePending) {
+    writePending = false;
+    writeContactsToDisk();
+  }
+}
+
+let batchDepth = 0;
+const batchedAccountIds = new Set<string>();
+
+/**
+ * Run a synchronous group of rememberContact calls as one change: one file
+ * write and one change event per account at the end, instead of one each. A
+ * node sync of 350 contacts otherwise blocks the event loop for most of a
+ * second.
+ */
+export function batchContactBookChanges(run: () => void): void {
+  batchDepth += 1;
+  try {
+    run();
+  } finally {
+    batchDepth -= 1;
+    if (batchDepth === 0 && batchedAccountIds.size > 0) {
+      const accountIds = [...batchedAccountIds];
+      batchedAccountIds.clear();
+      scheduleContactsWrite();
+      for (const accountId of accountIds) {
+        emitContactBookChange(accountId);
+      }
+    }
+  }
+}
+
+function persistContacts(accountId: string): void {
+  if (batchDepth > 0) {
+    batchedAccountIds.add(accountId);
+    return;
+  }
+  scheduleContactsWrite();
   emitContactBookChange(accountId);
 }
 
@@ -649,4 +724,11 @@ export function resetContactBookForTests(): void {
   legacyContacts.clear();
   cacheLoaded = false;
   changeListeners.length = 0;
+  if (writeWindow) {
+    clearTimeout(writeWindow);
+    writeWindow = null;
+  }
+  writePending = false;
+  batchDepth = 0;
+  batchedAccountIds.clear();
 }

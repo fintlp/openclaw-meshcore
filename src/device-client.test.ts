@@ -382,6 +382,22 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
     }
   });
 
+  it("writes pending contact-book changes on disconnect", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "meshcore-flush-")), "contacts.json");
+    setContactBookPathForTests(path);
+    resetContactBookForTests();
+    try {
+      rememberContact({ publicKey: new Uint8Array(32).fill(1), advName: "One" }, "acct-flush");
+      rememberContact({ publicKey: new Uint8Array(32).fill(2), advName: "Two" }, "acct-flush");
+      expect(JSON.parse(readFileSync(path, "utf8")).contacts).toHaveLength(1);
+      await disconnectMeshcoreDevice("acct-flush");
+      expect(JSON.parse(readFileSync(path, "utf8")).contacts).toHaveLength(2);
+    } finally {
+      resetContactBookForTests();
+      setContactBookPathForTests(undefined);
+    }
+  });
+
   it("disconnect swallows a throwing close()", async () => {
     const handle = await connectMeshcoreDevice({ accountId: "acct-close-throws", host: "192.0.2.10", port: 5000 });
     handle.connection.close = () => {
