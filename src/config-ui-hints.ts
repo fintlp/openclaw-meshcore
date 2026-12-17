@@ -115,6 +115,10 @@ export const meshcoreChannelConfigUiHints = {
   },
   contactBookMaxEntries: {
     label: "Contact Book Max Entries",
-    help: "Maximum number of entries persisted in the advert contact book (default 500, 0=unbounded). When full, the oldest advert-sourced entry is evicted; contact-sync entries are never evicted.",
+    help: "Maximum number of entries persisted in the advert contact book (default 500, 0=unbounded). When full, the oldest advert-sourced entry is evicted; entries from the node's contact list are not evicted by this cap.",
+  },
+  contactBookExpiryDays: {
+    label: "Contact Book Expiry (days)",
+    help: "Contacts not heard for this many days are removed from the contact book (default 30, 0=never, max 3650). Contacts still in the node's own contact list are kept. Pairing approvals, allowlists and the contact's identity-binding history are kept, and a removed contact comes back with its next advert.",
   },
 } satisfies Record<string, ChannelConfigUiHint>;

@@ -57,7 +57,9 @@ move: issue #21), your agent reads them like any file:
   It is the latest reading only, not a history.
 - `meshcore-advert-contacts.json`: the contact book: every known peer's
   full pubkey, advert name, last-seen timestamp, and advertised GPS
-  position. Persisted across restarts.
+  position. Persisted across restarts. Contacts not heard for
+  `contactBookExpiryDays` (default 30, `0` = never) are removed, unless
+  they are still in the node's own contact list.
 - `meshcore-discovery.json` (default account) or
   `meshcore-discovery.<accountId>.json` (named accounts): the
   agent-readable discovery surface: a summary of every known contact for

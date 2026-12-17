@@ -43,7 +43,7 @@ A reader should skip a line it cannot parse. After a power cut the last line can
 | Setting | Default | Range | Effect |
 |---|---|---|---|
 | `groupLog.retentionHours` | `72` | 1 to 8760 | Entries older than this are dropped |
-| `groupLog.maxBytes` | `5242880` (5 MiB) | 65536 to 104857600 | When the file is larger, the oldest entries are dropped until it fits |
+| `groupLog.maxBytes` | `5242880` (5 MiB) | 65536 to 104857600 | When the file is larger, the oldest entries are dropped until it is at 90% of this size |
 
 New messages are appended to the end of the file. Cleanup runs when the channel starts, at most every 10 minutes after that, and at once when the file grows past `maxBytes`. Cleanup writes a temporary file and renames it over the log, so a crash never leaves a half-written log. Between cleanup passes the file can briefly hold entries a few minutes past the retention window.
 
