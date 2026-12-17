@@ -1,6 +1,7 @@
 import { airtimeBudgetMs, airtimeUsedMs, getNodeAirtime, resolveAirtimeBudget, type AirtimeBudgetConfig } from "./airtime-budget.js";
 import { getContactBookEntries, type ContactBookEntry } from "./contact-book.js";
-import { readGroupLogEntries } from "./group-log.js";
+import { statSync } from "node:fs";
+import { getGroupLogPath, readGroupLogEntries, type GroupLogEntry } from "./group-log.js";
 import { readNodeStatusSnapshot, type NodeStatusSnapshot } from "./node-status.js";
 import { bytesToHex } from "./protocol.js";
 
@@ -146,16 +147,52 @@ function stationStats(contacts: ContactBookEntry[], selfKey: string | undefined,
   };
 }
 
-function groupLogStats(input: DashboardAccountInput, hours: number, nowMs: number): DashboardAccount["groupLog"] {
+type GroupLogAggregate = Omit<DashboardAccount["groupLog"], "mode" | "retentionHours">;
+
+type GroupLogCacheEntry = { mtimeMs: number; size: number; hours: number; currentHour: number; value: GroupLogAggregate };
+
+/**
+ * Parsed per-hour aggregate, one entry per group log path. Reused while the
+ * file is unchanged (same mtime and size) and the hour bucket and window are
+ * the same, so a pinned widget does not re-read and re-parse the whole log
+ * on every refresh.
+ */
+const groupLogCache = new Map<string, GroupLogCacheEntry>();
+const GROUP_LOG_CACHE_MAX = 32;
+let groupLogReads = 0;
+
+/** @internal */
+export function resetDashboardCacheForTests(): void {
+  groupLogCache.clear();
+  groupLogReads = 0;
+}
+
+/** @internal Number of times the group log was read and parsed. */
+export function dashboardGroupLogReadsForTests(): number {
+  return groupLogReads;
+}
+
+/** A log row is used only if every field the dashboard touches has the right type. */
+function isUsableLogRow(e: unknown): e is GroupLogEntry {
+  if (!e || typeof e !== "object") return false;
+  const r = e as Record<string, unknown>;
+  if (typeof r.ts !== "string" || typeof r.channel !== "string") return false;
+  if (r.name !== undefined && typeof r.name !== "string") return false;
+  if (r.senderPubkeyPrefix !== undefined && typeof r.senderPubkeyPrefix !== "string") return false;
+  return true;
+}
+
+function aggregateGroupLog(rows: unknown[], hours: number, currentHour: number): GroupLogAggregate {
   const perHour = new Array<number>(hours).fill(0);
   const channels = new Map<string, number>();
   const senders = new Map<string, number>();
   let entries = 0;
   let oldest: number | undefined;
   let newest: number | undefined;
-  const rows = safe(() => readGroupLogEntries(input.accountId), []);
-  const currentHour = Math.floor(nowMs / 3_600_000);
   for (const e of rows) {
+    if (!isUsableLogRow(e)) {
+      continue;
+    }
     const t = Date.parse(e.ts);
     if (!Number.isFinite(t)) {
       continue;
@@ -174,14 +211,58 @@ function groupLogStats(input: DashboardAccountInput, hours: number, nowMs: numbe
   const top = (m: Map<string, number>, n: number) =>
     [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n);
   return {
-    mode: input.groupMonitorMode ?? "digest",
-    retentionHours: input.groupLogRetentionHours ?? 72,
     entries,
     oldest: oldest !== undefined ? new Date(oldest).toISOString() : undefined,
     newest: newest !== undefined ? new Date(newest).toISOString() : undefined,
     perHour,
     perChannel: top(channels, MAX_CHANNELS).map(([channel, count]) => ({ channel, count })),
     topSenders: top(senders, TOP_SENDERS).map(([name, count]) => ({ name, count })),
+  };
+}
+
+function cachedGroupLogAggregate(accountId: string, hours: number, nowMs: number): GroupLogAggregate {
+  const currentHour = Math.floor(nowMs / 3_600_000);
+  let path: string;
+  let mtimeMs: number;
+  let size: number;
+  try {
+    path = getGroupLogPath(accountId);
+    const st = statSync(path);
+    mtimeMs = st.mtimeMs;
+    size = st.size;
+  } catch {
+    return aggregateGroupLog([], hours, currentHour);
+  }
+  const hit = groupLogCache.get(path);
+  if (hit && hit.mtimeMs === mtimeMs && hit.size === size && hit.hours === hours && hit.currentHour === currentHour) {
+    return hit.value;
+  }
+  let rows: unknown[] = [];
+  try {
+    groupLogReads += 1;
+    rows = readGroupLogEntries(accountId);
+  } catch {
+    rows = [];
+  }
+  const value = aggregateGroupLog(rows, hours, currentHour);
+  if (!groupLogCache.has(path) && groupLogCache.size >= GROUP_LOG_CACHE_MAX) {
+    groupLogCache.clear();
+  }
+  groupLogCache.set(path, { mtimeMs, size, hours, currentHour, value });
+  return value;
+}
+
+function groupLogStats(input: DashboardAccountInput, hours: number, nowMs: number): DashboardAccount["groupLog"] {
+  const agg = cachedGroupLogAggregate(input.accountId, hours, nowMs);
+  return {
+    mode: input.groupMonitorMode ?? "digest",
+    retentionHours: input.groupLogRetentionHours ?? 72,
+    entries: agg.entries,
+    oldest: agg.oldest,
+    newest: agg.newest,
+    perHour: [...agg.perHour],
+    perChannel: agg.perChannel.map((c) => ({ ...c })),
+    topSenders: agg.topSenders.map((t) => ({ ...t })),
   };
 }
 

@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import type { DashboardAccount, DashboardSnapshot } from "./dashboard.js";
 import { pluginStateDir } from "./state-dir.js";
@@ -157,17 +158,46 @@ export function renderDashboardHtml(snapshot: DashboardSnapshot, title = "MeshCo
 /**
  * Write the report to <stateDir>/reports/<basename>[.<account>].html (mode
  * 0600, replaced atomically, one file per account selection so the folder
- * cannot grow). Returns the path and size.
+ * cannot grow). The caller passes only the id of a configured account. The
+ * temp file has a random name and is created exclusively (never through an
+ * existing file or link); the folder is tightened to 0700. Returns the path
+ * and size.
  */
 export function writeDashboardReport(snapshot: DashboardSnapshot, accountId?: string): { path: string; bytes: number } {
   const html = renderDashboardHtml(snapshot);
   const dir = reportDir();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // best effort: a folder we do not own keeps its mode
+  }
   const safeAccount = accountId ? accountId.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) : "";
   const path = join(dir, `${REPORT_BASENAME}${safeAccount ? `.${safeAccount}` : ""}.html`);
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, html, { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, path);
-  return { path, bytes: Buffer.byteLength(html) };
+  const tmp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  const data = Buffer.from(html, "utf8");
+  let created = false;
+  try {
+    const fd = openSync(tmp, "wx", 0o600);
+    created = true;
+    try {
+      let off = 0;
+      while (off < data.length) {
+        off += writeSync(fd, data, off, data.length - off);
+      }
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, path);
+  } catch (err) {
+    if (created) {
+      try {
+        unlinkSync(tmp);
+      } catch {
+        // already gone
+      }
+    }
+    throw err;
+  }
+  return { path, bytes: data.length };
 }

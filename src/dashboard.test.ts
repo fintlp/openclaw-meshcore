@@ -1,10 +1,16 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rememberContact, resetContactBookForTests, setContactBookPathForTests } from "./contact-book.js";
 import { handleDashboardRequest } from "./dashboard-method.js";
-import { buildDashboardSnapshot, DASHBOARD_MAX_HOURS, resolveDashboardHours } from "./dashboard.js";
+import {
+  buildDashboardSnapshot,
+  dashboardGroupLogReadsForTests,
+  DASHBOARD_MAX_HOURS,
+  resetDashboardCacheForTests,
+  resolveDashboardHours,
+} from "./dashboard.js";
 import { resetGroupLogStateForTests, setGroupLogPathForTests } from "./group-log.js";
 import { resetNodeStatusStateForTests, setNodeStatusPathForTests } from "./node-status.js";
 import { hexToBytes } from "./protocol.js";
@@ -17,6 +23,7 @@ let dir: string;
 const key = (byte: string) => hexToBytes(byte.repeat(32));
 
 beforeEach(() => {
+  resetDashboardCacheForTests();
   dir = mkdtempSync(join(tmpdir(), "meshcore-dashboard-"));
   setContactBookPathForTests(join(dir, "contacts.json"));
   resetContactBookForTests();
@@ -145,23 +152,135 @@ describe("static HTML report", () => {
     expect(html).not.toContain("55".repeat(32));
   });
 
-  it("writes one 0600 file per account selection and replaces it", async () => {
+  it("writes one 0600 file per configured account selection and replaces it", async () => {
     const { setReportDirForTests } = await import("./dashboard-report.js");
     const { handleReportRequest } = await import("./dashboard-method.js");
-    const { readdirSync, statSync } = await import("node:fs");
     setReportDirForTests(join(dir, "reports"));
     try {
-      const cfg = () => ({ channels: { meshcore: { enabled: true, host: "192.0.2.10" } } }) as never;
-      const results: Array<{ ok: boolean; payload?: { path: string } }> = [];
+      const cfg = () =>
+        ({ channels: { meshcore: { enabled: true, host: "192.0.2.10", accounts: { second: { enabled: true, host: "192.0.2.11" } } } } }) as never;
+      const results: Array<{ ok: boolean; payload?: { path: string; bytes: number } }> = [];
       const push = (ok: boolean, payload?: unknown) => results.push({ ok, payload: payload as never });
       handleReportRequest({}, push, cfg, NOW_MS);
-      handleReportRequest({ accountId: "../evil" }, push, cfg, NOW_MS);
+      handleReportRequest({ accountId: "second" }, push, cfg, NOW_MS);
       handleReportRequest({}, push, cfg, NOW_MS);
       expect(results.every((r) => r.ok)).toBe(true);
-      expect(readdirSync(join(dir, "reports")).sort()).toEqual(["meshcore-report.___evil.html", "meshcore-report.html"]);
+      expect(readdirSync(join(dir, "reports")).sort()).toEqual(["meshcore-report.html", "meshcore-report.second.html"]);
       expect(statSync(results[0]!.payload!.path).mode & 0o777).toBe(0o600);
     } finally {
       setReportDirForTests(undefined);
     }
+  });
+
+  it("refuses an unknown accountId and writes nothing", async () => {
+    const { setReportDirForTests } = await import("./dashboard-report.js");
+    const { handleReportRequest } = await import("./dashboard-method.js");
+    setReportDirForTests(join(dir, "reports"));
+    try {
+      const cfg = () => ({ channels: { meshcore: { enabled: true, host: "192.0.2.10" } } }) as never;
+      const results: Array<{ ok: boolean; error?: { code: string } }> = [];
+      const push = (ok: boolean, _payload?: unknown, error?: { code: string; message: string }) => results.push({ ok, error });
+      handleReportRequest({ accountId: "../evil" }, push, cfg, NOW_MS);
+      handleReportRequest({ accountId: "nobody" }, push, cfg, NOW_MS);
+      handleReportRequest({ accountId: 42 }, push, cfg, NOW_MS);
+      expect(results).toHaveLength(3);
+      for (const r of results) {
+        expect(r).toMatchObject({ ok: false, error: { code: "INVALID_REQUEST" } });
+      }
+      let names: string[] = [];
+      try {
+        names = readdirSync(join(dir, "reports"));
+      } catch {
+        names = [];
+      }
+      expect(names).toEqual([]);
+    } finally {
+      setReportDirForTests(undefined);
+    }
+  });
+
+  it("uses a random temp name, never follows a link at the old temp path and tightens the folder", async () => {
+    const { setReportDirForTests, writeDashboardReport } = await import("./dashboard-report.js");
+    const reports = join(dir, "reports");
+    mkdirSync(reports, { mode: 0o755 });
+    chmodSync(reports, 0o755);
+    const victim = join(dir, "victim.txt");
+    writeFileSync(victim, "untouched");
+    symlinkSync(victim, join(reports, "meshcore-report.html.tmp"));
+    setReportDirForTests(reports);
+    try {
+      const snap = buildDashboardSnapshot([{ accountId: ACCT }], { now: NOW_MS });
+      const { path } = writeDashboardReport(snap);
+      writeDashboardReport(snap);
+      expect(readFileSync(victim, "utf8")).toBe("untouched");
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+      expect(statSync(reports).mode & 0o777).toBe(0o700);
+      // only the final file and the planted link; no temp files left behind
+      expect(readdirSync(reports).sort()).toEqual(["meshcore-report.html", "meshcore-report.html.tmp"]);
+    } finally {
+      setReportDirForTests(undefined);
+    }
+  });
+});
+
+describe("dashboard group log robustness and cache", () => {
+  it("skips malformed group log rows instead of failing the snapshot", () => {
+    const lines = [
+      '{"ts": "2026-01-10T12:05:00Z", "channel": "channel:0", "senderPubkeyPrefix": "222222222222", "text": "ok"}',
+      '{"ts": "2026-01-10T12:06:00Z", "channel": "channel:0", "senderPubkeyPrefix": "222222222222", "name": 5, "text": "x"}',
+      '{"ts": "2026-01-10T12:07:00Z", "channel": null, "senderPubkeyPrefix": "222222222222", "text": "x"}',
+      '{"ts": 1767960000000, "channel": "channel:0", "senderPubkeyPrefix": "222222222222", "text": "x"}',
+      '{"ts": "2026-01-10T12:08:00Z", "channel": "channel:0", "senderPubkeyPrefix": 7, "text": "x"}',
+      "null",
+      "42",
+      '"just a string"',
+      "[1, 2]",
+    ];
+    writeFileSync(join(dir, "group.jsonl"), lines.join("\n") + "\n");
+    const a = buildDashboardSnapshot([{ accountId: ACCT }], { now: NOW_MS, hours: 3 }).accounts[0]!;
+    expect(a.groupLog.entries).toBe(1);
+    expect(a.groupLog.perHour).toEqual([0, 0, 1]);
+    expect(a.groupLog.topSenders).toEqual([{ name: "222222222222", count: 1 }]);
+  });
+
+  it("re-reads the group log only when it changed or the hour rolled over", () => {
+    const path = join(dir, "group.jsonl");
+    const row = (ts: string) => JSON.stringify({ ts, channel: "channel:0", senderPubkeyPrefix: "222222222222", text: "t" }) + "\n";
+    writeFileSync(path, row("2026-01-10T12:05:00Z"));
+    const fixed = new Date(NOW_MS - 60_000);
+    utimesSync(path, fixed, fixed);
+    const snap = (now = NOW_MS) => buildDashboardSnapshot([{ accountId: ACCT }], { now, hours: 3 }).accounts[0]!.groupLog;
+    expect(snap().entries).toBe(1);
+    expect(snap().entries).toBe(1);
+    expect(dashboardGroupLogReadsForTests()).toBe(1);
+    // a returned snapshot does not share arrays with the cache
+    snap().perHour[2] = 99;
+    expect(snap().perHour).toEqual([0, 0, 1]);
+    expect(dashboardGroupLogReadsForTests()).toBe(1);
+
+    appendFileSync(path, row("2026-01-10T12:20:00Z"));
+    utimesSync(path, fixed, fixed);
+    expect(snap().entries).toBe(2);
+    expect(dashboardGroupLogReadsForTests()).toBe(2);
+
+    // next hour: same file, new buckets
+    expect(snap(NOW_MS + 3_600_000).perHour).toEqual([0, 2, 0]);
+    expect(dashboardGroupLogReadsForTests()).toBe(3);
+  });
+});
+
+describe("dashboard method registration", () => {
+  it("registers the snapshot with operator.read and the report with operator.write", async () => {
+    const { registerDashboardMethod } = await import("./dashboard-method.js");
+    const { DASHBOARD_METHOD } = await import("./dashboard.js");
+    const { REPORT_METHOD } = await import("./dashboard-report.js");
+    const calls: Array<{ method: string; scope?: string }> = [];
+    registerDashboardMethod({
+      registerGatewayMethod: (method, _handler, opts) => calls.push({ method, scope: opts?.scope }),
+    });
+    expect(calls).toEqual([
+      { method: DASHBOARD_METHOD, scope: "operator.read" },
+      { method: REPORT_METHOD, scope: "operator.write" },
+    ]);
   });
 });

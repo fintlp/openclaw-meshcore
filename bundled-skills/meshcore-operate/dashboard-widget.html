@@ -141,19 +141,29 @@
     }));
   }
 
+  // Only the newest request may render; the next refresh is scheduled after
+  // it settles, so slow answers never pile up or arrive out of order.
+  let seq = 0;
+  let timer = null;
   async function load() {
+    const mine = ++seq;
+    clearTimeout(timer);
     try {
-      last = await openclaw.data.read(BINDING, { hours: 72 });
+      const data = await openclaw.data.read(BINDING, { hours: 72 });
+      if (mine !== seq) return;
+      last = data;
       $("err").textContent = "";
       render();
     } catch (e) {
+      if (mine !== seq) return;
       $("err").textContent = "Could not read the MeshCore feed: " + (e && e.message ? e.message : String(e));
+    } finally {
+      if (mine === seq) timer = setTimeout(load, 60000);
     }
   }
 
   $("acct").addEventListener("change", (e) => { selected = e.target.value; render(); });
-  $("refresh").addEventListener("click", load);
+  $("refresh").addEventListener("click", () => load());
   load();
-  setInterval(load, 60000);
 })();
 </script>

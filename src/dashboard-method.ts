@@ -56,6 +56,9 @@ export function handleDashboardRequest(
 /**
  * Write the static HTML report for chats and email and answer with its path.
  * Reads the same local state as the snapshot; never touches the radio.
+ * An accountId that matches no enabled configured account is refused with
+ * INVALID_REQUEST and nothing is written, so the file name only ever comes
+ * from a configured account and the reports folder cannot grow.
  */
 export function handleReportRequest(
   params: Record<string, unknown> | undefined,
@@ -64,8 +67,21 @@ export function handleReportRequest(
   now = Date.now(),
 ): void {
   try {
-    const accountId = typeof params?.accountId === "string" && params.accountId ? params.accountId : undefined;
-    const snapshot = buildDashboardSnapshot(dashboardAccountsFromConfig(loadConfig()), {
+    const accounts = dashboardAccountsFromConfig(loadConfig());
+    const requested = params?.accountId;
+    let accountId: string | undefined;
+    if (requested !== undefined && requested !== null && requested !== "") {
+      const match = typeof requested === "string" ? accounts.find((a) => a.accountId === requested) : undefined;
+      if (!match) {
+        respond(false, undefined, {
+          code: "INVALID_REQUEST",
+          message: "MeshCore report: unknown or disabled account",
+        });
+        return;
+      }
+      accountId = match.accountId;
+    }
+    const snapshot = buildDashboardSnapshot(accounts, {
       hours: params?.hours,
       accountId,
       now,
