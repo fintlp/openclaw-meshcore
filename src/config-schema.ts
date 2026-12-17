@@ -165,6 +165,7 @@ const MeshcoreAccountSchemaBase = z
     commandRepliesEnabled: z.boolean().optional().default(true),
     commandPingAllowFrom: z.array(z.union([z.string(), z.number()])).optional(),
     contactBookMaxEntries: z.number().int().min(0).optional().default(500),
+    contactBookExpiryDays: z.number().int().min(0).max(3650).optional().default(30),
     durability: z
       .object({
         enabled: z.boolean().optional(),
@@ -202,6 +203,7 @@ const MeshcoreNamedAccountSchemaBase = MeshcoreAccountSchemaBase.extend({
   advertScope: base.advertScope.unwrap(),
   commandRepliesEnabled: base.commandRepliesEnabled.unwrap(),
   contactBookMaxEntries: base.contactBookMaxEntries.unwrap(),
+  contactBookExpiryDays: base.contactBookExpiryDays.unwrap(),
   advertIntervalHours: z.number().min(0).optional().transform((value) => {
     // Same clamp as the root, without the default.
     if (value === undefined || value === 0) return value;

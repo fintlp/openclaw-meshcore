@@ -333,7 +333,8 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `advertOnConnect` | boolean | `false` | Send one self-advert immediately after the node connects. |
 | `advertIntervalHours` | number ≥ 0 | `0` | Hours between scheduled self-adverts while connected. `0` disables scheduled adverts. Values > 0 are clamped to a minimum of 1 hour. |
 | `advertScope` | `"zero-hop" \| "flood"` | `"zero-hop"` | Self-advert scope. `"zero-hop"` reaches only direct-range neighbours; `"flood"` propagates mesh-wide and consumes shared airtime on every relay. |
-| `contactBookMaxEntries` | integer ≥ 0 | `500` | Cap on the persisted advert contact book. When full, the oldest advert-sourced entry is evicted; entries from the node's contact sync are never evicted. `0` means no cap. |
+| `contactBookMaxEntries` | integer ≥ 0 | `500` | Cap on the persisted advert contact book. When full, the oldest advert-sourced entry is evicted; entries from the node's contact sync are not evicted by the cap, only by `contactBookExpiryDays`. `0` means no cap. |
+| `contactBookExpiryDays` | integer 0 to 3650 | `30` | Contacts not heard for this many days are removed from the contact book. Contacts still in the node's own contact list are kept. Pairing approvals, allowlists and the contact's identity-binding history (SignedPlain prefixes) are kept; a removed contact comes back with its next advert. A stored time in the future counts as now. `0` means never. |
 | `name` | string | - | Display name of the account. |
 | `defaultTo` | string | - | Default outbound target. |
 | `accounts` | object | - | Named node connections. Each account inherits the top-level settings and can override them for itself. `durability`, `sessionSendRateLimit`, `inboundTurnBudget`, `airtimeBudget` and `groupLog` merge field by field; any other object set on an account, such as `sendRateLimit`, `sendPacing` or `sendRetry`, replaces the top-level one as a whole. |

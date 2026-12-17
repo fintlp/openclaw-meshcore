@@ -1,4 +1,4 @@
-import { batchContactBookChanges, type ContactBookEntry } from "./contact-book.js";
+import { batchContactBookChanges, expireContacts, type ContactBookEntry } from "./contact-book.js";
 
 export type ContactSyncDeps = {
   getContacts: () => Promise<Array<Record<string, unknown>>>;
@@ -9,6 +9,10 @@ export type ContactSyncDeps = {
   ) => void;
   accountId: string;
   contactBookMaxEntries?: number;
+  /** Remove contacts not heard for this many days after a successful sync. 0 or unset = never. */
+  contactBookExpiryDays?: number;
+  /** The own node's key: never expired, it is not part of its own contact list. */
+  selfPublicKey?: Uint8Array;
   log: (message: string) => void;
   debugLog?: (message: string) => void;
 };
@@ -102,6 +106,19 @@ export async function syncContactsFromNode(deps: ContactSyncDeps): Promise<void>
           },
           deps.accountId,
           deps.contactBookMaxEntries,
+        );
+      }
+      // Only here, after the node's list was read: every contact still on the
+      // node was just refreshed and cannot expire.
+      const expired = expireContacts(
+        deps.accountId,
+        deps.contactBookExpiryDays ?? 0,
+        deps.selfPublicKey,
+      );
+      if (expired > 0) {
+        // console.log: child-logger info lines do not reach gateway.log (#14).
+        console.log(
+          `[${deps.accountId}] meshcore: removed ${expired} contact(s) not heard for ${deps.contactBookExpiryDays} days`,
         );
       }
     });

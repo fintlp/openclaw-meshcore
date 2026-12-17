@@ -849,7 +849,7 @@ describe("contact book", () => {
         rememberContact({ publicKey: key(1), advName: "Other" }, "other-account");
         expect(listener).not.toHaveBeenCalled();
       });
-      expect(listener.mock.calls).toEqual([[accountId], ["other-account"]]);
+      expect(listener.mock.calls.map(([id]) => id)).toEqual([accountId, "other-account"]);
       expect(names()).toHaveLength(51);
     });
 

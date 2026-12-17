@@ -120,6 +120,8 @@ export type MeshcoreAccountConfig = {
   commandPingAllowFrom?: Array<string | number>;
   /** Maximum number of entries in the persisted advert contact book (default 500, 0=unbounded). */
   contactBookMaxEntries?: number;
+  /** Days without hearing a contact after which it is removed from the contact book (default 30, 0=never). */
+  contactBookExpiryDays?: number;
   /** Inbound durability: at-least-once delivery across gateway restarts (#48). */
   durability?: Partial<import("./durability.js").DurabilityConfig>;
 };

@@ -58,6 +58,12 @@ const expectedNewConfig = {
     type: "integer",
     minimum: 0,
   },
+  contactBookExpiryDays: {
+    default: 30,
+    type: "integer",
+    minimum: 0,
+    maximum: 3650,
+  },
 } as const;
 
 type AdvertConfigKey = keyof typeof expectedAdvertConfig;
@@ -317,6 +323,7 @@ function checkNewConfigDrift(manifest: Record<string, unknown>): string[] {
         chunkNumbering: zodParsed.data.chunkNumbering,
         commandRepliesEnabled: zodParsed.data.commandRepliesEnabled,
         contactBookMaxEntries: zodParsed.data.contactBookMaxEntries,
+        contactBookExpiryDays: zodParsed.data.contactBookExpiryDays,
       }
     : undefined;
   if (!zodDefaults) {

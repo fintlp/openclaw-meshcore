@@ -7,6 +7,7 @@ import { buildInboundMessage, monitorMeshcoreProvider, resetPositionResyncStateF
 import { setGroupAlertFeedPathForTests } from "./group-alerts.js";
 import { resolvePubkeyFromDmPrefix } from "./identity-binding.js";
 import {
+  DEFAULT_CONTACT_BOOK_EXPIRY_DAYS,
   getContactBookEntries,
   getContactByPubkey,
   POSITION_RESYNC_AFTER_MS,
@@ -1128,6 +1129,83 @@ describe("monitorMeshcoreProvider", () => {
 
     handle.connection.emit("disconnected");
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+  });
+
+  it("re-reads the node's contact list once a day so old contacts can expire", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const account = createResolvedAccount();
+    resolveMeshcoreAccountMock.mockReturnValue(
+      createResolvedAccount({ config: { ...account.config, contactBookExpiryDays: 45 } }),
+    );
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncContactsFromNodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ contactBookExpiryDays: 45 }),
+    );
+    contactSyncScheduleMock.mockClear();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).toHaveBeenCalledTimes(1);
+    abortController.abort();
+    await monitorPromise;
+    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("falls back to the default contact expiry when the account config has none", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    // createResolvedAccount() carries no contactBookExpiryDays.
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncContactsFromNodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ contactBookExpiryDays: DEFAULT_CONTACT_BOOK_EXPIRY_DAYS }),
+    );
+    contactSyncScheduleMock.mockClear();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).toHaveBeenCalledTimes(1);
+    abortController.abort();
+    await monitorPromise;
+    vi.useRealTimers();
+  });
+
+  it("starts no daily contact re-read when contact expiry is off", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const account = createResolvedAccount();
+    resolveMeshcoreAccountMock.mockReturnValue(
+      createResolvedAccount({ config: { ...account.config, contactBookExpiryDays: 0 } }),
+    );
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncContactsFromNodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ contactBookExpiryDays: 0 }),
+    );
+    contactSyncScheduleMock.mockClear();
+    await vi.advanceTimersByTimeAsync(3 * 24 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).not.toHaveBeenCalled();
+    abortController.abort();
+    await monitorPromise;
+    vi.useRealTimers();
   });
 
   it("delayed contact sync keeps the contact book at contactBookMaxEntries", async () => {

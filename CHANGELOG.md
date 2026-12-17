@@ -8,6 +8,10 @@ canonical source for that text.
 
 ## Unreleased
 
+Added
+
+- Contacts expire: a contact that was not heard for contactBookExpiryDays (new setting, default 30 days, 0 = never) is removed from the stored contact book. Contacts still in the node's own contact list are kept. Pairing approvals, allowlists and the identity-binding history of the contact (the SignedPlain prefixes it used) are kept, and a removed contact comes back with its next advert. Only removal by contactBookMaxEntries still drops that history. Age is the gateway's own time of last hearing; a stored time in the future (wrong clock, or a made-up advert time in old rows) is set back to now, so it cannot keep a contact forever. Rows from before per-account contact books expire the same way. The daily re-read of the node's contact list does not run when the setting is 0. After the update, contacts that are already older than 30 days are removed at the first connect; to keep them, set 0 after installing the update and before the gateway restarts.
+
 Fixes from a stress test with simulated nodes (thousands of senders, long runtimes). No memory leak was found in the monitor, the diagnostics or the station statistics; these are unneeded disk writes and short pauses.
 
 Fixed
