@@ -525,8 +525,11 @@ export function formatSignedPlainLogLine(params: {
 
 /**
  * Subscribe to contact-book changes and evict identity-binding observations
- * when their contact is evicted. This keeps the binding store from growing
- * unbounded when contactBookMaxEntries prunes stale advert contacts.
+ * when their contact is evicted by contactBookMaxEntries. This keeps the
+ * binding store from growing unbounded when the cap prunes stale advert
+ * contacts. Contacts removed by contactBookExpiryDays keep their history: a
+ * contact that comes back after a long silence is checked against the prefix
+ * it used before, not as a stranger.
  */
 let evictionListenerInstalled = false;
 
@@ -538,7 +541,7 @@ export function resetIdentityBindingEvictionListenerForTests(): void {
 export function ensureIdentityBindingEvictionListener(): void {
   if (evictionListenerInstalled) return;
   evictionListenerInstalled = true;
-  onContactBookChange((accountId) => {
+  onContactBookChange((accountId, change) => {
     ensureLoaded();
     if (!accountId) {
       // Without an account hint, evict any contact not present in any account.
@@ -556,14 +559,17 @@ export function ensureIdentityBindingEvictionListener(): void {
       persistObservations();
       return;
     }
+    const capEvictedKeys = change?.capEvictedKeys ?? [];
+    if (capEvictedKeys.length === 0) return;
     const map = observationsByAccount.get(accountId);
     if (!map) return;
-    const entries = getContactBookEntries(accountId);
-    const present = new Set(entries.map((e) => bytesToHex(e.publicKey).toLowerCase()));
+    // A key evicted and added again inside one batch is back in the book.
+    const present = new Set(
+      getContactBookEntries(accountId).map((e) => bytesToHex(e.publicKey).toLowerCase()),
+    );
     let evicted = false;
-    for (const pubkeyHex of Array.from(map.keys())) {
-      if (!present.has(pubkeyHex)) {
-        map.delete(pubkeyHex);
+    for (const pubkeyHex of capEvictedKeys) {
+      if (!present.has(pubkeyHex) && map.delete(pubkeyHex)) {
         evicted = true;
       }
     }

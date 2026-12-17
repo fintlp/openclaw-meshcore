@@ -12,6 +12,7 @@ import { shouldSkipConnectAdvert, startAdvertScheduler } from "./advert-schedule
 import { createAccountStatusSink } from "./channel-api.js";
 import {
   contactHasMissingMetadata,
+  DEFAULT_CONTACT_BOOK_EXPIRY_DAYS,
   getContactBookEntries,
   getContactByPubkey,
   POSITION_RESYNC_AFTER_MS,
@@ -679,12 +680,18 @@ export function monitorMeshcoreProvider(
     // whose contacts are pruned by contactBookMaxEntries.
     ensureIdentityBindingEvictionListener();
 
+    // The schema sets the root default; an account config that did not pass
+    // through it (or a named account without the key) falls back to the same
+    // default here.
+    const contactBookExpiryDays =
+      account.config.contactBookExpiryDays ?? DEFAULT_CONTACT_BOOK_EXPIRY_DAYS;
+
     const contactSync = createThrottledContactSync({
       getContacts: async () => handle.connection.getContacts(),
       rememberContact,
       accountId: account.accountId,
       contactBookMaxEntries: account.config.contactBookMaxEntries,
-      contactBookExpiryDays: account.config.contactBookExpiryDays,
+      contactBookExpiryDays,
       selfPublicKey: handle.selfInfo?.publicKey,
       log: (message) => logger.info(message),
       debugLog: (message) => {
@@ -711,7 +718,9 @@ export function monitorMeshcoreProvider(
         unsubscribe();
       }
       clearInterval(pollTimer);
-      clearInterval(contactExpiryTimer);
+      if (contactExpiryTimer) {
+        clearInterval(contactExpiryTimer);
+      }
       void disconnectMeshcoreDevice(account.accountId);
     };
 
@@ -1063,7 +1072,11 @@ export function monitorMeshcoreProvider(
     // Contacts expire after a sync of the node's contact list. Connects and
     // adverts already trigger one; this covers a long quiet connection. Local
     // companion frames only, nothing on air.
-    const contactExpiryTimer = setInterval(() => contactSync.schedule(), CONTACT_EXPIRY_SYNC_MS);
+    // Not needed when expiry is off (0).
+    const contactExpiryTimer =
+      contactBookExpiryDays > 0
+        ? setInterval(() => contactSync.schedule(), CONTACT_EXPIRY_SYNC_MS)
+        : undefined;
 
     // Node radio stats feed the measured airtime ceiling (no airtime cost);
     // every 5 min the node's core/radio/packet counters go into the status file
@@ -1090,7 +1103,7 @@ export function monitorMeshcoreProvider(
       rememberContact,
       accountId: account.accountId,
       contactBookMaxEntries: account.config.contactBookMaxEntries,
-      contactBookExpiryDays: account.config.contactBookExpiryDays,
+      contactBookExpiryDays,
       selfPublicKey: handle.selfInfo?.publicKey,
       log: (message) => logger.info(message),
       debugLog: (message) => {

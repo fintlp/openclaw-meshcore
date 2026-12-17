@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   getContactBookEntries,
   rememberContact,
   resetContactBookForTests,
+  resolveContactByPrefix,
   setContactBookPathForTests,
 } from "./contact-book.js";
 import {
@@ -132,6 +133,76 @@ describe("contact-list sync", () => {
       await sync({ contactBookExpiryDays: 0 });
       await sync({ contactBookExpiryDays: undefined });
       expect(names()).toEqual(["Old"]);
+    });
+
+    function loadBookFile(rows: Array<Record<string, unknown>>) {
+      const path = join(mkdtempSync(join(tmpdir(), "meshcore-contact-sync-file-")), "contacts.json");
+      writeFileSync(path, JSON.stringify({ version: 2, contacts: rows }));
+      resetContactBookForTests();
+      setContactBookPathForTests(path);
+    }
+    const row = (n: number, fields: Record<string, unknown>) => ({
+      publicKeyHex: bytesToHex(keyOf(n)),
+      type: 1,
+      flags: 0,
+      outPathLen: -1,
+      outPathHex: "00".repeat(64),
+      lastAdvert: 0,
+      advLat: 0,
+      advLon: 0,
+      lastMod: 0,
+      lastHeardAt: 0,
+      source: "advert",
+      identityBasis: "unknown",
+      ...fields,
+    });
+
+    it("does not let a stored time in the future keep a contact forever", async () => {
+      const nowSec = START / 1000;
+      const tenYears = 3650 * 86_400;
+      loadBookFile([
+        row(1, { accountId, advName: "FutureHeard", discoveredAt: nowSec - 100 * 86_400, lastHeardAt: nowSec + tenYears }),
+        row(2, { accountId, advName: "FutureFound", discoveredAt: nowSec + tenYears }),
+        // No discoveredAt: the fallback is the sender's lastAdvert, made up here.
+        row(3, { accountId, advName: "ForgedAdvert", lastAdvert: nowSec + tenYears }),
+      ]);
+      for (const entry of getContactBookEntries(accountId)) {
+        expect(entry.lastHeardAt).toBeLessThanOrEqual(nowSec);
+        expect(entry.discoveredAt).toBeLessThanOrEqual(nowSec);
+      }
+      vi.setSystemTime(START + 29 * DAY);
+      await sync();
+      expect(names()).toEqual(["FutureFound", "FutureHeard", "ForgedAdvert"].sort());
+      vi.setSystemTime(START + 31 * DAY);
+      await sync();
+      expect(names()).toEqual([]);
+    });
+
+    it("sets a future time from a wrong gateway clock back to now before it expires", async () => {
+      // The gateway clock ran ten years ahead when the contact was heard.
+      vi.setSystemTime(START + 3650 * DAY);
+      rememberContact({ publicKey: keyOf(1), advName: "AheadClock" }, accountId);
+      vi.setSystemTime(START);
+      await sync();
+      expect(names()).toEqual(["AheadClock"]);
+      expect(getContactBookEntries(accountId)[0]?.lastHeardAt).toBe(START / 1000);
+      vi.setSystemTime(START + 31 * DAY);
+      await sync();
+      expect(names()).toEqual([]);
+    });
+
+    it("expires legacy rows without an account with the same cutoff", async () => {
+      const nowSec = START / 1000;
+      loadBookFile([
+        row(1, { advName: "LegacyOld", discoveredAt: nowSec - 100 * 86_400, lastHeardAt: nowSec - 100 * 86_400 }),
+        row(2, { advName: "LegacyRecent", discoveredAt: nowSec - 100 * 86_400, lastHeardAt: nowSec - 5 * 86_400 }),
+      ]);
+      const prefixOf = (n: number) => bytesToHex(keyOf(n).slice(0, 6));
+      expect(resolveContactByPrefix(prefixOf(1), accountId)?.advName).toBe("LegacyOld");
+      await sync();
+      expect(resolveContactByPrefix(prefixOf(1), accountId)).toBeUndefined();
+      expect(resolveContactByPrefix(prefixOf(2), accountId)?.advName).toBe("LegacyRecent");
+      expect(getContactBookEntries().map((e) => e.advName)).toEqual(["LegacyRecent"]);
     });
 
     it("leaves other accounts alone", async () => {

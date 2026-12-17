@@ -119,6 +119,6 @@ export const meshcoreChannelConfigUiHints = {
   },
   contactBookExpiryDays: {
     label: "Contact Book Expiry (days)",
-    help: "Contacts not heard for this many days are removed from the contact book (default 30, 0=never, max 3650). Contacts still in the node's own contact list are kept. Pairing approvals and allowlists are not affected, and a removed contact comes back with its next advert.",
+    help: "Contacts not heard for this many days are removed from the contact book (default 30, 0=never, max 3650). Contacts still in the node's own contact list are kept. Pairing approvals, allowlists and the contact's identity-binding history are kept, and a removed contact comes back with its next advert.",
   },
 } satisfies Record<string, ChannelConfigUiHint>;
