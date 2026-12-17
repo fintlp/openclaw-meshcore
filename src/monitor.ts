@@ -83,9 +83,6 @@ import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
 
 const CHANNEL_ID = "meshcore" as const;
 
-/** A waiting-messages poll without an answer for this long counts as lost. */
-const WAITING_MESSAGES_POLL_STALE_MS = 30_000;
-
 /** How often a long connection re-reads the node's contact list so old contacts can expire. */
 const CONTACT_EXPIRY_SYNC_MS = 24 * 60 * 60 * 1000;
 
@@ -1040,29 +1037,25 @@ export function monitorMeshcoreProvider(
     unsubscribers.push(() => handle.connection.off(Constants.PushCodes.SendConfirmed, guardedOnSendConfirmed));
 
     // Periodically drain any queued messages (firmware may emit MsgWaiting push).
-    // One poll at a time: meshcore.js waits for the answer without a timeout, so
-    // on a node that stopped answering every further poll would stay pending with
-    // its listeners, and all of them would ask again at once when it comes back.
-    // A poll without an answer for WAITING_MESSAGES_POLL_STALE_MS counts as lost.
-    let pollStartedAt: number | undefined;
+    // Never more than one poll at a time: meshcore.js waits for the answer
+    // without a timeout and does not tie an answer to its request, so further
+    // polls on a node that stopped answering would each keep listeners and a
+    // pending promise, and one answer would release all of them at once into a
+    // burst of new requests. A node that never answers is left to the idle
+    // transport watchdog and the reconnect, which start a fresh poll loop.
+    let pollPending = false;
     const pollTimer = setInterval(() => {
-      const startedAt = performance.now();
-      if (
-        pollStartedAt !== undefined &&
-        startedAt - pollStartedAt < WAITING_MESSAGES_POLL_STALE_MS
-      ) {
+      if (pollPending) {
         return;
       }
-      pollStartedAt = startedAt;
+      pollPending = true;
       void (async () => {
         try {
           await handle.connection.getWaitingMessages();
         } catch {
           // Best-effort polling.
         } finally {
-          if (pollStartedAt === startedAt) {
-            pollStartedAt = undefined;
-          }
+          pollPending = false;
         }
       })();
     }, 5_000);
