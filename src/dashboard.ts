@@ -1,5 +1,5 @@
 import { airtimeBudgetMs, airtimeUsedMs, getNodeAirtime, resolveAirtimeBudget, type AirtimeBudgetConfig } from "./airtime-budget.js";
-import { getContactBookEntries, type ContactBookEntry } from "./contact-book.js";
+import { advertAge, getContactBookEntries, type ContactBookEntry } from "./contact-book.js";
 import { statSync } from "node:fs";
 import { getGroupLogPath, readGroupLogEntries, type GroupLogEntry } from "./group-log.js";
 import { readNodeStatusSnapshot, type NodeStatusSnapshot } from "./node-status.js";
@@ -45,6 +45,7 @@ export type DashboardNodeRow = {
   name: string;
   role: string;
   self: boolean;
+  /** Last advert (station clock, epoch s; 0 = unknown or implausible). */
   lastHeard: number;
   /** Hops on the stored path; undefined when the node is reached by flood. */
   hopsAway?: number;
@@ -127,7 +128,13 @@ function hopsOf(entry: ContactBookEntry): number | undefined {
 
 function stationStats(contacts: ContactBookEntry[], selfKey: string | undefined, nowS: number): DashboardAccount["stations"] {
   const others = contacts.filter((c) => bytesToHex(c.publicKey).toLowerCase() !== selfKey);
-  const recent = others.filter((c) => c.lastHeardAt > 0 && nowS - c.lastHeardAt <= DAY_S);
+  // "Heard" = advertised, by the station's own advert time (advertAge):
+  // lastHeardAt is re-stamped for every contact on each contact sync.
+  const advertisedWithin = (c: ContactBookEntry, s: number) => {
+    const at = advertAge(c, nowS);
+    return at > 0 && nowS - at <= s;
+  };
+  const recent = others.filter((c) => advertisedWithin(c, DAY_S));
   const byRole: Record<string, number> = {};
   const byHops: Record<string, number> = {};
   for (const c of recent) {
@@ -139,7 +146,7 @@ function stationStats(contacts: ContactBookEntry[], selfKey: string | undefined,
   }
   return {
     total: others.length,
-    heard1h: others.filter((c) => c.lastHeardAt > 0 && nowS - c.lastHeardAt <= HOUR_S).length,
+    heard1h: others.filter((c) => advertisedWithin(c, HOUR_S)).length,
     heard24h: recent.length,
     withPosition: others.filter((c) => c.advLat !== 0 || c.advLon !== 0).length,
     byRole24h: byRole,
@@ -294,7 +301,7 @@ export function buildDashboardAccount(input: DashboardAccountInput, hours: numbe
   const status = safe(() => readNodeStatusSnapshot(input.accountId), undefined);
   const selfKey = status?.pubkey?.toLowerCase();
   const contacts = safe(() => getContactBookEntries(input.accountId), []);
-  const sorted = [...contacts].sort((a, b) => b.lastHeardAt - a.lastHeardAt);
+  const sorted = [...contacts].sort((a, b) => advertAge(b, nowS) - advertAge(a, nowS));
   const account: DashboardAccount = {
     accountId: input.accountId,
     selfId: selfKey ? selfKey.slice(0, 12) : null,
@@ -307,7 +314,7 @@ export function buildDashboardAccount(input: DashboardAccountInput, hours: numbe
         name: c.advName || prefixOf(c),
         role: CONTACT_TYPES[c.type] ?? "unknown",
         self: bytesToHex(c.publicKey).toLowerCase() === selfKey,
-        lastHeard: c.lastHeardAt,
+        lastHeard: advertAge(c, nowS),
       };
       const hops = hopsOf(c);
       if (hops !== undefined) row.hopsAway = hops;

@@ -827,3 +827,21 @@ export function resetContactBookForTests(): void {
   batchedAccountIds.clear();
   batchedCapEvictions.clear();
 }
+
+/**
+ * When a station last advertised, in epoch seconds, for "heard recently"
+ * counts and ages. 0 = unknown.
+ *
+ * lastHeardAt is NOT a heard signal: every contact sync re-stamps it for every
+ * contact on the node (it is the expiry clock). lastAdvert is the station's
+ * own advert time, so a station with an unset or wrong clock is left out
+ * (undercount, never overcount). A time up to 5 minutes ahead is taken as
+ * now; further ahead is treated as unknown.
+ */
+export const ADVERT_FUTURE_SLACK_S = 300;
+
+export function advertAge(entry: { lastAdvert: number }, nowSeconds: number): number {
+  const t = entry.lastAdvert;
+  if (!Number.isFinite(t) || t <= 0 || t > nowSeconds + ADVERT_FUTURE_SLACK_S) return 0;
+  return Math.min(t, nowSeconds);
+}
