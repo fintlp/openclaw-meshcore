@@ -52,6 +52,7 @@ describe("host-materialized config (OpenClaw fills schema defaults)", () => {
         sendRetry: { enabled: true },
         advertScope: "flood",
         contactBookMaxEntries: 50,
+        contactBookExpiryDays: 7,
         accounts: { ops: { host: "192.0.2.11" } },
       },
       "ops",
@@ -64,6 +65,7 @@ describe("host-materialized config (OpenClaw fills schema defaults)", () => {
     expect(account.config.sendRetry?.enabled).toBe(true);
     expect(account.config.advertScope).toBe("flood");
     expect(account.config.contactBookMaxEntries).toBe(50);
+    expect(account.config.contactBookExpiryDays).toBe(7);
   });
 
   it("an explicit account value still wins, and an unset root still yields the safe default", async () => {
@@ -74,5 +76,6 @@ describe("host-materialized config (OpenClaw fills schema defaults)", () => {
     expect(account.config.groupMonitorMode).toBe("session");
     expect(account.config.dmPolicy).toBe("pairing");
     expect(account.config.groupPolicy).toBe("disabled");
+    expect(account.config.contactBookExpiryDays).toBe(30);
   });
 });

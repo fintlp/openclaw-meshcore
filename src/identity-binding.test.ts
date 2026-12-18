@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,9 @@ import {
 } from "./identity-binding.js";
 import { hexToBytes } from "./protocol.js";
 import {
+  batchContactBookChanges,
+  expireContacts,
+  getContactBookEntries,
   rememberContact,
   resetContactBookForTests,
   setContactBookPathForTests,
@@ -725,6 +728,63 @@ describe("identity binding", () => {
       const hexB = bytesToHex(pubkeyB).toLowerCase();
       expect(raw.observations[accountId][hexA]).toBeUndefined();
       expect(raw.observations[accountId][hexB]).toBeUndefined();
+    });
+  });
+
+  describe("contact expiry and identity-binding history", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("keeps the observations of a contact removed by contactBookExpiryDays", () => {
+      ensureIdentityBindingEvictionListener();
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      const otherKey = hexToBytes(
+        "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      );
+      rememberContact({ publicKey: samplePublicKey, advName: "A", lastAdvert: 1000 }, accountId);
+      for (let i = 0; i < 3; i++) {
+        recordPrefixObservation({
+          publicKey: samplePublicKey,
+          senderPrefixHex: last4,
+          prefixMatch: "pubkey-last4",
+          accountId,
+        });
+      }
+      expect(readPrefixConsistency(samplePublicKey, accountId)).toBe("pubkey-last4");
+
+      vi.setSystemTime(new Date("2026-02-15T00:00:00Z"));
+      expect(expireContacts(accountId, 30)).toBe(1);
+      expect(getContactBookEntries(accountId)).toHaveLength(0);
+      // A later, unrelated change must not sweep the expired contact's history.
+      rememberContact({ publicKey: otherKey, advName: "B", lastAdvert: 2000 }, accountId);
+
+      resetIdentityBindingStateForTests();
+      expect(readPrefixConsistency(samplePublicKey, accountId)).toBe("pubkey-last4");
+      expect(getPrefixObservationsForTests(samplePublicKey, accountId)).toEqual([last4, last4, last4]);
+    });
+  });
+
+  describe("cap eviction inside a contact sync batch", () => {
+    it("still drops the observations of a contact evicted by contactBookMaxEntries", () => {
+      ensureIdentityBindingEvictionListener();
+      const otherKey = hexToBytes(
+        "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      );
+      rememberContact({ publicKey: samplePublicKey, advName: "A", lastAdvert: 1000 }, accountId);
+      recordPrefixObservation({
+        publicKey: samplePublicKey,
+        senderPrefixHex: last4,
+        prefixMatch: "pubkey-last4",
+        accountId,
+      });
+      batchContactBookChanges(() => {
+        rememberContact({ publicKey: otherKey, advName: "B", lastAdvert: 2000 }, accountId, 1);
+      });
+      expect(getContactBookEntries(accountId).map((e) => e.advName)).toEqual(["B"]);
+      resetIdentityBindingStateForTests();
+      expect(getPrefixObservationsForTests(samplePublicKey, accountId)).toEqual([]);
     });
   });
 

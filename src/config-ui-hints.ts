@@ -113,12 +113,20 @@ export const meshcoreChannelConfigUiHints = {
     label: "Command Replies",
     help: "Feature toggle for native replies. Stock prefix-addressed peers are denied by default; only an explicitly full-key-allowlisted !ping compatibility exception remains.",
   },
+  publicStats: {
+    label: "Public Station Stats",
+    help: 'Opt-in (default off). A DM that says exactly "!stats" gets one short line from the plugin, without an agent turn: stations heard in 24 h, node uptime, own TX airtime, battery. No names, keys or positions. Answers unpaired senders too (not when dmPolicy drops them); one reply per sender per 10 min, 3 per account per 10 min, normal send and airtime limits apply.',
+  },
   commandPingAllowFrom: {
     label: "Native Ping Full-Key Allowlist",
     help: "Optional compatibility exception. Canonical !+64-hex entries only; a uniquely mapped, normally admitted sender may receive a separately budgeted !ping reply. Other native commands stay denied.",
   },
   contactBookMaxEntries: {
     label: "Contact Book Max Entries",
-    help: "Maximum number of entries persisted in the advert contact book (default 500, 0=unbounded). When full, the oldest advert-sourced entry is evicted; contact-sync entries are never evicted.",
+    help: "Maximum number of entries persisted in the advert contact book (default 500, 0=unbounded). When full, the oldest advert-sourced entry is evicted; entries from the node's contact list are not evicted by this cap.",
+  },
+  contactBookExpiryDays: {
+    label: "Contact Book Expiry (days)",
+    help: "Contacts not heard for this many days are removed from the contact book (default 30, 0=never, max 3650). Contacts still in the node's own contact list are kept. Pairing approvals, allowlists and the contact's identity-binding history are kept, and a removed contact comes back with its next advert.",
   },
 } satisfies Record<string, ChannelConfigUiHint>;

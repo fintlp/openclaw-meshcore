@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   getContactBookEntries,
   rememberContact,
   resetContactBookForTests,
+  resolveContactByPrefix,
   setContactBookPathForTests,
 } from "./contact-book.js";
 import {
@@ -67,6 +68,150 @@ describe("contact-list sync", () => {
       ...overrides,
     };
   }
+
+  describe("contact expiry", () => {
+    const DAY = 86_400_000;
+    const START = Date.parse("2026-01-01T00:00:00Z");
+    const keyOf = (n: number) => new Uint8Array(32).fill(n);
+    const names = () => getContactBookEntries(accountId).map((e) => e.advName).sort();
+    const sync = (overrides: Record<string, unknown> = {}) =>
+      syncContactsFromNode(makeDeps({ contactBookExpiryDays: 30, ...overrides }) as never);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+      vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("removes a contact only after it was not heard for the configured days", async () => {
+      rememberContact({ publicKey: keyOf(1), advName: "Gone" }, accountId);
+      vi.setSystemTime(START + 30 * DAY);
+      await sync();
+      expect(names()).toEqual(["Gone"]);
+      vi.setSystemTime(START + 30 * DAY + 1_000);
+      await sync();
+      expect(names()).toEqual([]);
+      expect(console.log).toHaveBeenCalledWith(expect.stringContaining("removed 1 contact(s)"));
+    });
+
+    it("keeps contacts that are still on the node, however old their advert is", async () => {
+      const onNode = makeContact(keyOf(1), { advName: "OnNode", lastAdvert: 1 });
+      const getContacts = vi.fn().mockResolvedValue([onNode]);
+      await sync({ getContacts });
+      rememberContact(
+        { publicKey: keyOf(2), advName: "SyncedOnce", source: "contact-sync" },
+        accountId,
+      );
+      vi.setSystemTime(START + 90 * DAY);
+      await sync({ getContacts });
+      expect(names()).toEqual(["OnNode"]);
+    });
+
+    it("measures the age by the gateway clock, not by the sender's advert time", async () => {
+      rememberContact({ publicKey: keyOf(1), advName: "Future", lastAdvert: 4_000_000_000 }, accountId);
+      vi.setSystemTime(START + 20 * DAY);
+      rememberContact({ publicKey: keyOf(2), advName: "WrongClock", lastAdvert: 1 }, accountId);
+      vi.setSystemTime(START + 31 * DAY);
+      await sync();
+      expect(names()).toEqual(["WrongClock"]);
+    });
+
+    it("keeps the own node", async () => {
+      rememberContact({ publicKey: keyOf(9), advName: "Self" }, accountId);
+      vi.setSystemTime(START + 90 * DAY);
+      await sync({ selfPublicKey: keyOf(9) });
+      expect(names()).toEqual(["Self"]);
+    });
+
+    it("removes nothing when the sync fails, or when expiry is off", async () => {
+      rememberContact({ publicKey: keyOf(1), advName: "Old" }, accountId);
+      vi.setSystemTime(START + 900 * DAY);
+      await sync({ getContacts: vi.fn().mockRejectedValue(new Error("no answer")) });
+      await sync({ contactBookExpiryDays: 0 });
+      await sync({ contactBookExpiryDays: undefined });
+      expect(names()).toEqual(["Old"]);
+    });
+
+    function loadBookFile(rows: Array<Record<string, unknown>>) {
+      const path = join(mkdtempSync(join(tmpdir(), "meshcore-contact-sync-file-")), "contacts.json");
+      writeFileSync(path, JSON.stringify({ version: 2, contacts: rows }));
+      resetContactBookForTests();
+      setContactBookPathForTests(path);
+    }
+    const row = (n: number, fields: Record<string, unknown>) => ({
+      publicKeyHex: bytesToHex(keyOf(n)),
+      type: 1,
+      flags: 0,
+      outPathLen: -1,
+      outPathHex: "00".repeat(64),
+      lastAdvert: 0,
+      advLat: 0,
+      advLon: 0,
+      lastMod: 0,
+      lastHeardAt: 0,
+      source: "advert",
+      identityBasis: "unknown",
+      ...fields,
+    });
+
+    it("does not let a stored time in the future keep a contact forever", async () => {
+      const nowSec = START / 1000;
+      const tenYears = 3650 * 86_400;
+      loadBookFile([
+        row(1, { accountId, advName: "FutureHeard", discoveredAt: nowSec - 100 * 86_400, lastHeardAt: nowSec + tenYears }),
+        row(2, { accountId, advName: "FutureFound", discoveredAt: nowSec + tenYears }),
+        // No discoveredAt: the fallback is the sender's lastAdvert, made up here.
+        row(3, { accountId, advName: "ForgedAdvert", lastAdvert: nowSec + tenYears }),
+      ]);
+      for (const entry of getContactBookEntries(accountId)) {
+        expect(entry.lastHeardAt).toBeLessThanOrEqual(nowSec);
+        expect(entry.discoveredAt).toBeLessThanOrEqual(nowSec);
+      }
+      vi.setSystemTime(START + 29 * DAY);
+      await sync();
+      expect(names()).toEqual(["FutureFound", "FutureHeard", "ForgedAdvert"].sort());
+      vi.setSystemTime(START + 31 * DAY);
+      await sync();
+      expect(names()).toEqual([]);
+    });
+
+    it("sets a future time from a wrong gateway clock back to now before it expires", async () => {
+      // The gateway clock ran ten years ahead when the contact was heard.
+      vi.setSystemTime(START + 3650 * DAY);
+      rememberContact({ publicKey: keyOf(1), advName: "AheadClock" }, accountId);
+      vi.setSystemTime(START);
+      await sync();
+      expect(names()).toEqual(["AheadClock"]);
+      expect(getContactBookEntries(accountId)[0]?.lastHeardAt).toBe(START / 1000);
+      vi.setSystemTime(START + 31 * DAY);
+      await sync();
+      expect(names()).toEqual([]);
+    });
+
+    it("expires legacy rows without an account with the same cutoff", async () => {
+      const nowSec = START / 1000;
+      loadBookFile([
+        row(1, { advName: "LegacyOld", discoveredAt: nowSec - 100 * 86_400, lastHeardAt: nowSec - 100 * 86_400 }),
+        row(2, { advName: "LegacyRecent", discoveredAt: nowSec - 100 * 86_400, lastHeardAt: nowSec - 5 * 86_400 }),
+      ]);
+      const prefixOf = (n: number) => bytesToHex(keyOf(n).slice(0, 6));
+      expect(resolveContactByPrefix(prefixOf(1), accountId)?.advName).toBe("LegacyOld");
+      await sync();
+      expect(resolveContactByPrefix(prefixOf(1), accountId)).toBeUndefined();
+      expect(resolveContactByPrefix(prefixOf(2), accountId)?.advName).toBe("LegacyRecent");
+      expect(getContactBookEntries().map((e) => e.advName)).toEqual(["LegacyRecent"]);
+    });
+
+    it("leaves other accounts alone", async () => {
+      rememberContact({ publicKey: keyOf(1), advName: "Other" }, "other-account");
+      vi.setSystemTime(START + 90 * DAY);
+      await sync();
+      expect(getContactBookEntries("other-account")).toHaveLength(1);
+    });
+  });
 
   it("syncs full metadata from getContacts into the contact book", async () => {
     const outPath1 = new Uint8Array(64);

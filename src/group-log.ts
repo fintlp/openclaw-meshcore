@@ -42,11 +42,18 @@ export const DEFAULT_GROUP_LOG_RETENTION_HOURS = 72;
 export const DEFAULT_GROUP_LOG_MAX_BYTES = 5 * 1024 * 1024;
 /** Minimum interval between routine prune passes. An over-cap file is pruned at once. */
 export const GROUP_LOG_PRUNE_INTERVAL_MS = 10 * 60 * 1000;
+/**
+ * An over-cap file is cut back to this share of maxBytes, not to the cap
+ * itself. Cutting to exactly the cap left a full log one message away from the
+ * next cut, so every message re-read and rewrote the whole file (about 20 ms
+ * of blocked event loop and 5 MB of disk writes each at the default cap).
+ */
+export const GROUP_LOG_PRUNE_TARGET = 0.9;
 
 export type GroupLogLimits = {
   /** Drop entries older than this. */
   retentionHours: number;
-  /** Drop the oldest entries until the file is at most this size. */
+  /** Drop the oldest entries when the file grows past this size. */
   maxBytes: number;
 };
 
@@ -100,7 +107,8 @@ function entryTime(line: string): number | undefined {
 
 /**
  * Rewrite the log without entries older than the retention window, then drop
- * the oldest entries until it fits maxBytes. Corrupt lines (for example a torn
+ * the oldest entries if it is over maxBytes (down to GROUP_LOG_PRUNE_TARGET of
+ * the cap, so the next cut is far away). Corrupt lines (for example a torn
  * last line after a power cut) are dropped. Atomic: temp file plus rename.
  */
 export function pruneGroupLogFile(path: string, limits: GroupLogLimits, now = Date.now()): void {
@@ -118,7 +126,9 @@ export function pruneGroupLogFile(path: string, limits: GroupLogLimits, now = Da
   }
   let total = kept.reduce((sum, line) => sum + Buffer.byteLength(line, "utf8") + 1, 0);
   let drop = 0;
-  while (total > limits.maxBytes && drop < kept.length) {
+  const target =
+    total > limits.maxBytes ? Math.floor(limits.maxBytes * GROUP_LOG_PRUNE_TARGET) : limits.maxBytes;
+  while (total > target && drop < kept.length) {
     total -= Buffer.byteLength(kept[drop]!, "utf8") + 1;
     drop += 1;
   }

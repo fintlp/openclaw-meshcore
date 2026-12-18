@@ -332,7 +332,7 @@ export type DmCommandAuthorization = {
 
 const NATIVE_COMMANDS = new Set(["!ping", "!status", "!neighbours", "!rstatus", "!trace"]);
 
-function validatedUniqueFullKey(identity: DmIdentityDecision): string | undefined {
+export function validatedUniqueFullKey(identity: DmIdentityDecision): string | undefined {
   if (identity.status !== "unique") return undefined;
   const fullKey = normalizeFullKeyHex(identity.fullKey);
   // decideDmIdentity always emits lowercase fullKey and the matching nodeId.

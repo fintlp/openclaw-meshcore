@@ -129,6 +129,8 @@ clawhub package moderation-status @fintlp/openclaw-meshcore
 | 2026.12.4 | not run (the step did not exist yet) | MT suspicious: unknown gateway firmware failed open (fixed in 2026.12.5); MC clean |
 | 2026.12.5 | both clean, verdict benign | both clean |
 | 2026.12.6 | both clean, verdict benign | both clean |
+| 2026.12.7 | both clean, verdict benign | MT suspicious: turn budget kept made-up sender ids after account-cap drops (fixed in 2026.12.8); MC not published |
+| 2026.12.8 | both clean, verdict benign | MT clean; MC suspicious: inbound replay check lets a DM through when the durability store fails (fail-open since 2026.10.15, follow-up planned) |
 
 Add a row for every release.
 
