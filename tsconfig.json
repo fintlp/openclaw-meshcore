@@ -8,6 +8,6 @@
     "rootDir": ".",
     "noEmit": true
   },
-  "include": ["./*.ts", "./src/**/*.ts", "./src/**/*.d.ts"],
+  "include": ["./*.ts", "./src/**/*.ts", "./src/**/*.d.ts", "./radio-tests/**/*.ts"],
   "exclude": ["./**/*.test.ts", "./dist/**", "./node_modules/**"]
 }
