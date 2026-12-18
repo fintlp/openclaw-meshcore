@@ -462,6 +462,19 @@
     "logInboundMessageContent": {
       "type": "boolean"
     },
+    "linkWatchdogSeconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "const": 0
+        },
+        {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 3600
+        }
+      ]
+    },
     "outboundSignedPlain": {
       "default": false,
       "type": "boolean"
@@ -1087,6 +1100,19 @@
           },
           "logInboundMessageContent": {
             "type": "boolean"
+          },
+          "linkWatchdogSeconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "integer",
+                "minimum": 60,
+                "maximum": 3600
+              }
+            ]
           },
           "outboundSignedPlain": {
             "default": false,
@@ -1745,6 +1771,19 @@
         },
         "logInboundMessageContent": {
           "type": "boolean"
+        },
+        "linkWatchdogSeconds": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 3600
+            }
+          ]
         },
         "outboundSignedPlain": {
           "type": "boolean"
