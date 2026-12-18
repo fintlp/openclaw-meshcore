@@ -317,7 +317,7 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `outboundSignedPlain` | boolean | `false` | Deprecated and ignored. Companion firmware rejects SignedPlain (`txtType 2`) sends with ERR_CODE_UNSUPPORTED_CMD, so DMs always go out as Plain. `true` only logs a warning. |
 | `commandRepliesEnabled` | boolean | `true` | Feature toggle for plugin-native command replies. It never grants identity, owner, host-command, or native-command authorization. |
 | `commandPingAllowFrom` | array of strings/numbers | `[]` | Sole native-command compatibility exception: canonical full keys eligible for budgeted `!ping` replies after unique identity resolution and normal DM admission. |
-| `publicStats` | boolean | `false` | Opt-in public station stats: a DM that says exactly `!stats` gets one short line from the plugin (stations heard in 24 h, node uptime, own TX airtime, battery), without an agent turn or pairing challenge. See "Opt-in public station stats" below. |
+| `publicStats` | boolean | `false` | Opt-in public station stats: a DM that says exactly `!stats` gets one short line from the plugin (stations that advertised in 24 h, node uptime, own TX airtime, battery), without an agent turn or pairing challenge. See "Opt-in public station stats" below. |
 | `airtimeBudget` | object | on, 9% of 1 h | Caps the bot's LoRa time on air: `enabled`, `dutyCyclePercent` (default 9, EU868 allows 10% for all node traffic), `windowMs` (default 3600000, min 60000). Time on air from the node's SelfInfo radio settings (EU narrow until reported). Persisted across restarts. A message over budget is refused whole with a retry hint. `nodeCeilingPercent` (default 10): measured ceiling from the node's radio stats. `floodWeight` (default 2): charge multiplier for a DM without a known direct path. `dutyCyclePercent` and `nodeCeilingPercent` accept up to 100 and `floodWeight` goes down to 1 to loosen the limits (other regions, licensed operation): a security change, see "Loosening the limits" above |
 | `sendRateLimit` | object | derived from `airtimeBudget` (34 / 10 min on EU narrow, 20 with it off) | Normal DM packet limit (an explicit `maxSends` replaces the derived value) plus the size-aware pairing partition `min(3 × challengePackets, maxSends − 1)` (9 packets for the stock reply). Pairing ceilings remain when the general limiter is disabled. |
 | `sessionSendRateLimit` | object | 10 packets + 1270 UTF-8 bytes / 10 min / producing session | Low-level guard after target identity resolution and before any radio frame (`enabled`, `maxSends`, `maxBytes`, `windowMs`). Named accounts inherit the root; partial overrides deep-merge. No-key sends are account-only; auto-replies retain their route key on 2026.10.5. |
@@ -446,10 +446,10 @@ A recognized blocked native command ends quietly before pairing, durable intake,
 Off by default. With `"publicStats": true`, a DM whose whole text is `!stats` (case and surrounding spaces ignored) gets one short line from the plugin itself, for example:
 
 ```text
-stats heard24h:12 up:2d5h txair:1.0% bat:4.05V
+stats adv24h:12 up:2d5h txair:1.0% bat:4.05V
 ```
 
-Stations heard in the last 24 hours (a count from the contact book, the gateway node excluded), node uptime, the node's own transmit airtime share of the last hour, and battery voltage. Fields without a current value are left out. The reply never contains names, keys, positions or the contact list.
+Stations that advertised in the last 24 hours (a count from the contact book by each station's own advert time, the gateway node and future times excluded), node uptime, the node's own transmit airtime share of the last hour, and battery voltage. Fields without a current value are left out. The reply never contains names, keys, positions or the contact list.
 
 Companion firmware answers a remote telemetry request with battery voltage at most and has no remote status reply, so this gives community members the usual station numbers without a login.
 

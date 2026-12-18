@@ -3,6 +3,8 @@
  * durability store is unavailable (B-49, in step with openclaw-meshtastic's
  * DM replay history).
  *
+ * Covers DMs, group messages and native commands (despite the file name).
+ *
  * The durability store drops duplicate and replayed DMs by their dedupe key.
  * When the store is off (durability.enabled false, or it failed to open) or
  * degraded (a SQLite call failed), its duplicate lookup answers "not found",
@@ -11,6 +13,10 @@
  * path consults it ONLY while the store is unavailable. With a healthy store
  * the store stays the single source of truth, so its redelivery of a failed
  * first attempt is unchanged.
+ *
+ * Recorded before dispatch: while the store is unavailable, a retry after a
+ * failed dispatch is dropped instead of run twice (fail closed). A healthy
+ * store keeps its own redelivery.
  *
  * Bounds: entries live 30 days (the store's retention), at most 10 000 per
  * account and 1 000 per sender; the oldest entry goes first. Memory only: a

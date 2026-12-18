@@ -2,7 +2,7 @@
  * Opt-in public station stats (`publicStats`, default off).
  *
  * A DM whose whole body is exactly "!stats" gets one short, fixed reply from
- * the plugin itself: stations heard in the last 24 hours, node uptime, the
+ * the plugin itself: stations that advertised in the last 24 hours, node uptime, the
  * node's own transmit airtime and its battery voltage. No agent turn, no
  * model, no pairing challenge, no durable row. The reply never contains names,
  * keys, positions or the contact list.
@@ -100,11 +100,20 @@ export function buildPublicStatsReply(accountId: string, nowMs = Date.now()): st
   const selfKey = snapshot?.pubkey?.toLowerCase();
   const nowS = Math.floor(nowMs / 1000);
   try {
-    const heard = getContactBookEntries(accountId).filter((entry) => {
+    // lastHeardAt is refreshed for every contact by the node contact sync,
+    // so it does not mean "heard". lastAdvert is the station's own advert
+    // time (sender clock): count stations that advertised in the last 24 h,
+    // ignoring times in the future.
+    const advertised = getContactBookEntries(accountId).filter((entry) => {
       const key = bytesToHex(entry.publicKey).toLowerCase();
-      return key !== selfKey && entry.lastHeardAt > 0 && nowS - entry.lastHeardAt <= DAY_S;
+      return (
+        key !== selfKey &&
+        entry.lastAdvert > 0 &&
+        entry.lastAdvert <= nowS + 300 &&
+        nowS - entry.lastAdvert <= DAY_S
+      );
     }).length;
-    parts.push(`heard24h:${heard}`);
+    parts.push(`adv24h:${advertised}`);
   } catch {
     // Contact book unavailable: leave the count out rather than guess.
   }

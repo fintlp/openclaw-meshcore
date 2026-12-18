@@ -119,6 +119,9 @@ function createAccount(overrides?: Partial<ResolvedMeshcoreAccount>): ResolvedMe
 }
 
 const TEST_NODE_ID = '!aabbccdd11220000000000000000000000000000000000000000000000000000';
+// Distinct default sender timestamps: two frames built in the same millisecond
+// would otherwise share a dedupe key and hit the replay history.
+let messageSeq = 0;
 function createMessage(overrides?: Partial<MeshcoreInboundMessage>): MeshcoreInboundMessage {
   const senderNodeId = overrides?.senderNodeId ?? TEST_NODE_ID;
   const fullKey = senderNodeId.startsWith("!") ? senderNodeId.slice(1) : "";
@@ -129,7 +132,7 @@ function createMessage(overrides?: Partial<MeshcoreInboundMessage>): MeshcoreInb
     senderNodeId,
     senderName: "TestNode",
     text: "hello",
-    timestamp: Date.now(),
+    timestamp: Date.now() + messageSeq++,
     isGroup: false,
     meshChannel: 0,
     ...(canonical
@@ -1476,7 +1479,7 @@ describe("meshcore inbound behavior", () => {
       });
       for (let n = 0; n < 4; n += 1) {
         await handleMeshcoreInbound({
-          message: createMessage({ text: "!ping" }),
+          message: createMessage({ text: "!ping", timestamp: 1700000000000 + n * 1000 }),
           account,
           config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
           runtime: createRuntimeEnv(),
@@ -2137,7 +2140,7 @@ describe("issue #84 pinning: inbound decision side effects", () => {
     it("answers an unpaired sender's !stats with one line, no pairing and no agent turn", async () => {
       const { sendReply, inboundRun } = await send("!stats", statsAccount());
       expect(sendReply).toHaveBeenCalledTimes(1);
-      expect(String((sendReply.mock.calls[0] as unknown[])[1])).toMatch(/^stats heard24h:\d+/);
+      expect(String((sendReply.mock.calls[0] as unknown[])[1])).toMatch(/^stats adv24h:\d+/);
       expect(upsertPairingRequestMock).not.toHaveBeenCalled();
       expect(inboundRun).not.toHaveBeenCalled();
     });
@@ -2239,7 +2242,7 @@ describe("issue #84 pinning: inbound decision side effects", () => {
     });
     for (let n = 0; n < 4; n += 1) {
       await handleMeshcoreInbound({
-        message: createMessage({ text: "!ping" }),
+        message: createMessage({ text: "!ping", timestamp: 1700000000000 + n * 1000 }),
         account,
         config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
         runtime,
@@ -2283,12 +2286,16 @@ describe("issue #77: inbound group lookups use the host-aware group map", () => 
     } as CoreConfig;
   }
 
+  // Each call is a new on-air frame: a distinct sender timestamp keeps two calls
+  // in one test from matching the replay history (same millisecond).
+  let frameTs = 1700000000000;
   async function run(config: CoreConfig, text = "group hello") {
+    frameTs += 1000;
     const inboundRun = vi.fn(async () => ({ dispatched: true }));
     setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRun) as never);
     const runtime = createRuntimeEnv();
     await handleMeshcoreInbound({
-      message: createMessage({ isGroup: true, target: "channel:0", senderNodeId: "channel:0", text }),
+      message: createMessage({ isGroup: true, target: "channel:0", senderNodeId: "channel:0", text, timestamp: frameTs }),
       account: resolveMeshcoreAccount({ cfg: config, accountId: "ops" }),
       config,
       runtime,

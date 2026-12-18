@@ -122,12 +122,12 @@ export function probeInboundDuplicate(params: {
   // marker must stay pending for the original commandMark, not become a dead
   // dm-identity-no-evidence row that a later mark could write to.
   // B-49: while the store is off or degraded its lookup answers "not found",
-  // so a DM re-sent on air would pass. Fall back to the in-memory history of
-  // DMs that reached dispatch. A healthy store stays the only source of
-  // truth (its redelivery of a failed first attempt is unchanged).
+  // so a frame re-sent on air would pass. Fall back to the in-memory history
+  // of DMs, group messages and native commands that reached dispatch. A
+  // healthy store stays the only source of truth (its redelivery of a failed
+  // first attempt is unchanged).
   if (
     !existingDupe &&
-    !message.isGroup &&
     params.replayOf === undefined &&
     (store === null || store.isDegraded?.() === true) &&
     hasRecentDm({ accountId: params.accountId, dedupeKey })
