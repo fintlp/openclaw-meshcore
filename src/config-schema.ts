@@ -164,6 +164,7 @@ const MeshcoreAccountSchemaBase = z
     advertScope: z.enum(["zero-hop", "flood"]).optional().default("zero-hop"),
     commandRepliesEnabled: z.boolean().optional().default(true),
     commandPingAllowFrom: z.array(z.union([z.string(), z.number()])).optional(),
+    publicStats: z.boolean().optional().default(false),
     contactBookMaxEntries: z.number().int().min(0).optional().default(500),
     contactBookExpiryDays: z.number().int().min(0).max(3650).optional().default(30),
     durability: z
@@ -202,6 +203,7 @@ const MeshcoreNamedAccountSchemaBase = MeshcoreAccountSchemaBase.extend({
   advertOnConnect: base.advertOnConnect.unwrap(),
   advertScope: base.advertScope.unwrap(),
   commandRepliesEnabled: base.commandRepliesEnabled.unwrap(),
+  publicStats: base.publicStats.unwrap(),
   contactBookMaxEntries: base.contactBookMaxEntries.unwrap(),
   contactBookExpiryDays: base.contactBookExpiryDays.unwrap(),
   advertIntervalHours: z.number().min(0).optional().transform((value) => {

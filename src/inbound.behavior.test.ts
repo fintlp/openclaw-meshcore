@@ -24,6 +24,7 @@ import { createDmIdentityEvidence } from "./dm-identity.js";
 import { resetPairingRequestBudgetForTests } from "./pairing-budget.js";
 import { clearSendRateLimitState } from "./rate-limit.js";
 import { chunkTextWithNumbering } from "./send.js";
+import { resetPublicStatsForTests } from "./public-stats.js";
 
 type CommandAuthParams = { ctx: unknown; cfg: unknown; commandAuthorized: boolean };
 type CommandAuthResult = CommandAuthorization;
@@ -243,6 +244,7 @@ describe("meshcore inbound behavior", () => {
     buildMentionRegexesMock.mockReset().mockReturnValue([]);
     matchesMentionPatternsMock.mockReset().mockReturnValue(false);
     resetPairingRequestBudgetForTests();
+    resetPublicStatsForTests();
     clearSendRateLimitState();
     setMeshcoreRuntime(createBaseRuntime() as never);
   });
@@ -2104,6 +2106,96 @@ describe("issue #84 pinning: inbound decision side effects", () => {
     expect(durability.deadLetter.mock.invocationCallOrder[0]).toBeLessThan(
       logMock.mock.invocationCallOrder[securityCall],
     );
+  });
+
+  describe("public stats (publicStats, opt-in)", () => {
+    beforeEach(() => resetPublicStatsForTests());
+    afterEach(() => resetPublicStatsForTests());
+
+    function statsAccount(config: Partial<ResolvedMeshcoreAccount["config"]> = {}): ResolvedMeshcoreAccount {
+      return createAccount({
+        accountId: "public-stats",
+        config: { dmPolicy: "pairing", allowFrom: [], groupPolicy: "disabled", publicStats: true, ...config },
+      });
+    }
+
+    async function send(text: string, account: ResolvedMeshcoreAccount, overrides?: Partial<MeshcoreInboundMessage>) {
+      const inboundRun = vi.fn(async () => ({ dispatched: true }));
+      setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRun) as never);
+      const sendReply = vi.fn(async () => undefined);
+      await handleMeshcoreInbound({
+        message: createMessage({ text, ...overrides }),
+        account,
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        sendReply,
+      });
+      return { sendReply, inboundRun };
+    }
+
+    it("answers an unpaired sender's !stats with one line, no pairing and no agent turn", async () => {
+      const { sendReply, inboundRun } = await send("!stats", statsAccount());
+      expect(sendReply).toHaveBeenCalledTimes(1);
+      expect(String((sendReply.mock.calls[0] as unknown[])[1])).toMatch(/^stats heard24h:\d+/);
+      expect(upsertPairingRequestMock).not.toHaveBeenCalled();
+      expect(inboundRun).not.toHaveBeenCalled();
+    });
+
+    it("answers a paired sender without starting an agent turn", async () => {
+      const { sendReply, inboundRun } = await send(
+        "!stats",
+        statsAccount({ dmPolicy: "allowlist", allowFrom: [TEST_NODE_ID] }),
+      );
+      expect(sendReply).toHaveBeenCalledTimes(1);
+      expect(inboundRun).not.toHaveBeenCalled();
+    });
+
+    it("stays silent on a repeat within the cooldown", async () => {
+      const account = statsAccount();
+      const first = await send("!stats", account);
+      const second = await send("!stats", account);
+      expect(first.sendReply).toHaveBeenCalledTimes(1);
+      expect(second.sendReply).not.toHaveBeenCalled();
+      expect(upsertPairingRequestMock).not.toHaveBeenCalled();
+    });
+
+    it("is off by default: !stats takes the normal pairing path", async () => {
+      const { sendReply } = await send(
+        "!stats",
+        createAccount({ config: { dmPolicy: "pairing", allowFrom: [], groupPolicy: "disabled" } }),
+      );
+      expect(upsertPairingRequestMock).toHaveBeenCalledTimes(1);
+      const texts = sendReply.mock.calls.map((call) => String((call as unknown[])[1]));
+      expect(texts.some((text) => text.startsWith("stats "))).toBe(false);
+    });
+
+    it("respects dmPolicy allowlist: an unknown sender gets nothing", async () => {
+      const { sendReply, inboundRun } = await send("!stats", statsAccount({ dmPolicy: "allowlist" }));
+      expect(sendReply).not.toHaveBeenCalled();
+      expect(upsertPairingRequestMock).not.toHaveBeenCalled();
+      expect(inboundRun).not.toHaveBeenCalled();
+    });
+
+    it("is off when commandRepliesEnabled is false", async () => {
+      const { sendReply } = await send("!stats", statsAccount({ commandRepliesEnabled: false }));
+      const texts = sendReply.mock.calls.map((call) => String((call as unknown[])[1]));
+      expect(texts.some((text) => text.startsWith("stats "))).toBe(false);
+    });
+
+    it("never answers in a group", async () => {
+      const { sendReply } = await send("!stats", statsAccount(), {
+        isGroup: true,
+        target: "channel:0",
+        meshChannel: 0,
+      });
+      expect(sendReply).not.toHaveBeenCalled();
+    });
+
+    it("needs a validated unique identity", async () => {
+      const { sendReply } = await send("!stats", statsAccount(), { dmIdentity: { status: "ambiguous" } });
+      const texts = sendReply.mock.calls.map((call) => String((call as unknown[])[1]));
+      expect(texts.some((text) => text.startsWith("stats "))).toBe(false);
+    });
   });
 
   it("stops a ping-allowlisted but unadmitted sender's !ping before pairing", async () => {

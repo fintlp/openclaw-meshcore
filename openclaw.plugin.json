@@ -639,6 +639,10 @@
               ]
             }
           },
+          "publicStats": {
+            "default": false,
+            "type": "boolean"
+          },
           "contactBookMaxEntries": {
             "default": 500,
             "type": "integer",
@@ -1214,6 +1218,9 @@
                     ]
                   }
                 },
+                "publicStats": {
+                  "type": "boolean"
+                },
                 "contactBookMaxEntries": {
                   "type": "integer",
                   "minimum": 0
@@ -1450,6 +1457,10 @@
         "commandRepliesEnabled": {
           "label": "Command Replies",
           "help": "Feature toggle for native replies. Stock prefix-addressed peers are denied by default; only an explicitly full-key-allowlisted !ping compatibility exception remains."
+        },
+        "publicStats": {
+          "label": "Public Station Stats",
+          "help": "Opt-in (default off). A DM that says exactly \"!stats\" gets one short line from the plugin, without an agent turn: stations heard in 24 h, node uptime, own TX airtime, battery. No names, keys or positions. Answers unpaired senders too (not when dmPolicy drops them); one reply per sender per 10 min, 3 per account per 10 min, normal send and airtime limits apply."
         },
         "commandPingAllowFrom": {
           "label": "Native Ping Full-Key Allowlist",

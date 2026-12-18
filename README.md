@@ -317,6 +317,7 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `outboundSignedPlain` | boolean | `false` | Deprecated and ignored. Companion firmware rejects SignedPlain (`txtType 2`) sends with ERR_CODE_UNSUPPORTED_CMD, so DMs always go out as Plain. `true` only logs a warning. |
 | `commandRepliesEnabled` | boolean | `true` | Feature toggle for plugin-native command replies. It never grants identity, owner, host-command, or native-command authorization. |
 | `commandPingAllowFrom` | array of strings/numbers | `[]` | Sole native-command compatibility exception: canonical full keys eligible for budgeted `!ping` replies after unique identity resolution and normal DM admission. |
+| `publicStats` | boolean | `false` | Opt-in public station stats: a DM that says exactly `!stats` gets one short line from the plugin (stations heard in 24 h, node uptime, own TX airtime, battery), without an agent turn or pairing challenge. See "Opt-in public station stats" below. |
 | `airtimeBudget` | object | on, 9% of 1 h | Caps the bot's LoRa time on air: `enabled`, `dutyCyclePercent` (default 9, EU868 allows 10% for all node traffic), `windowMs` (default 3600000, min 60000). Time on air from the node's SelfInfo radio settings (EU narrow until reported). Persisted across restarts. A message over budget is refused whole with a retry hint. `nodeCeilingPercent` (default 10): measured ceiling from the node's radio stats. `floodWeight` (default 2): charge multiplier for a DM without a known direct path. `dutyCyclePercent` and `nodeCeilingPercent` accept up to 100 and `floodWeight` goes down to 1 to loosen the limits (other regions, licensed operation): a security change, see "Loosening the limits" above |
 | `sendRateLimit` | object | derived from `airtimeBudget` (34 / 10 min on EU narrow, 20 with it off) | Normal DM packet limit (an explicit `maxSends` replaces the derived value) plus the size-aware pairing partition `min(3 × challengePackets, maxSends − 1)` (9 packets for the stock reply). Pairing ceilings remain when the general limiter is disabled. |
 | `sessionSendRateLimit` | object | 10 packets + 1270 UTF-8 bytes / 10 min / producing session | Low-level guard after target identity resolution and before any radio frame (`enabled`, `maxSends`, `maxBytes`, `windowMs`). Named accounts inherit the root; partial overrides deep-merge. No-key sends are account-only; auto-replies retain their route key on 2026.10.5. |
@@ -439,6 +440,28 @@ Group slash commands are plain text. A recognized command without a real mention
 The plugin recognizes the native commands `!ping`, `!status`, `!neighbours`, `!rstatus`, and `!trace`, but **all are default-deny**, including for uniquely mapped and full-key-chat-allowlisted peers. `commandRepliesEnabled` (default `true`) is only a feature toggle: it never confers authorization. There is no config option in this release that re-enables native `!status` or the repeater-ops commands.
 
 A recognized blocked native command ends quietly before pairing, durable intake, a radio reply, or an agent/model turn. Native command marker rows are not replayed after a restart.
+
+### Opt-in public station stats (`!stats`)
+
+Off by default. With `"publicStats": true`, a DM whose whole text is `!stats` (case and surrounding spaces ignored) gets one short line from the plugin itself, for example:
+
+```text
+stats heard24h:12 up:2d5h txair:1.0% bat:4.05V
+```
+
+Stations heard in the last 24 hours (a count from the contact book, the gateway node excluded), node uptime, the node's own transmit airtime share of the last hour, and battery voltage. Fields without a current value are left out. The reply never contains names, keys, positions or the contact list.
+
+Companion firmware answers a remote telemetry request with battery voltage at most and has no remote status reply, so this gives community members the usual station numbers without a login.
+
+Containment:
+
+- No agent turn, no model, no pairing challenge, no durable row, never replayed after a restart. Groups never get an answer.
+- The sender needs a validated unique full-key identity, like any admitted DM.
+- The DM policy still decides who may get an answer: `pairing` and `open` answer unknown senders, `allowlist` answers only allowlisted senders and `disabled` answers nobody.
+- One reply per sender per 10 minutes and 3 replies per account per 10 minutes. Requests over these limits are dropped silently. The reply also goes through the normal account send limit and airtime budget.
+- `commandRepliesEnabled: false` turns it off as well.
+
+It is a security-relevant choice: it lets any node in the node's contact list (or any sender, with auto-add on) learn these four numbers without pairing. Leave it off if that is not wanted.
 
 ### Sole compatibility exception: explicit full-key `!ping`
 

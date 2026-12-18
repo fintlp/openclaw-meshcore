@@ -618,6 +618,10 @@
         ]
       }
     },
+    "publicStats": {
+      "default": false,
+      "type": "boolean"
+    },
     "contactBookMaxEntries": {
       "default": 500,
       "type": "integer",
@@ -1877,6 +1881,9 @@
               }
             ]
           }
+        },
+        "publicStats": {
+          "type": "boolean"
         },
         "contactBookMaxEntries": {
           "type": "integer",
