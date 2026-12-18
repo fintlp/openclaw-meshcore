@@ -118,6 +118,8 @@ export type MeshcoreAccountConfig = {
   commandRepliesEnabled?: boolean;
   /** Optional compatibility exception: only these canonical full keys may receive a budgeted native !ping reply. */
   commandPingAllowFrom?: Array<string | number>;
+  /** Opt-in: answer a DM "!stats" from any uniquely identified sender with one short station-stats line (default false). */
+  publicStats?: boolean;
   /** Maximum number of entries in the persisted advert contact book (default 500, 0=unbounded). */
   contactBookMaxEntries?: number;
   /** Days without hearing a contact after which it is removed from the contact book (default 30, 0=never). */

@@ -109,6 +109,10 @@ export const meshcoreChannelConfigUiHints = {
     label: "Command Replies",
     help: "Feature toggle for native replies. Stock prefix-addressed peers are denied by default; only an explicitly full-key-allowlisted !ping compatibility exception remains.",
   },
+  publicStats: {
+    label: "Public Station Stats",
+    help: 'Opt-in (default off). A DM that says exactly "!stats" gets one short line from the plugin, without an agent turn: stations heard in 24 h, node uptime, own TX airtime, battery. No names, keys or positions. Answers unpaired senders too (not when dmPolicy drops them); one reply per sender per 10 min, 3 per account per 10 min, normal send and airtime limits apply.',
+  },
   commandPingAllowFrom: {
     label: "Native Ping Full-Key Allowlist",
     help: "Optional compatibility exception. Canonical !+64-hex entries only; a uniquely mapped, normally admitted sender may receive a separately budgeted !ping reply. Other native commands stay denied.",

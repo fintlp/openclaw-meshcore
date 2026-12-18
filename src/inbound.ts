@@ -52,7 +52,7 @@ import {
 } from "./inbound-durability.js";
 import { getMeshcoreRuntime } from "./runtime.js";
 import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
-import { validateDmApprovalEntries } from "./dm-identity.js";
+import { validateDmApprovalEntries, validatedUniqueFullKey } from "./dm-identity.js";
 import {
   classifyMeshcoreAdmissionDrop,
   decideMeshcoreDmAdmission,
@@ -66,6 +66,11 @@ import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
 import { buildMeshcoreInboundContextParams } from "./inbound-context.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
+import {
+  buildPublicStatsReply,
+  isPublicStatsRequest,
+  reservePublicStatsReply,
+} from "./public-stats.js";
 import {
   buildMeshcorePairingReplyText,
   countMeshcorePairingReplyPackets,
@@ -475,6 +480,63 @@ export async function handleMeshcoreInbound(params: {
     })
   ) {
     return;
+  }
+
+  // Opt-in public station stats (publicStats, default off): a DM "!stats"
+  // gets one short line from the plugin. No agent turn, no pairing
+  // challenge, no durable row. Needs a validated unique full key, and the DM
+  // policy must not drop the sender (pairing and open answer; allowlist and
+  // disabled stay silent for unknown senders).
+  if (
+    account.config.publicStats === true &&
+    account.config.commandRepliesEnabled !== false &&
+    isPublicStatsRequest(rawBody, message.isGroup)
+  ) {
+    if (params.replayOf !== undefined) {
+      // A stats request is never re-aired after a restart.
+      params.durability?.markDispatched(account.accountId, params.replayOf);
+      return;
+    }
+    const admission = access.ingress.admission;
+    const fullKey = validatedUniqueFullKey(message.dmIdentity ?? { status: "invalid" });
+    if (fullKey && (admission === "dispatch" || admission === "pairing-required")) {
+      const reservation = reservePublicStatsReply({
+        accountId: account.accountId,
+        senderNodeId: message.senderNodeId,
+      });
+      if (!reservation.ok) {
+        logInboundSecurity({
+          runtime,
+          accountId: account.accountId,
+          reason: "public-stats-" + reservation.reason,
+          detail: "fingerprint=" + fingerprintNodeId(message.senderNodeId),
+        });
+        return;
+      }
+      try {
+        await deliverMeshcoreReply({
+          payload: { text: buildPublicStatsReply(account.accountId) },
+          cfg: config,
+          target: message.senderNodeId,
+          accountId: account.accountId,
+          sendReply: params.sendReply,
+          statusSink: params.statusSink,
+        });
+        runtime.log?.(
+          "meshcore: public stats reply account=" + account.accountId +
+            " fingerprint=" + fingerprintNodeId(message.senderNodeId) + " (no agent turn)",
+        );
+      } catch (err) {
+        reservation.release();
+        runtime.log?.(
+          "meshcore: public stats reply not sent account=" + account.accountId +
+            " fingerprint=" + fingerprintNodeId(message.senderNodeId) + ": " + String(err),
+        );
+      }
+      return;
+    }
+    // Not eligible: fall through, so the frame is handled exactly as it
+    // would be without the feature (dropped, paired chat, or pairing).
   }
 
   // A recognized native command is terminal when blocked. It never becomes a
