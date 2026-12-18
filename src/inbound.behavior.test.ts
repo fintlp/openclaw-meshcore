@@ -24,6 +24,7 @@ import { createDmIdentityEvidence } from "./dm-identity.js";
 import { resetPairingRequestBudgetForTests } from "./pairing-budget.js";
 import { clearSendRateLimitState } from "./rate-limit.js";
 import { chunkTextWithNumbering } from "./send.js";
+import { resetRecentDmsForTests } from "./recent-dm.js";
 import { resetPublicStatsForTests } from "./public-stats.js";
 
 type CommandAuthParams = { ctx: unknown; cfg: unknown; commandAuthorized: boolean };
@@ -118,6 +119,9 @@ function createAccount(overrides?: Partial<ResolvedMeshcoreAccount>): ResolvedMe
 }
 
 const TEST_NODE_ID = '!aabbccdd11220000000000000000000000000000000000000000000000000000';
+// Distinct default sender timestamps: two frames built in the same millisecond
+// would otherwise share a dedupe key and hit the replay history.
+let messageSeq = 0;
 function createMessage(overrides?: Partial<MeshcoreInboundMessage>): MeshcoreInboundMessage {
   const senderNodeId = overrides?.senderNodeId ?? TEST_NODE_ID;
   const fullKey = senderNodeId.startsWith("!") ? senderNodeId.slice(1) : "";
@@ -128,7 +132,7 @@ function createMessage(overrides?: Partial<MeshcoreInboundMessage>): MeshcoreInb
     senderNodeId,
     senderName: "TestNode",
     text: "hello",
-    timestamp: Date.now(),
+    timestamp: Date.now() + messageSeq++,
     isGroup: false,
     meshChannel: 0,
     ...(canonical
@@ -357,7 +361,7 @@ describe("meshcore inbound behavior", () => {
     });
     for (let i = 0; i < 4; i++) {
       await handleMeshcoreInbound({
-        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-budget-${i}` }),
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-budget-${i}`, text: `hello ${i}` }),
         account,
         config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
         runtime,
@@ -390,7 +394,7 @@ describe("meshcore inbound behavior", () => {
     });
     for (let i = 0; i < 12; i++) {
       await handleMeshcoreInbound({
-        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-default-budget-${i}` }),
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-default-budget-${i}`, text: `hello ${i}` }),
         account,
         config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
         runtime,
@@ -422,7 +426,7 @@ describe("meshcore inbound behavior", () => {
     });
     for (let i = 0; i < 3; i++) {
       await handleMeshcoreInbound({
-        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-nobudget-${i}` }),
+        message: createMessage({ senderNodeId: sender, target: sender, messageId: `mc-dm-nobudget-${i}`, text: `hello ${i}` }),
         account,
         config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
         runtime: createRuntimeEnv(),
@@ -1475,7 +1479,7 @@ describe("meshcore inbound behavior", () => {
       });
       for (let n = 0; n < 4; n += 1) {
         await handleMeshcoreInbound({
-          message: createMessage({ text: "!ping" }),
+          message: createMessage({ text: "!ping", timestamp: 1700000000000 + n * 1000 }),
           account,
           config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
           runtime: createRuntimeEnv(),
@@ -2136,7 +2140,7 @@ describe("issue #84 pinning: inbound decision side effects", () => {
     it("answers an unpaired sender's !stats with one line, no pairing and no agent turn", async () => {
       const { sendReply, inboundRun } = await send("!stats", statsAccount());
       expect(sendReply).toHaveBeenCalledTimes(1);
-      expect(String((sendReply.mock.calls[0] as unknown[])[1])).toMatch(/^stats heard24h:\d+/);
+      expect(String((sendReply.mock.calls[0] as unknown[])[1])).toMatch(/^stats adv24h:\d+/);
       expect(upsertPairingRequestMock).not.toHaveBeenCalled();
       expect(inboundRun).not.toHaveBeenCalled();
     });
@@ -2238,7 +2242,7 @@ describe("issue #84 pinning: inbound decision side effects", () => {
     });
     for (let n = 0; n < 4; n += 1) {
       await handleMeshcoreInbound({
-        message: createMessage({ text: "!ping" }),
+        message: createMessage({ text: "!ping", timestamp: 1700000000000 + n * 1000 }),
         account,
         config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
         runtime,
@@ -2282,12 +2286,16 @@ describe("issue #77: inbound group lookups use the host-aware group map", () => 
     } as CoreConfig;
   }
 
+  // Each call is a new on-air frame: a distinct sender timestamp keeps two calls
+  // in one test from matching the replay history (same millisecond).
+  let frameTs = 1700000000000;
   async function run(config: CoreConfig, text = "group hello") {
+    frameTs += 1000;
     const inboundRun = vi.fn(async () => ({ dispatched: true }));
     setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRun) as never);
     const runtime = createRuntimeEnv();
     await handleMeshcoreInbound({
-      message: createMessage({ isGroup: true, target: "channel:0", senderNodeId: "channel:0", text }),
+      message: createMessage({ isGroup: true, target: "channel:0", senderNodeId: "channel:0", text, timestamp: frameTs }),
       account: resolveMeshcoreAccount({ cfg: config, accountId: "ops" }),
       config,
       runtime,
@@ -2397,3 +2405,69 @@ describe("issue #77 review: non-canonical account keys do not inherit at admissi
     expect(runtime.log).toHaveBeenCalledWith("meshcore: drop channel channel:0 (not allowlisted)");
   });
 });
+
+describe("B-49: replay check while the durability store is unavailable", () => {
+  const account = () =>
+    createAccount({
+      config: { dmPolicy: "allowlist", allowFrom: [TEST_NODE_ID], groupPolicy: "disabled" },
+    });
+
+  beforeEach(() => {
+    resetRecentDmsForTests();
+    clearSendRateLimitState();
+    readAllowFromStoreMock.mockReset().mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    resetRecentDmsForTests();
+    clearMeshcoreRuntime();
+  });
+
+  async function deliver(msg: MeshcoreInboundMessage, durability: Awaited<ReturnType<typeof openDurabilityStore>> | null) {
+    const inboundRun = vi.fn(async () => ({ dispatched: true }));
+    setMeshcoreRuntime(makeRuntimeWithDispatch(inboundRun) as never);
+    await handleMeshcoreInbound({
+      message: msg,
+      account: account(),
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      sendReply: vi.fn(async () => undefined),
+      durability,
+    });
+    return inboundRun;
+  }
+
+  it("drops a re-sent DM when durability is off", async () => {
+    const msg = createMessage({ text: "hello", timestamp: 1700000009000 });
+    expect(await deliver(msg, null)).toHaveBeenCalledTimes(1);
+    expect(await deliver({ ...msg }, null)).not.toHaveBeenCalled();
+    // A different message from the same sender still goes through.
+    expect(await deliver(createMessage({ text: "hello again", timestamp: 1700000009500 }), null)).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a re-sent DM when the store has failed (degraded)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "meshcore-b49-"));
+    const store = await openDurabilityStore({ dbPath: join(dir, "d.sqlite") });
+    expect(store).not.toBeNull();
+    const msg = createMessage({ text: "hello", timestamp: 1700000019000 });
+    expect(await deliver(msg, store)).toHaveBeenCalledTimes(1);
+    // Every SQLite call fails from here on; the fail-open wrapper answers defaults.
+    store!.close();
+    const second = await deliver({ ...msg }, store);
+    expect(store!.isDegraded?.()).toBe(true);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it("leaves a healthy store in charge (no extra drop)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "meshcore-b49-ok-"));
+    const store = await openDurabilityStore({ dbPath: join(dir, "d.sqlite") });
+    try {
+      const msg = createMessage({ text: "hello", timestamp: 1700000029000 });
+      expect(await deliver(msg, store)).toHaveBeenCalledTimes(1);
+      expect(store!.isDegraded?.()).toBe(false);
+    } finally {
+      store?.close();
+    }
+  });
+});
+

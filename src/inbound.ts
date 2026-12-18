@@ -36,6 +36,7 @@ import {
 import { resolveMeshcoreEffectiveGroupMatch } from "./policy.js";
 import {
   isBlockedNativeCommand,
+  parseNativeCommand,
   resolveMeshcoreCommandAuthorized,
   resolveMeshcoreCommandDecision,
   resolveMeshcoreHostCommandFacts,
@@ -66,6 +67,7 @@ import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
 import { buildMeshcoreInboundContextParams } from "./inbound-context.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
+import { recordRecentDm } from "./recent-dm.js";
 import {
   buildPublicStatsReply,
   isPublicStatsRequest,
@@ -642,6 +644,11 @@ export async function handleMeshcoreInbound(params: {
       message,
       rawBody,
     });
+    // B-49: a native command re-sent while the store is unavailable must not
+    // run (and transmit) again either.
+    if (parseNativeCommand(rawBody)) {
+      recordRecentDm({ accountId: account.accountId, dedupeKey, senderNodeId: message.senderNodeId });
+    }
     const handled = await runMeshcoreNativeCommand({
       rawBody,
       account,
@@ -851,6 +858,12 @@ export async function handleMeshcoreInbound(params: {
     return;
   }
   const durabilityEventId = claim.durabilityEventId;
+
+  // B-49: remember frames that reach dispatch (DMs and groups), for the
+  // replay check's fallback while the durability store is unavailable (see
+  // recent-dm.ts). Recorded before dispatch on purpose: while degraded, a
+  // retry after a failed dispatch is dropped rather than run twice.
+  recordRecentDm({ accountId: account.accountId, dedupeKey, senderNodeId: message.senderNodeId });
 
   const { releaseIfAborted, onFinalize, releaseOnError } = createDispatchDurability({
     store,

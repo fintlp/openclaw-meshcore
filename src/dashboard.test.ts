@@ -41,9 +41,14 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+// A station that advertised at `ms` (lastAdvert = its own clock). The contact
+// is then synced again at NOW_MS, as a real contact sync does, which re-stamps
+// lastHeardAt: the dashboard must not count that as "heard".
 function heardAt(ms: number, entry: Parameters<typeof rememberContact>[0]) {
   vi.setSystemTime(ms);
-  rememberContact(entry, ACCT);
+  rememberContact({ ...entry, lastAdvert: Math.floor(ms / 1000) }, ACCT);
+  vi.setSystemTime(NOW_MS);
+  rememberContact({ ...entry, lastAdvert: Math.floor(ms / 1000) }, ACCT);
 }
 
 function seed() {
@@ -84,6 +89,18 @@ describe("dashboard snapshot", () => {
     const json = JSON.stringify(a);
     expect(json).not.toContain("22".repeat(32));
     expect(json).not.toMatch(/"lat"|"lon"|advLat|pubkey/);
+  });
+
+  it("leaves out stations with no or a far-future advert time, and shows no age for them", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+    rememberContact({ publicKey: key("55"), advName: "No clock", outPathLen: 0, type: 2, lastAdvert: 0 }, ACCT);
+    rememberContact({ publicKey: key("66"), advName: "Future", outPathLen: 0, type: 2, lastAdvert: NOW_MS / 1000 + 86_400 }, ACCT);
+    rememberContact({ publicKey: key("77"), advName: "Slightly ahead", outPathLen: 0, type: 1, lastAdvert: NOW_MS / 1000 + 60 }, ACCT);
+    const a = buildDashboardSnapshot([{ accountId: ACCT }], { now: NOW_MS }).accounts[0]!;
+    expect(a.stations).toMatchObject({ total: 3, heard1h: 1, heard24h: 1 });
+    expect(a.nodes[0]).toMatchObject({ name: "Slightly ahead", lastHeard: NOW_MS / 1000 });
+    expect(a.nodes.filter((n) => n.lastHeard === 0).map((n) => n.name).sort()).toEqual(["Future", "No clock"]);
   });
 
   it("buckets the group log per hour and never exposes text", () => {
