@@ -18,7 +18,7 @@
  * cooldown, and a small account budget. The reply still goes through the
  * normal send path, so the account send limit and the airtime budget apply.
  */
-import { getContactBookEntries } from "./contact-book.js";
+import { advertAge, getContactBookEntries } from "./contact-book.js";
 import { getNodeAirtime, NODE_AIRTIME_MAX_AGE_MS } from "./airtime-budget.js";
 import { readNodeStatusSnapshot } from "./node-status.js";
 import { bytesToHex } from "./protocol.js";
@@ -101,17 +101,12 @@ export function buildPublicStatsReply(accountId: string, nowMs = Date.now()): st
   const nowS = Math.floor(nowMs / 1000);
   try {
     // lastHeardAt is refreshed for every contact by the node contact sync,
-    // so it does not mean "heard". lastAdvert is the station's own advert
-    // time (sender clock): count stations that advertised in the last 24 h,
-    // ignoring times in the future.
+    // so it does not mean "heard". Count stations that advertised in the last
+    // 24 h by their own advert time (advertAge, same rule as the dashboard).
     const advertised = getContactBookEntries(accountId).filter((entry) => {
-      const key = bytesToHex(entry.publicKey).toLowerCase();
-      return (
-        key !== selfKey &&
-        entry.lastAdvert > 0 &&
-        entry.lastAdvert <= nowS + 300 &&
-        nowS - entry.lastAdvert <= DAY_S
-      );
+      if (bytesToHex(entry.publicKey).toLowerCase() === selfKey) return false;
+      const at = advertAge(entry, nowS);
+      return at > 0 && nowS - at <= DAY_S;
     }).length;
     parts.push(`adv24h:${advertised}`);
   } catch {
