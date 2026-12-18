@@ -20,6 +20,7 @@ Fixes from a stress test with simulated nodes (thousands of senders, long runtim
 
 Fixed
 
+- A connection that stays open while the node sends nothing is now noticed within minutes instead of after the host's 30 minute stale-socket check. A link watchdog ends the connection when no data at all has come from the node for 300 seconds, and the host reconnects. The node answers the plugin's local 5 s poll, which never goes on air, so a healthy link is never that quiet. New setting `linkWatchdogSeconds` (default 300, 0 = off, 60 to 3600). Port of the openclaw-meshtastic link watchdog; on MeshCore no silent link has been seen so far.
 - Group log: once the log had reached groupLog.maxBytes, every further message rewrote the whole file (about 20 ms of blocked gateway and 5 MB of disk writes per message at the default size). An over-size log is now cut back to 90% of maxBytes, so a rewrite is rare.
 - Contact book: a node contact sync wrote the whole file once per contact (350 contacts blocked the gateway for about 0.8 seconds on every connect). A sync is now one write. Adverts write the file at most every 10 seconds, and pending changes are written on disconnect and on a clean stop. The book in memory is always current; after a crash up to the last 10 seconds of changes can be missing from the file, and the next contact sync and adverts fill them in again.
 - The delayed contact sync after an advert now respects contactBookMaxEntries, like the sync on connect.

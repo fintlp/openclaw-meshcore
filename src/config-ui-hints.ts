@@ -65,6 +65,10 @@ export const meshcoreChannelConfigUiHints = {
     label: "Log Inbound Message Content",
     help: "When true, Gateway logs include up to 80 characters of inbound mesh text. Default is false (metadata only: sender, target, message id, length).",
   },
+  linkWatchdogSeconds: {
+    label: "Link Watchdog (seconds)",
+    help: "Rebuilds the connection when the node sends no data for this many seconds although the socket is still open. Default 300, minimum 60, 0 turns it off. Uses the local 5 s poll between gateway and node; nothing is sent on air.",
+  },
   outboundSignedPlain: {
     label: "Outbound SignedPlain (deprecated)",
     help: "Deprecated and ignored. MeshCore companion firmware rejects SignedPlain (txtType 2) sends, so DMs always go out as Plain. Setting it to true only logs a warning. Remove it from your config.",
