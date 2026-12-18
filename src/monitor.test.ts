@@ -179,6 +179,9 @@ function createResolvedAccount(overrides?: Partial<ReturnType<typeof createResol
       groupAllowFrom: [],
       channels: [0],
       groupMonitorMode: "digest" as const,
+      // Off in the generic tests, which advance fake time without rx frames;
+      // the "link watchdog" block below turns it on.
+      linkWatchdogSeconds: 0 as number | undefined,
     },
     ...overrides,
   };
@@ -521,7 +524,10 @@ describe("monitorMeshcoreProvider", () => {
 
     async function startWithFakeClock(config: Record<string, unknown> = {}) {
       const base = createResolvedAccount();
-      resolveMeshcoreAccountMock.mockReturnValue({ ...base, config: { ...base.config, ...config } });
+      resolveMeshcoreAccountMock.mockReturnValue({
+        ...base,
+        config: { ...base.config, linkWatchdogSeconds: undefined, ...config },
+      });
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
       const handle = createConnection();
       connectMeshcoreDeviceMock.mockResolvedValue(handle);
