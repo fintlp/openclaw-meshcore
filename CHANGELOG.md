@@ -31,7 +31,7 @@ Changed (security behaviour)
 
 Security
 
-- Replay check no longer fails open when the durability store is unavailable (flagged by the ClawHub scan of 2026.12.8). Before, with durability off or after a store error, the duplicate lookup answered "not found" and a DM re-sent on air was admitted again. Now the plugin keeps the dedupe keys of DMs that reached dispatch in memory (30 days, at most 10,000 per account and 1,000 per sender) and drops a repeat while the store is off or degraded. A healthy store stays the only source of truth, so its redelivery of a failed first attempt is unchanged. Limit: the in-memory list starts empty after a restart, so a restart with a broken store has no history until new DMs arrive.
+- Replay check no longer fails open when the durability store is unavailable (flagged by the ClawHub scan of 2026.12.8). Before, with durability off or after a store error, the duplicate lookup answered "not found" and a DM re-sent on air was admitted again. Now the plugin keeps the dedupe keys of admitted DMs, channel messages and native commands in memory (30 days, at most 10,000 per account and 1,000 per sender) and drops a repeat while the store is off or degraded. Keys are recorded before dispatch, so while the store is unavailable a retry after a failed dispatch is dropped rather than run twice. A healthy store stays the only source of truth, so its redelivery of a failed first attempt is unchanged. Limit: the in-memory list starts empty after a restart, so a restart with a broken store has no history until new DMs arrive.
 
 ## 2026.12.8 - 2026-12-16
 
