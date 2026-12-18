@@ -579,6 +579,23 @@ describe("monitorMeshcoreProvider", () => {
       expect(await settle(monitorPromise)).toBe("resolved");
     });
 
+    it("a stop with the watchdog on clears its interval", async () => {
+      const { monitorPromise, abortController } = await startWithFakeClock();
+      abortController.abort();
+      expect(await settle(monitorPromise)).toBe("resolved");
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("still reconnects when the log line throws", async () => {
+      const { monitorPromise, logSpy } = await startWithFakeClock();
+      logSpy.mockImplementation((line: unknown) => {
+        if (String(line).includes("no data from the node")) throw new Error("log sink broken");
+      });
+      vi.advanceTimersByTime(330_000);
+      expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default");
+    });
+
     it("uses linkWatchdogSeconds from the account", async () => {
       const { monitorPromise } = await startWithFakeClock({ linkWatchdogSeconds: 90 });
       vi.advanceTimersByTime(60_000);

@@ -930,15 +930,8 @@ export function monitorMeshcoreProvider(
     unsubscribers.push(() => handle.connection.off(EVENT_CHANNEL_MSG_RECV, guardedOnChannelMsgRecv));
     unsubscribers.push(() => handle.connection.off("disconnected", guardedOnDisconnected));
 
-    // The gateway health monitor restarts channels whose transport looks idle
-    // (stale-socket on a 30-min threshold). On a quiet mesh no DM/group frame
-    // arrives for hours, but meshcore.js still receives frames constantly
-    // (adverts, flood traffic, our own poll responses) and emits "rx" per
-    // frame. Forward that as transport activity so the watchdog sees the
-    // truth: the socket is alive, just silent (issue #3 — 90.5% of observed
-    // restarts landed on exactly 2100.000s, a watchdog artifact, not a drop).
     // Link watchdog: the 5 s poll below is answered by the node over the same
-    // connection, so a healthy link is never silent for long. A connection
+    // connection, so a healthy link is normally never silent for long. A connection
     // that stays open while the node sends nothing (seen once on the
     // Meshtastic side for 32 min, no socket error) ends the lifecycle after
     // linkWatchdogSeconds, and the host reconnects. Stopped by doCleanup().
@@ -950,24 +943,37 @@ export function monitorMeshcoreProvider(
           return;
         }
         const seconds = Math.round(silentMs / 1_000);
-        console.log(
-          `[${account.accountId}] meshcore: no data from the node for ${seconds} s although the connection is open; reconnecting (linkWatchdogSeconds ${linkWatchdogMs / 1_000})`,
-        );
-        const now = Date.now();
-        updateNodeStatusOps(
-          { connectionState: "disconnected", since: toIso(now) },
-          account.accountId,
-        );
-        opts.statusSink?.({
-          connected: false,
-          lastError: `link silent for ${seconds} s`,
-          lastEventAt: now,
-        });
+        // Cleanup and the reconnect first: a throwing log or status write
+        // must never leave the dead link in place.
         doCleanup();
         rejectMonitor?.(new Error(`MeshCore link silent for ${seconds} s`));
+        try {
+          console.log(
+            `[${account.accountId}] meshcore: no data from the node for ${seconds} s although the connection is open; reconnecting (linkWatchdogSeconds ${linkWatchdogMs / 1_000})`,
+          );
+          const now = Date.now();
+          updateNodeStatusOps(
+            { connectionState: "disconnected", since: toIso(now) },
+            account.accountId,
+          );
+          opts.statusSink?.({
+            connected: false,
+            lastError: `link silent for ${seconds} s`,
+            lastEventAt: now,
+          });
+        } catch {
+          // status reporting is best effort
+        }
       },
     });
     unsubscribers.push(linkWatchdog.stop);
+    // The gateway health monitor restarts channels whose transport looks idle
+    // (stale-socket on a 30-min threshold). On a quiet mesh no DM/group frame
+    // arrives for hours, but meshcore.js still receives frames constantly
+    // (adverts, flood traffic, our own poll responses) and emits "rx" per
+    // frame. Forward that as transport activity so the watchdog sees the
+    // truth: the socket is alive, just silent (issue #3 — 90.5% of observed
+    // restarts landed on exactly 2100.000s, a watchdog artifact, not a drop).
     const onRx = () => {
       linkWatchdog.touch();
       opts.statusSink?.({ lastTransportActivityAt: Date.now() });
