@@ -80,8 +80,8 @@ function tiles(a: DashboardAccount): Array<[string, string]> {
   const botPct = air.botBudgetMs ? Math.round((air.botUsedMs / air.botBudgetMs) * 100) : 0;
   const out: Array<[string, string]> = [
     [own.connectionState ?? "-", "link to the node"],
-    [String(s.heard1h), "contacts heard 1 h"],
-    [String(s.heard24h), `heard 24 h (${s.total} known)`],
+    [String(s.heard1h), "stations advertised 1 h"],
+    [String(s.heard24h), `advertised 24 h (${s.total} known)`],
     [fmt(air.nodeTxPercent, " %"), "own node TX, last hour"],
     [air.budgetEnabled ? `${botPct} %` : "off", "bot airtime budget used"],
     [own.batteryMv ? `${(own.batteryMv / 1000).toFixed(2)} V` : "-", "own node battery"],
@@ -121,11 +121,11 @@ function accountSection(a: DashboardAccount, nowS: number): string {
     `<figure><figcaption>${escapeHtml(caption)}</figcaption>${svgBars(gl.perHour, hourLabels, hourTitles)}</figure>`,
     senders,
     hopKeys.length
-      ? `<figure><figcaption>Contacts heard in 24 h, by hops on the stored path</figcaption>${svgBars(hopVals, hopLabels, hopKeys.map((k, i) => `${hopLabels[i]}: ${hopVals[i]}`), 560, 120)}</figure>`
+      ? `<figure><figcaption>Stations that advertised in 24 h, by hops on the stored path</figcaption>${svgBars(hopVals, hopLabels, hopKeys.map((k, i) => `${hopLabels[i]}: ${hopVals[i]}`), 560, 120)}</figure>`
       : "",
     rows
-      ? `<table><thead><tr><th>Contact</th><th>Type</th><th>Heard</th><th>Hops</th></tr></thead><tbody>${rows}</tbody></table>`
-      : `<p class="muted">No contacts heard yet.</p>`,
+      ? `<table><thead><tr><th>Contact</th><th>Type</th><th>Last advert</th><th>Hops</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<p class="muted">No adverts in the last 24 h.</p>`,
     `</section>`,
   ].join("");
 }
