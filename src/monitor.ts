@@ -465,6 +465,11 @@ export function monitorMeshcoreProvider(
   });
   const logMessageContent = account.config.logInboundMessageContent === true;
 
+  // Set once the connection exists. A throw anywhere later in startup (after
+  // the link watchdog and the listeners are live) must release them and the
+  // node's client slot, or an orphaned watchdog could later end the next,
+  // healthy connection.
+  let cleanupOnStartupError: (() => void) | null = null;
   return (async () => {
     const handle = await connectMeshcoreDevice({
       accountId: account.accountId,
@@ -722,8 +727,9 @@ export function monitorMeshcoreProvider(
       if (contactExpiryTimer) {
         clearInterval(contactExpiryTimer);
       }
-      void disconnectMeshcoreDevice(account.accountId);
+      void disconnectMeshcoreDevice(account.accountId, handle);
     };
+    cleanupOnStartupError = doCleanup;
 
     // meshcore.js invokes every connection listener from its own setTimeout,
     // so a synchronous throw in one of them is an uncaught exception, and
@@ -1416,5 +1422,8 @@ export function monitorMeshcoreProvider(
         reject(new Error("MeshCore device disconnected during startup"));
       }
     });
-  })();
+  })().catch((error: unknown) => {
+    cleanupOnStartupError?.();
+    throw error;
+  });
 }

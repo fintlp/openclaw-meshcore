@@ -382,6 +382,18 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
     }
   });
 
+  it("a cleanup of an older connection leaves the current one alone", async () => {
+    const current = await connectMeshcoreDevice({ accountId: "acct-stale-cleanup", host: "192.0.2.10", port: 5000 });
+    const connection = fakeMode.lastConnection as object;
+    const older = { ...current } as typeof current;
+    await disconnectMeshcoreDevice("acct-stale-cleanup", older);
+    expect(getMeshcoreDevice("acct-stale-cleanup")).toBe(current);
+    expect(fakeMode.closeCalls.get(connection) ?? 0).toBe(0);
+    await disconnectMeshcoreDevice("acct-stale-cleanup", current);
+    expect(getMeshcoreDevice("acct-stale-cleanup")).toBeUndefined();
+    expect(fakeMode.closeCalls.get(connection)).toBe(1);
+  });
+
   it("writes pending contact-book changes on disconnect", async () => {
     const path = join(mkdtempSync(join(tmpdir(), "meshcore-flush-")), "contacts.json");
     setContactBookPathForTests(path);
