@@ -24,6 +24,7 @@ const SELF = "aabbccdd11223344556677889900aabbccddeeff00112233445566778899aabb";
 const PEER_A = "11".repeat(32);
 const PEER_B = "22".repeat(32);
 const PEER_OLD = "33".repeat(32);
+const PEER_FUTURE = "44".repeat(32);
 const NOW = 1_800_000_000_000;
 
 function sender(n: number): string {
@@ -115,10 +116,10 @@ describe("public stats reply text", () => {
   });
 
   it("says only the count when nothing else is known", () => {
-    expect(buildPublicStatsReply("default", NOW)).toBe("stats heard24h:0");
+    expect(buildPublicStatsReply("default", NOW)).toBe("stats adv24h:0");
   });
 
-  it("counts stations heard in 24 h without self, and adds uptime, airtime and battery", () => {
+  it("counts stations that advertised in 24 h without self or future times, and adds uptime, airtime and battery", () => {
     writeNodeStatusSnapshot(
       {
         type: 1,
@@ -141,17 +142,17 @@ describe("public stats reply text", () => {
       capturedAt: new Date(NOW).toISOString(),
       core: { batteryMv: 4050, uptimeSecs: 2 * 86_400 + 5 * 3600 + 120, errors: 0, queueLen: 0 },
     });
-    // The contact book stamps lastHeardAt with the gateway clock.
+    // Counted from the station's own advert time; lastHeardAt (refreshed by
+    // the contact sync) must not count.
+    const nowS = Math.floor(NOW / 1000);
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
-      vi.setSystemTime(NOW - 2 * 86_400_000);
-      rememberContact({ publicKey: hexToBytes(PEER_OLD) }, "default");
-      vi.setSystemTime(NOW - 3_600_000);
-      rememberContact({ publicKey: hexToBytes(PEER_B) }, "default");
-      vi.setSystemTime(NOW - 60_000);
-      rememberContact({ publicKey: hexToBytes(PEER_A) }, "default");
-      rememberContact({ publicKey: hexToBytes(SELF) }, "default");
       vi.setSystemTime(NOW);
+      rememberContact({ publicKey: hexToBytes(PEER_OLD), lastAdvert: nowS - 2 * 86_400 }, "default");
+      rememberContact({ publicKey: hexToBytes(PEER_B), lastAdvert: nowS - 3600 }, "default");
+      rememberContact({ publicKey: hexToBytes(PEER_A), lastAdvert: nowS - 60 }, "default");
+      rememberContact({ publicKey: hexToBytes(PEER_FUTURE), lastAdvert: nowS + 86_400 }, "default");
+      rememberContact({ publicKey: hexToBytes(SELF), lastAdvert: nowS - 10 }, "default");
     } finally {
       vi.useRealTimers();
     }
@@ -159,7 +160,7 @@ describe("public stats reply text", () => {
     recordNodeTxCounter("default", 10_036, NOW);
 
     const reply = buildPublicStatsReply("default", NOW);
-    expect(reply).toBe("stats heard24h:2 up:2d5h txair:1.0% bat:4.05V");
+    expect(reply).toBe("stats adv24h:2 up:2d5h txair:1.0% bat:4.05V");
     // One packet, and nothing identifying.
     expect(Buffer.byteLength(reply, "utf8")).toBeLessThan(100);
     expect(reply).not.toContain("GatewayNode");

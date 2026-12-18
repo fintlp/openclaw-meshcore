@@ -2,7 +2,7 @@
  * Opt-in public station stats (`publicStats`, default off).
  *
  * A DM whose whole body is exactly "!stats" gets one short, fixed reply from
- * the plugin itself: stations heard in the last 24 hours, node uptime, the
+ * the plugin itself: stations that advertised in the last 24 hours, node uptime, the
  * node's own transmit airtime and its battery voltage. No agent turn, no
  * model, no pairing challenge, no durable row. The reply never contains names,
  * keys, positions or the contact list.
@@ -18,7 +18,7 @@
  * cooldown, and a small account budget. The reply still goes through the
  * normal send path, so the account send limit and the airtime budget apply.
  */
-import { getContactBookEntries } from "./contact-book.js";
+import { advertAge, getContactBookEntries } from "./contact-book.js";
 import { getNodeAirtime, NODE_AIRTIME_MAX_AGE_MS } from "./airtime-budget.js";
 import { readNodeStatusSnapshot } from "./node-status.js";
 import { bytesToHex } from "./protocol.js";
@@ -100,11 +100,15 @@ export function buildPublicStatsReply(accountId: string, nowMs = Date.now()): st
   const selfKey = snapshot?.pubkey?.toLowerCase();
   const nowS = Math.floor(nowMs / 1000);
   try {
-    const heard = getContactBookEntries(accountId).filter((entry) => {
-      const key = bytesToHex(entry.publicKey).toLowerCase();
-      return key !== selfKey && entry.lastHeardAt > 0 && nowS - entry.lastHeardAt <= DAY_S;
+    // lastHeardAt is refreshed for every contact by the node contact sync,
+    // so it does not mean "heard". Count stations that advertised in the last
+    // 24 h by their own advert time (advertAge, same rule as the dashboard).
+    const advertised = getContactBookEntries(accountId).filter((entry) => {
+      if (bytesToHex(entry.publicKey).toLowerCase() === selfKey) return false;
+      const at = advertAge(entry, nowS);
+      return at > 0 && nowS - at <= DAY_S;
     }).length;
-    parts.push(`heard24h:${heard}`);
+    parts.push(`adv24h:${advertised}`);
   } catch {
     // Contact book unavailable: leave the count out rather than guess.
   }

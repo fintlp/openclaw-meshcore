@@ -20,6 +20,7 @@ import {
   type DurabilityStore,
 } from "./durability.js";
 import { COMMAND_REPLIES, parseRepeaterOpsInvocation } from "./inbound-commands.js";
+import { hasRecentDm } from "./recent-dm.js";
 import type { MeshcoreInboundMessage } from "./types.js";
 
 /**
@@ -120,6 +121,22 @@ export function probeInboundDuplicate(params: {
   // no evidence payload. Drop its duplicate BEFORE inspecting evidence; the
   // marker must stay pending for the original commandMark, not become a dead
   // dm-identity-no-evidence row that a later mark could write to.
+  // B-49: while the store is off or degraded its lookup answers "not found",
+  // so a frame re-sent on air would pass. Fall back to the in-memory history
+  // of DMs, group messages and native commands that reached dispatch. A
+  // healthy store stays the only source of truth (its redelivery of a failed
+  // first attempt is unchanged).
+  if (
+    !existingDupe &&
+    params.replayOf === undefined &&
+    (store === null || store.isDegraded?.() === true) &&
+    hasRecentDm({ accountId: params.accountId, dedupeKey })
+  ) {
+    runtime.log?.(
+      `meshcore: drop duplicate inbound (sender ${message.senderNodeId} ts ${message.timestamp}; durability unavailable, in-memory check)`,
+    );
+    return { kind: "drop" };
+  }
   const duplicateNativeCommand = Boolean(
     existingDupe &&
     !message.isGroup &&

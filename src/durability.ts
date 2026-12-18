@@ -114,6 +114,12 @@ export type DurabilityStore = {
   /** Unconditional WAL truncate checkpoint (blanked bytes must not linger in the WAL). */
   checkpoint(): void;
   metrics(accountId: string): DurabilityMetrics;
+  /**
+   * True once a store call has failed (sticky). Set by the fail-open
+   * wrapper; the inbound replay check then falls back to the in-memory
+   * recent-DM history. Optional: a bare store never reports degraded.
+   */
+  isDegraded?(): boolean;
   /** Raw message payload for a claimed replay event. */
   rawJsonOf(id: number): string | null;
   close(): void;
@@ -684,6 +690,7 @@ function makeFailOpen(store: DurabilityStore, log: (msg: string) => void): Durab
       }
     };
   }
+  wrapped.isDegraded = () => degraded;
   return wrapped as unknown as DurabilityStore;
 }
 
