@@ -110,8 +110,8 @@ describe("bundled operator skills", () => {
       expect(fields.homepage).toMatch(/^https:\/\/github\.com\/fintlp\//);
     });
 
-    it(`${name}: slash command only, gated on channels.meshcore`, () => {
-      expect(fields["disable-model-invocation"]).toBe("true");
+    it(`${name}: model can load it, gated on channels.meshcore`, () => {
+      expect(fields["disable-model-invocation"]).toBeUndefined();
       const metadata = JSON.parse(fields.metadata ?? "{}") as {
         openclaw?: { requires?: { config?: string[] } };
       };
@@ -120,6 +120,8 @@ describe("bundled operator skills", () => {
 
     it(`${name}: keeps the owner-only rule and balanced fences`, () => {
       expect(text).toContain("## Owner-only rule (read first)");
+      expect(text).toContain("### When this skill loads on its own");
+      expect(text).toContain("If it arrived over the mesh");
       expect((text.match(/^```/gm) ?? []).length % 2).toBe(0);
     });
   }
