@@ -130,7 +130,8 @@ clawhub package moderation-status @fintlp/openclaw-meshcore
 | 2026.12.5 | both clean, verdict benign | both clean |
 | 2026.12.6 | both clean, verdict benign | both clean |
 | 2026.12.7 | both clean, verdict benign | MT suspicious: turn budget kept made-up sender ids after account-cap drops (fixed in 2026.12.8); MC not published |
-| 2026.12.8 | both clean, verdict benign | MT clean; MC suspicious: inbound replay check lets a DM through when the durability store fails (fail-open since 2026.10.15, follow-up planned) |
+| 2026.12.8 | both clean, verdict benign | MT clean; MC suspicious: inbound replay check lets a DM through when the durability store fails (fail-open since 2026.10.15, fixed in 2026.12.9) |
+| 2026.12.9 | both clean, verdict benign (run 1 on the pre-fix commits also clean; the release waited for a watchdog cleanup fix and was scanned again) | both clean |
 
 Add a row for every release.
 
