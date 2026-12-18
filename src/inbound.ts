@@ -66,6 +66,7 @@ import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
 import { buildMeshcoreInboundContextParams } from "./inbound-context.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
+import { recordRecentDm } from "./recent-dm.js";
 import {
   buildPublicStatsReply,
   isPublicStatsRequest,
@@ -851,6 +852,12 @@ export async function handleMeshcoreInbound(params: {
     return;
   }
   const durabilityEventId = claim.durabilityEventId;
+
+  // B-49: remember DMs that reach dispatch, for the replay check's fallback
+  // while the durability store is unavailable (see recent-dm.ts).
+  if (!message.isGroup) {
+    recordRecentDm({ accountId: account.accountId, dedupeKey, senderNodeId: message.senderNodeId });
+  }
 
   const { releaseIfAborted, onFinalize, releaseOnError } = createDispatchDurability({
     store,
