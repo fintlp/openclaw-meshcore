@@ -683,12 +683,20 @@ export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Pro
   return handle;
 }
 
-export async function disconnectMeshcoreDevice(accountId: string): Promise<void> {
+/**
+ * Ends the account's connection. With `expected`, only when that handle is
+ * still the account's current one: a late cleanup of an older connection must
+ * never end a newer, healthy one.
+ */
+export async function disconnectMeshcoreDevice(
+  accountId: string,
+  expected?: MeshcoreDeviceHandle,
+): Promise<void> {
   // Channel stop and one-shot CLI connections both end here: write the
   // contact-book changes that still wait for their write window.
   flushContactBookWrites();
   const handle = devices.get(accountId);
-  if (!handle) {
+  if (!handle || (expected !== undefined && handle !== expected)) {
     return;
   }
   devices.delete(accountId);

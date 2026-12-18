@@ -556,7 +556,7 @@ describe("monitorMeshcoreProvider", () => {
       expect(await settle(monitorPromise)).toBe("pending");
       vi.advanceTimersByTime(60_000);
       expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
-      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default");
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", expect.anything());
       expect(logSpy.mock.calls.some((c) => String(c[0]).includes("no data from the node"))).toBe(true);
     });
 
@@ -593,7 +593,38 @@ describe("monitorMeshcoreProvider", () => {
       });
       vi.advanceTimersByTime(330_000);
       expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
-      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default");
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", expect.anything());
+    });
+
+    it("a throw later in startup releases the watchdog and only its own connection", async () => {
+      const base = createResolvedAccount();
+      resolveMeshcoreAccountMock.mockReturnValue({
+        ...base,
+        config: { ...base.config, linkWatchdogSeconds: undefined },
+      });
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+      const handle = createConnection();
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        abortSignal: new AbortController().signal,
+        durability: {
+          sweepStale: () => {
+            throw new Error("SQLITE_BUSY");
+          },
+        } as never,
+      });
+      monitorPromise.catch(() => undefined);
+      await vi.waitFor(async () => {
+        expect(await settle(monitorPromise)).toBe("rejected:SQLITE_BUSY");
+      });
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledTimes(1);
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", handle);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(3_600_000);
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledTimes(1);
     });
 
     it("uses linkWatchdogSeconds from the account", async () => {
