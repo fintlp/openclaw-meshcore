@@ -8,7 +8,7 @@ canonical source for that text.
 
 ## 2026.12.9 - 2026-12-18
 
-Feature and security release, in step with openclaw-meshtastic 2026.12.9: the bundled operate skill can load on its own when the owner asks about the channel, a "what can we do" use-case list in the skill, a read-only live station dashboard and an HTML report, contact expiry, opt-in public station stats (!stats, off by default), and fixes from a stress test with simulated nodes. Security-relevant: the operate skill is now visible to the model (it still refuses mesh-originated requests and every change needs the owner's explicit yes), publicStats answers unpaired senders when turned on, and the replay check no longer fails open when the durability store is unavailable (the finding of the ClawHub scan of 2026.12.8). The minimum OpenClaw version stays 2026.10.5.
+Feature and security release, in step with openclaw-meshtastic 2026.12.9: the bundled operate skill can load on its own when the owner asks about the channel, a "what can we do" use-case list in the skill, a read-only live station dashboard and an HTML report, contact expiry, opt-in public station stats (!stats, off by default), a link watchdog that reconnects when the connection stays open but the radio sends nothing (linkWatchdogSeconds, default 300 s, tested on hardware), and fixes from a stress test with simulated nodes. Security-relevant: the operate skill is now visible to the model (it still refuses mesh-originated requests and every change needs the owner's explicit yes), publicStats answers unpaired senders when turned on, and the replay check no longer fails open when the durability store is unavailable (the finding of the ClawHub scan of 2026.12.8). The minimum OpenClaw version stays 2026.10.5.
 
 Added
 
