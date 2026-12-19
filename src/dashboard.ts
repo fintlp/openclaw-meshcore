@@ -1,4 +1,5 @@
 import { airtimeBudgetMs, airtimeUsedMs, getNodeAirtime, resolveAirtimeBudget, type AirtimeBudgetConfig } from "./airtime-budget.js";
+import { reportCredit, type ReportCredit } from "./credit.js";
 import { advertAge, getContactBookEntries, type ContactBookEntry } from "./contact-book.js";
 import { statSync } from "node:fs";
 import { getGroupLogPath, readGroupLogEntries, type GroupLogEntry } from "./group-log.js";
@@ -37,6 +38,7 @@ export type DashboardAccountInput = {
   airtimeBudget?: unknown;
   groupMonitorMode?: string;
   groupLogRetentionHours?: number;
+  reportFooter?: boolean;
 };
 
 export type DashboardNodeRow = {
@@ -104,6 +106,8 @@ export type DashboardSnapshot = {
   generatedAt: string;
   hours: number;
   accounts: DashboardAccount[];
+  /** Footer credit for reports, the widget and maps; absent when reportFooter is false. */
+  credit?: ReportCredit;
 };
 
 function round1(value: number | undefined): number | undefined {
@@ -349,10 +353,13 @@ export function buildDashboardSnapshot(
   const hours = resolveDashboardHours(opts.hours);
   const wanted = typeof opts.accountId === "string" && opts.accountId ? opts.accountId : undefined;
   const selected = wanted ? accounts.filter((a) => a.accountId === wanted) : accounts;
-  return {
+  const snapshot: DashboardSnapshot = {
     version: 1,
     generatedAt: new Date(nowMs).toISOString(),
     hours,
     accounts: selected.map((a) => buildDashboardAccount(a, hours, nowMs)),
   };
+  const credit = reportCredit(selected);
+  if (credit) snapshot.credit = credit;
+  return snapshot;
 }

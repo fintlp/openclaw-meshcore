@@ -33,6 +33,7 @@ When the owner asks "what can we do?", "what is this good for?" or similar, answ
 | How our node is doing | "How noisy is the channel?", "How much did we transmit?", "Battery?" | Nothing: node status and counters |
 | Live dashboard | "Show me a dashboard" | Nothing: pin the widget, see `{baseDir}/monitor-recipe.md` section 10 |
 | Report to your phone or mail | "Send me a station report on WhatsApp" | Nothing: report file, recipe section 10 |
+| Station map | "Draw me a map of the stations" | Nothing: offline map file, see "Station map and other graphics". Shows positions: owner only |
 | Listen to group channels | "What is going on in the public channel?" | Group monitoring [confirm], receive-only (see Group monitoring) |
 | Daily summary of channel traffic | "Summarize the public channel every evening" | Group log [confirm] plus an automation: recipe sections 1, 2 and 5 |
 | Keyword alerts | "Tell me when someone writes 'help'" | Group log and keywords [confirm] plus an automation: recipe sections 1 to 4 |
@@ -141,6 +142,7 @@ Class: **S** security (who can reach the agent or what it may do), **A** airtime
 | `durability` | on | Keeps pending messages across restarts. `enabled: false` can lose messages; delete the `.sqlite` files to drop the kept copy | P |
 | `contactBookMaxEntries` | `500` | Cap on the stored contact book of other people's nodes | P |
 | `contactBookExpiryDays` | `30` | Days without hearing a contact after which it is removed from the stored contact book (`0` = never). Contacts still in the node's own list stay; pairing, allowlists and the contact's identity-binding history are kept | P |
+| `reportFooter` | `true` | One small credit line ("Generated with openclaw-meshcore v<version> for OpenClaw by fintlp", linking the GitHub page) under reports, the widget and maps. `false` leaves it out | - |
 | `transport`, `host`, `port`, `channels` | `"tcp"`, port 5000 | How the gateway reaches the node (TCP is the only transport), and which channel slots it listens on. A wrong value takes the channel down | C |
 | `enabled` | `true` | Switches the whole channel off and on. Off stops receiving and sending on this node | C |
 | `accounts`, `defaultAccount` | none | More node connections. Each named account inherits the top-level settings and can override them for itself. `durability`, `sessionSendRateLimit`, `inboundTurnBudget`, `airtimeBudget` and `groupLog` merge field by field; any other object set on an account, such as `sendRateLimit`, `sendPacing` or `sendRetry`, replaces the top-level one as a whole | C |
@@ -228,7 +230,17 @@ MeshCore DMs are always encrypted by the node; there is no channel-key fallback.
 - `meshcore-group-alerts.jsonl`: keyword hits, only when `groupAlerts` is on (mode 0600). Same fields as the group log plus `keywords` and, after held-back matches, `suppressed`. Append-only hand-off file for the alert automation; deleted and restarted at 256 KiB, when its oldest entry passes `groupLog.retentionHours`, and by `/meshcore_log_clear`.
 - `meshcore-airtime-<accountId>.json`: the bot's airtime charges for the last hour (timestamps and milliseconds only). Deleting it resets the budget; do not, except on the owner's decision.
 
-For a node map, follow the "Node map on demand" recipe in docs/USE-CASES.md: local file first, a geojson.io link only on the owner's explicit request with the privacy warning, never in reply to a mesh DM session.
+## Station map and other graphics
+
+For a map of the stations, run `python3 {baseDir}/station-map.py` (add `--account <id>` for a named account, `--range <km>` to zoom). It reads only the contact book and node status, needs no network and no extra modules, and writes one static HTML file to `~/.openclaw/state/reports/meshcore-map.html` (mode 0600, replaced each time): the gateway in the centre (from its advertised position), north up, distance rings and bearings, colour by last advert, a ring for direct (0 hop) contacts, far contacts marked on the edge ring, and a table sorted by distance. It prints a one-line summary for the chat. Send the file as a document, or open it with the browser tool and send a full-page screenshot, the same way as the report (monitor recipe section 10). It shows names and positions, including the owner's own: only on the owner's explicit request, only to the owner, never in reply to a mesh DM session. A geojson.io link ("Node map on demand" in docs/USE-CASES.md) only if the owner asks for an interactive web map, with its privacy warning.
+
+Any other graphic you draw for the owner (charts, status images) uses the same look as the report, the widget and the map, so they read as one set:
+
+- Background `#f6f6f3` with text `#16181b` (dark: `#0e1114` with `#e2e5e7`), muted text `#5d6166` (dark `#8d959e`), hairlines `#d5d5cf` (dark `#2a3037`).
+- One accent for data: `#0f766e` (dark `#2dd4bf`). Older or inactive data in grey or a lighter tint, never a second bright colour.
+- Numbers, labels and axes in a monospace font; small upper-case labels; thin rules instead of boxes with shadows; square bars, no rounded corners or gradients.
+- Large enough to read on a phone: at least 12 px text at the size it is shown.
+- End with one small muted line: "Generated with openclaw-meshcore v<version> for OpenClaw by fintlp". Take plugin and version from the `credit` field of `openclaw gateway call meshcore.dashboard.snapshot`. If that field is missing, `reportFooter` is false: leave the line out (and pass `--no-footer` to station-map.py).
 
 ## Never without the owner's explicit decision
 

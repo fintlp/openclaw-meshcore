@@ -85,6 +85,10 @@ export const meshcoreChannelConfigUiHints = {
     label: "MeshCore Inbound Turn Budget",
     help: "Caps admitted agent turns. Default on and derived from the airtime budget: perSender = sessionSendRateLimit.maxSends, perAccount = the effective sendRateLimit.maxSends, each over its own window (10 per sender and 34 per account per 10 minutes on EU narrow by default). perSender, perAccount and windowMs can only make it tighter. Over budget, a message is dropped with one log line per sender and window: no agent turn, no reply, no airtime. Replays after a restart are not charged.",
   },
+  reportFooter: {
+    label: "MeshCore Report Footer",
+    help: 'Default true. Station reports, the dashboard widget and station maps end with one small line, "Generated with openclaw-meshcore v<version> for OpenClaw by fintlp", linking the GitHub repository. Set false to leave it out. The line holds no data about your mesh.',
+  },
   groupMonitorMode: {
     label: "MeshCore Group Monitor Mode",
     help: '"digest" (default) writes admitted channel messages to state/meshcore-group-log.jsonl without waking an agent session. "session" routes each one to an agent session. Only applies when groupPolicy admits channel traffic (default "disabled").',

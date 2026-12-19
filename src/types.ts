@@ -80,6 +80,8 @@ export type MeshcoreAccountConfig = {
   advertLon?: number;
   /** Group/broadcast monitoring mode. "digest" appends admitted group messages to a JSONL log without waking sessions (default). "session" routes them to agent sessions as before. */
   groupMonitorMode?: "digest" | "session";
+  /** Footer credit line on reports, the widget and maps (default true). */
+  reportFooter?: boolean;
   /** Airtime budget: charges every sent packet its real LoRa time on air (from the node's SelfInfo radio settings) and caps the bot at dutyCyclePercent of a rolling window. Default on, 9% of one hour (EU868 allows 10% for all node traffic). Charges persist across restarts. With it on, sendRateLimit.maxSends defaults to the full-size packets that fit in its window. */
   airtimeBudget?: {
     enabled?: boolean;

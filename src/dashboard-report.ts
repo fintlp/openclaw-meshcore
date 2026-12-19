@@ -46,44 +46,58 @@ function ago(lastHeard: number, nowS: number): string {
   return d < 3600 ? `${Math.round(d / 60)} min` : d < 86400 ? `${Math.round(d / 3600)} h` : `${Math.round(d / 86400)} d`;
 }
 
-/** Bar chart as inline SVG. Labels and tooltips are escaped. */
+/** Bar chart as inline SVG: square bars, dotted half-scale line, mono axis text. Labels and tooltips are escaped. */
 export function svgBars(values: number[], labels: string[], titles: string[], width = 560, height = 140): string {
-  const pad = { l: 28, b: 18, t: 8 };
+  const pad = { l: 30, b: 18, t: 8 };
   const max = Math.max(1, ...values);
   const bw = (width - pad.l) / Math.max(1, values.length);
-  const barW = Math.max(1, Math.min(40, bw - 2));
+  const barW = Math.max(1, Math.min(36, bw - (bw > 6 ? 2 : 1)));
   const base = height - pad.b;
+  const mid = base - (base - pad.t) / 2;
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="100%" role="img">`,
-    `<line x1="${pad.l}" x2="${width}" y1="${base}" y2="${base}" class="grid"/>`,
-    `<text x="0" y="${pad.t + 8}">${max}</text><text x="0" y="${base}">0</text>`,
+    `<line x1="${pad.l}" x2="${width}" y1="${pad.t}" y2="${pad.t}" class="tick"/>`,
+    `<line x1="${pad.l}" x2="${width}" y1="${mid.toFixed(1)}" y2="${mid.toFixed(1)}" class="tick"/>`,
+    `<text x="${pad.l - 6}" y="${pad.t + 4}" text-anchor="end">${max}</text>`,
+    `<text x="${pad.l - 6}" y="${base}" text-anchor="end">0</text>`,
   ];
   values.forEach((v, i) => {
     const x = pad.l + i * bw + (bw - barW) / 2;
     const h = (v / max) * (base - pad.t);
     parts.push(
-      `<rect class="bar" x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4, barW / 2).toFixed(1)}"><title>${escapeHtml(titles[i])}</title></rect>`,
+      `<rect class="bar" x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}"><title>${escapeHtml(titles[i])}</title></rect>`,
     );
     if (labels[i]) {
-      const cx = Math.min(pad.l + i * bw + bw / 2, width - 12);
-      parts.push(`<text x="${cx.toFixed(1)}" y="${height - 4}" text-anchor="middle">${escapeHtml(labels[i])}</text>`);
+      const cx = pad.l + i * bw + bw / 2;
+      const last = i === values.length - 1 && values.length > 8;
+      parts.push(`<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${base}" y2="${base + 3}" class="axis"/>`);
+      parts.push(
+        `<text x="${(last ? width : cx).toFixed(1)}" y="${height - 3}" text-anchor="${last ? "end" : "middle"}">${escapeHtml(labels[i])}</text>`,
+      );
     }
   });
+  parts.push(`<line x1="${pad.l}" x2="${width}" y1="${base}" y2="${base}" class="axis"/>`);
   parts.push("</svg>");
   return parts.join("");
 }
 
-function tiles(a: DashboardAccount): Array<[string, string]> {
+/** A readout value split into number and unit, so the unit can be set smaller. */
+function readout(value: string): string {
+  const m = /^(-?[\d.]+)\s(%|dB|dBm|V)$/.exec(value);
+  return m ? `${escapeHtml(m[1])}<small>${escapeHtml(m[2])}</small>` : escapeHtml(value);
+}
+
+function tiles(a: DashboardAccount): Array<[string, string, string?]> {
   const s = a.stations;
   const air = a.airtime;
   const own = a.own ?? { name: "" };
   const botPct = air.botBudgetMs ? Math.round((air.botUsedMs / air.botBudgetMs) * 100) : 0;
-  const out: Array<[string, string]> = [
+  const out: Array<[string, string, string?]> = [
     [own.connectionState ?? "-", "link to the node"],
-    [String(s.heard1h), "stations advertised 1 h"],
-    [String(s.heard24h), `advertised 24 h (${s.total} known)`],
-    [fmt(air.nodeTxPercent, " %"), "own node TX, last hour"],
-    [air.budgetEnabled ? `${botPct} %` : "off", "bot airtime budget used"],
+    [String(s.heard1h), "advertised 1 h"],
+    [String(s.heard24h), "advertised 24 h", `${s.total} known`],
+    [fmt(air.nodeTxPercent, " %"), "own node TX, 1 h"],
+    [air.budgetEnabled ? `${botPct} %` : "off", "bot airtime budget"],
     [own.batteryMv ? `${(own.batteryMv / 1000).toFixed(2)} V` : "-", "own node battery"],
   ];
   if (own.noiseFloor !== undefined) out.push([`${own.noiseFloor} dBm`, "noise floor"]);
@@ -105,54 +119,73 @@ function accountSection(a: DashboardAccount, nowS: number): string {
     .slice(0, MAX_TABLE_ROWS)
     .map(
       (x) =>
-        `<tr><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.role)}</td><td>${ago(x.lastHeard, nowS)}</td><td>${x.hopsAway === undefined ? "flood" : x.hopsAway}</td></tr>`,
+        `<tr><td class="name">${escapeHtml(x.name)}</td><td>${escapeHtml(x.role)}</td><td class="num">${ago(x.lastHeard, nowS)}</td><td class="num">${x.hopsAway === undefined ? "flood" : x.hopsAway}</td></tr>`,
     )
     .join("");
   const caption =
     gl.mode === "digest"
-      ? `Group messages per hour, last ${n} h (log keeps ${gl.retentionHours} h, ${gl.entries} stored)`
-      : "Group messages per hour: the group log is off";
+      ? `Group messages per hour, last ${n} h <span>log keeps ${gl.retentionHours} h · ${gl.entries} stored</span>`
+      : "Group messages per hour <span>the group log is off</span>";
   const senders = gl.topSenders.length
-    ? `<p class="muted">Most active: ${gl.topSenders.map((t) => `${escapeHtml(t.name)} (${t.count})`).join(", ")}</p>`
+    ? `<p class="note"><span class="k">Most active</span> ${gl.topSenders.map((t) => `${escapeHtml(t.name)} <b>${t.count}</b>`).join(" · ")}</p>`
     : "";
   return [
-    `<section><h2>${escapeHtml(a.name || a.accountId)}${a.own ? ` · ${escapeHtml(a.own.name)}` : ""}</h2>`,
-    `<div class="tiles">${tiles(a).map(([v, l]) => `<div class="tile"><b>${escapeHtml(v)}</b><span>${escapeHtml(l)}</span></div>`).join("")}</div>`,
-    `<figure><figcaption>${escapeHtml(caption)}</figcaption>${svgBars(gl.perHour, hourLabels, hourTitles)}</figure>`,
+    `<section><h2><span class="k">Account</span> ${escapeHtml(a.name || a.accountId)}${a.own ? ` <span class="k">Node</span> ${escapeHtml(a.own.name)}` : ""}</h2>`,
+    `<dl class="ro">${tiles(a).map(([v, l, sub]) => `<div><dt>${escapeHtml(l)}</dt><dd>${readout(v)}${sub ? `<small class="sub">${escapeHtml(sub)}</small>` : ""}</dd></div>`).join("")}</dl>`,
+    `<figure><figcaption>${caption}</figcaption>${svgBars(gl.perHour, hourLabels, hourTitles)}</figure>`,
     senders,
     hopKeys.length
-      ? `<figure><figcaption>Stations that advertised in 24 h, by hops on the stored path</figcaption>${svgBars(hopVals, hopLabels, hopKeys.map((k, i) => `${hopLabels[i]}: ${hopVals[i]}`), 560, 120)}</figure>`
+      ? `<figure><figcaption>Stations that advertised in 24 h, by hops on the stored path</figcaption>${svgBars(hopVals, hopLabels, hopKeys.map((k, i) => `${hopLabels[i]}: ${hopVals[i]}`), 560, 110)}</figure>`
       : "",
     rows
-      ? `<table><thead><tr><th>Contact</th><th>Type</th><th>Last advert</th><th>Hops</th></tr></thead><tbody>${rows}</tbody></table>`
-      : `<p class="muted">No adverts in the last 24 h.</p>`,
+      ? `<div class="tw"><table><thead><tr><th>Contact</th><th>Type</th><th class="num">Last advert</th><th class="num">Hops</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : `<p class="note">No adverts in the last 24 h.</p>`,
     `</section>`,
   ].join("");
 }
 
 const STYLE = `
-:root{color-scheme:light dark;--bg:#fff;--card:#f4f4f5;--text:#191919;--muted:#666;--border:#ddd;--series:#257de0}
-@media (prefers-color-scheme:dark){:root{--bg:#191919;--card:#26262a;--text:#efefef;--muted:#9c9c9c;--border:#3a3a3f;--series:#338ced}}
-body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:640px}
-h1{font-size:18px;margin:0 0 2px}h2{font-size:15px;margin:18px 0 8px}
-.muted{color:var(--muted);font-size:12px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-.tile{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
-.tile b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.tile span{font-size:12px;color:var(--muted)}
-figure{margin:12px 0 0}figcaption{font-size:12px;color:var(--muted);margin-bottom:4px}
-svg text{fill:var(--muted);font-size:10px}svg .bar{fill:var(--series)}svg .grid{stroke:var(--border)}
-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
-th,td{text-align:left;padding:3px 6px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+:root{color-scheme:light dark;--bg:#f6f6f3;--ink:#16181b;--muted:#5d6166;--rule:#d5d5cf;--cell:#fff;--series:#0f766e;
+--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1114;--ink:#e2e5e7;--muted:#8d959e;--rule:#2a3037;--cell:#13171b;--series:#2dd4bf}}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:14px;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);max-width:680px}
+header{border-bottom:2px solid var(--ink);padding-bottom:8px;margin-bottom:4px}
+.kick,.k,dt,figcaption,th,.meta{font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;color:var(--muted)}
+h1{font-size:19px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.01em}
+.meta{text-transform:none;letter-spacing:0;font-size:11.5px}
+h2{font-size:15px;font-weight:600;margin:22px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--rule)}
+h2 .k{margin-right:4px}h2 .k+*,h2 .k:not(:first-child){margin-left:10px}
+.ro{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));background:var(--cell);border-top:1px solid var(--rule);border-left:1px solid var(--rule);margin:0}
+.ro div{padding:7px 10px 8px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+dt{line-height:1.3}dd{margin:3px 0 0;font:600 22px/1.1 var(--mono);font-variant-numeric:tabular-nums}
+dd small{font-size:12px;font-weight:400;color:var(--muted);margin-left:3px}dd .sub{display:block;margin:3px 0 0;font-size:11px}
+figure{margin:16px 0 0}figcaption{margin-bottom:4px}figcaption span{text-transform:none;letter-spacing:0;margin-left:6px}
+svg text{fill:var(--muted);font:10px var(--mono)}svg .bar{fill:var(--series)}
+svg .axis{stroke:var(--ink);stroke-width:1}svg .tick{stroke:var(--rule);stroke-dasharray:2 3}
+.note{font-size:12px;color:var(--muted);margin:8px 0 0}.note b{color:var(--ink);font:600 12px var(--mono)}
+.tw{overflow-x:auto;margin-top:14px;border-top:2px solid var(--ink)}
+table{width:100%;border-collapse:collapse;font:12px/1.35 var(--mono);font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:600}.num{text-align:right}td.name{font-family:var(--sans);white-space:normal;min-width:9em}
+.sn{font:11px var(--mono);color:var(--muted)}
+footer{margin-top:22px;padding-top:7px;border-top:1px solid var(--rule);font:11px var(--mono);color:var(--muted)}
+footer a{color:inherit}
+@media (max-width:480px){body{padding:10px}.ro{grid-template-columns:1fr 1fr}dd{font-size:19px}svg text{font-size:16px}}
 `;
 
-/** Render the whole report. Pure: no I/O. */
+/** Render the whole report. Pure: no I/O. The footer comes from snapshot.credit (absent when turned off). */
 export function renderDashboardHtml(snapshot: DashboardSnapshot, title = "MeshCore stations"): string {
+  const credit = snapshot.credit;
   const nowS = Math.floor(Date.parse(snapshot.generatedAt) / 1000);
   const when = snapshot.generatedAt.slice(0, 16).replace("T", " ");
   const body = snapshot.accounts.length
     ? snapshot.accounts.map((a) => accountSection(a, nowS)).join("")
     : `<p>No enabled account.</p>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body><h1>${escapeHtml(title)}</h1><p class="muted">Generated ${escapeHtml(when)} UTC · current state from the node, history from the group log only · no positions, keys or message text</p>${body}</body></html>\n`;
+  const foot = credit
+    ? `<footer>Generated with <a href="${escapeHtml(credit.url)}">${escapeHtml(credit.plugin)}${credit.version ? ` v${escapeHtml(credit.version)}` : ""}</a> for OpenClaw by fintlp</footer>`
+    : "";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body><header><div class="kick">Station report</div><h1>${escapeHtml(title)}</h1><div class="meta">${escapeHtml(when)} UTC · state from the node, history from the group log · no positions, keys or message text</div></header>${body}${foot}</body></html>\n`;
 }
 
 /**
