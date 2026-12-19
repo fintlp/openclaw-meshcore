@@ -26,6 +26,7 @@ export function dashboardAccountsFromConfig(cfg: CoreConfig | undefined): Dashbo
       airtimeBudget: a.config.airtimeBudget,
       groupMonitorMode: a.config.groupMonitorMode,
       groupLogRetentionHours: a.config.groupLog?.retentionHours,
+      reportFooter: a.config.reportFooter,
     }));
   } catch {
     return [];

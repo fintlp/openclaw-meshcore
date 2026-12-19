@@ -6,6 +6,14 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Added
+
+- New look for the station report and the live dashboard widget, in step with openclaw-meshtastic: a technical, datasheet-like style with monospace readouts, thin rules instead of cards, square bars with a half-scale line, one accent colour, and right-aligned number columns. Readable on phones: the readouts go to two columns, chart labels grow, and the contact table scrolls sideways.
+- Offline station map. The bundled operate skill ships station-map.py (Python standard library only). It reads the contact book and node status and writes one static HTML file to the state folder (mode 0600): the gateway in the centre, north up, distance rings and bearings, colour by last advert, a ring for direct contacts, far contacts marked on the edge ring, and a table sorted by distance. No map tiles, no scripts, no network. It shows positions, so the skill makes it only on the owner's explicit request and sends it only to the owner. The Leaflet map in docs/recipes/meshcore-map.py stays for an interactive map.
+- Footer credit: reports, the widget and maps end with one small line, "Generated with openclaw-meshcore v<version> for OpenClaw by fintlp", linking the GitHub repository. The version is read from the installed package. New setting reportFooter (default true); false leaves the line out. The dashboard feed carries it as credit. The operate skill also describes the shared look for other graphics the agent draws on request.
+
 ## 2026.12.9 - 2026-12-18
 
 Feature and security release, in step with openclaw-meshtastic 2026.12.9: the bundled operate skill can load on its own when the owner asks about the channel, a "what can we do" use-case list in the skill, a read-only live station dashboard and an HTML report, contact expiry, opt-in public station stats (!stats, off by default), a link watchdog that reconnects when the connection stays open but the radio sends nothing (linkWatchdogSeconds, default 300 s, tested on hardware), and fixes from a stress test with simulated nodes. Security-relevant: the operate skill is now visible to the model (it still refuses mesh-originated requests and every change needs the owner's explicit yes), publicStats answers unpaired senders when turned on, and the replay check no longer fails open when the durability store is unavailable (the finding of the ClawHub scan of 2026.12.8). The minimum OpenClaw version stays 2026.10.5.

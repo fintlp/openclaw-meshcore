@@ -108,7 +108,11 @@ A DM from the mesh can produce effects on any other OpenClaw channel the agent h
 
 ## 7. Node map on demand ("show me the mesh")
 
-Ask on WhatsApp or Telegram and get back a link that opens a map of every station your gateway knows, coloured by type. Zero airtime: the agent only reads the state files, and the map itself is drawn by [geojson.io](https://geojson.io) in your browser. No new modules, no image rendering.
+Ask on WhatsApp or Telegram and get back a map of every station your gateway knows. Zero airtime: the agent only reads the state files.
+
+The default is offline: the bundled operate skill ships `station-map.py` (Python standard library only), which writes one static HTML file to `<state dir>/reports/meshcore-map.html` (mode 0600) with the gateway in the centre, north up, distance rings and bearings, colour by last advert, far contacts on the edge ring and a table sorted by distance. No map tiles, no scripts, no network; the agent sends the file or a screenshot of it.
+
+For an interactive web map, the agent can instead reply with a link whose map is drawn by [geojson.io](https://geojson.io) in your browser, coloured by type:
 
 ~~~jsonc
 // no meshcore-specific config; the agent reads ~/.openclaw/state and replies with a link
