@@ -2,6 +2,14 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
+## meshcore-connect 1.5.0 - 2026-12-20
+
+- Rewritten opening: the skill now shows what the plugin can do once it runs, not only how to connect. New example asks (daily summary, keyword alerts, stations heard, batteries, channel load, map and report) and a "What the user gets" overview: chat by radio, summaries, alerts, station stats, dashboard and report with charts, offline map, access tiers, and the safe defaults.
+- New description: "Put your OpenClaw agent on MeshCore. Chat by radio, daily mesh summaries, keyword alerts, station stats, maps."
+- "Suggest a use" lists the briefing, alerts, mesh questions and dashboard, report and map next to the existing uses.
+- Node map: send a screenshot (PNG) or PDF of the map. OpenClaw does not send .html files as chat attachments.
+- Says that the bundled meshcore-operate skill answers these questions once the plugin is installed.
+
 ## meshcore-connect 1.4.0 - 2026-12-20
 
 - Node map: with plugin 2026.12.10 or newer, points to the offline station map in the bundled operate skill and the docs/DASHBOARDS.md guide.

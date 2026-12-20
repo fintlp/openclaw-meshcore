@@ -9,7 +9,8 @@ Usage:
 Draws every station with a known position around this gateway: distance rings,
 bearings, age and position precision, as one static HTML file with inline SVG.
 No map tiles, no JavaScript, no external requests, so it opens offline in any
-browser or phone file viewer and can be sent as a document or screenshot.
+browser. For a chat, send a screenshot (PNG) or PDF of it: OpenClaw does not
+send .html files as attachments.
 Prints a short text summary that fits a chat reply. The file is written with
 mode 0600 and replaces the previous map.
 

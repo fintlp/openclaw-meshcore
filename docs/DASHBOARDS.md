@@ -6,8 +6,8 @@ only read local state: nothing is sent on air and no setting changes.
 | What | Where it shows | Ask for example | Holds |
 | --- | --- | --- | --- |
 | Live dashboard | Control UI and the OpenClaw apps (pinned widget) | "Show me a dashboard of the stations" | Current state plus group-log history. No positions, keys or message text |
-| Station report | Any chat or email, as an HTML file or a screenshot | "Send me a station report on Telegram" | Same as the dashboard, as one static file |
-| Station map | Any chat, as an HTML file or a screenshot | "Draw me a map of the stations" | Names, distances, bearings and positions. Owner only |
+| Station report | Any chat or email, as an image (PNG) or PDF | "Send me a station report on Telegram" | Same as the dashboard, as one static file |
+| Station map | Any chat, as an image (PNG) or PDF | "Draw me a map of the stations" | Names, distances, bearings and positions. Owner only |
 
 The bundled operate skill (`meshcore-operate`) knows all three. It loads when you, the
 owner, ask about the channel, or with `/meshcore-operate` (`/meshcore_operate` on Telegram).
@@ -43,8 +43,9 @@ openclaw gateway call meshcore.dashboard.report --params '{"hours":72}'
 This writes `<state dir>/reports/meshcore-report.html` (mode 0600, replaced each
 time) and answers with its `path`. The file is self-contained: inline CSS and
 SVG, no scripts, no external resources, a Content-Security-Policy of
-`default-src 'none'`, about 15 to 40 KB. The agent sends it as a document, or
-opens it with the browser tool and sends a screenshot. Named accounts get
+`default-src 'none'`, about 15 to 40 KB. OpenClaw does not send `.html` files as
+chat attachments, so the agent opens the file with the browser tool and sends a
+full-page screenshot (PNG), or a PDF if you prefer a document. Named accounts get
 `meshcore-report.<accountId>.html`.
 
 ## Station map
@@ -91,6 +92,6 @@ openclaw config set channels.meshcore.reportFooter false --strict-json
 | "unknown method meshcore.dashboard.snapshot" | Plugin older than 2026.12.9, or not loaded | Update the plugin; check `openclaw plugins list` |
 | The widget shows "Could not read the feed" | The feed grant was declined | Ask the agent to pin the dashboard again and approve the feed |
 | The report history chart says the group log is off | Channel monitoring is off (`groupPolicy` "disabled") | Current state still shows; history needs the group log (docs/GROUP-LOG.md) |
-| The agent sends the HTML file instead of an image | The browser tool is off or does not open local files | Open the file on your phone, or turn on the browser tool |
+| You get a text overview instead of an image | The browser tool is off or does not open local files | Turn on the browser tool, or open the file on the gateway machine (the agent tells you the path) |
 | There is no `station-map.py`, or reports have the old look | Plugin older than 2026.12.10 | Update the plugin |
 | The map has no stations | No station has shared a position yet, or the wrong `--account` | Check the summary line; positions come from adverts that carry a position; the gateway position comes from its own advert (`advertLat`/`advertLon`) |
