@@ -26,7 +26,8 @@ M_PER_DEG_LON = 111320  # metres per degree of longitude at the equator
 
 
 def package_info():
-    """Plugin name and version from the package.json two levels up (bundled-skills/<skill>/)."""
+    """Plugin name and version from the package.json two levels up (bundled-skills/<skill>/).
+    Without it (the skill folder copied elsewhere) the name comes from the folder."""
     for rel in (("..", "..", "package.json"), ("..", "package.json")):
         try:
             with open(os.path.join(HERE, *rel)) as f:
@@ -34,8 +35,11 @@ def package_info():
             name = str(pkg.get("name", "")).split("/")[-1]
             if name.startswith("openclaw-"):
                 return name, str(pkg.get("version", ""))[:32]
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             continue
+    skill = os.path.basename(HERE)
+    if skill.endswith("-operate"):
+        return "openclaw-" + skill[: -len("-operate")], ""
     return None, None
 
 
@@ -47,7 +51,17 @@ def text(v, limit=64):
 
 
 def num(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    if isinstance(v, int):  # keep whole numbers whole (hops print as 1, not 1.0)
+        return v if abs(v) < 10**15 else None  # a JSON integer with hundreds of digits
+    return v if math.isfinite(v) else None
+
+
+def account_file_id(raw):
+    """The account id as the plugin writes it into file names: lower case, a-z 0-9 _ -."""
+    norm = "".join(c if c.isascii() and (c.isalnum() or c in "_-") else "-" for c in raw.strip().lower()).strip("-")
+    return norm[:64] or "default"
 
 
 def load_meshtastic(state, account):
@@ -80,7 +94,8 @@ def load_meshcore(state, account):
     rows = book.get("contacts") if isinstance(book, dict) else book
     rows = rows if isinstance(rows, list) else []
     try:
-        with open(os.path.join(state, "meshcore-node-status.json")) as f:
+        status_file = "meshcore-node-status.json" if account == "default" else f"meshcore-node-status.{account}.json"
+        with open(os.path.join(state, status_file)) as f:
             status = json.load(f)
     except (OSError, ValueError):
         status = {}
@@ -107,7 +122,7 @@ def load_meshcore(state, account):
         if isinstance(l, int) and (l & 0xFF) != 0xFF:
             hops = l & 63
         out.append({"name": text(r.get("advName") or key[:12]), "short": "", "self": False,
-                    "lat": num(r.get("lat")), "lon": num(r.get("lon")), "last": num(r.get("lastAdvert")) or 0,
+                    "lat": num(r.get("lat")), "lon": num(r.get("lon")), "last": num(r.get("lastHeardAt")) or num(r.get("lastAdvert")) or 0,
                     "precise": True, "hops": hops, "role": MC_TYPES.get(r.get("type") if isinstance(r.get("type"), int) else -1, "unknown")})
     return "MeshCore", out
 
@@ -118,9 +133,7 @@ def valid(n, now):
     lat, lon = n.get("lat"), n.get("lon")
     if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
         return False
-    if (lat == 0 and lon == 0) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        return False
-    return n["last"] <= now + 300  # clock skew guard
+    return not ((lat == 0 and lon == 0) or not (-90 <= lat <= 90 and -180 <= lon <= 180))
 
 
 def nice_step(x):
@@ -204,7 +217,7 @@ th{font-weight:600}.num{text-align:right}td.name{font-family:var(--sans);white-s
 .note{font-size:12px;color:var(--muted);margin:8px 0 0}
 footer{margin-top:22px;padding-top:7px;border-top:1px solid var(--rule);font:11px var(--mono);color:var(--muted)}
 footer a{color:inherit}
-@media (max-width:480px){body{padding:10px}svg text{font-size:16px}svg .lbl{font-size:16px}.ro{grid-template-columns:1fr 1fr}}
+@media (max-width:480px){body{padding:10px}.map svg text{font-size:26px}.map svg .lbl{font-size:26px}.ro{grid-template-columns:1fr 1fr}}
 """
 
 LEGEND = """<div class="lg">
@@ -235,11 +248,13 @@ def build(proto, nodes, args, now):
         centre = "-"
     kx = M_PER_DEG_LON / 1000 * math.cos(math.radians(lat0))
     for n in placed:
-        e, no = (n["lon"] - lon0) * kx, (n["lat"] - lat0) * M_PER_DEG_LAT / 1000
+        dlon = (n["lon"] - lon0 + 540) % 360 - 180  # shortest way across the 180th meridian
+        e, no = dlon * kx, (n["lat"] - lat0) * M_PER_DEG_LAT / 1000
         n["dist"] = math.hypot(e, no)
         n["brg"] = (math.degrees(math.atan2(e, no)) + 360) % 360
         n["e"], n["n"] = e, no
-        n["age"] = max(0, now - n["last"]) if n["last"] else None
+        # A time more than 5 minutes ahead (a wrong node clock) counts as unknown.
+        n["age"] = max(0, now - n["last"]) if n["last"] and n["last"] <= now + 300 else None
         a = n["age"]
         n["cls"] = "fresh" if a is not None and a <= 3600 else "day" if a is not None and a <= 86400 else "old"
     recent = sorted(n["dist"] for n in placed if n["age"] is not None and n["age"] <= args.stale_days * 86400) or \
@@ -256,7 +271,7 @@ def build(proto, nodes, args, now):
     for i in range(1, 5):
         r = i * step * scale
         svg.append(f'<circle class="{"edge" if i == 4 else "ring"}" cx="{c}" cy="{c}" r="{r:.1f}"/>')
-        svg.append(f'<text x="{c + 4:.1f}" y="{c - r - 4:.1f}">{km_text(i * step)} km</text>')
+        svg.append(f'<text x="{c + 5:.1f}" y="{c - r + 4:.1f}" dominant-baseline="hanging">{km_text(i * step)} km</text>')
     svg.append(f'<line class="axis" x1="{c - rmax}" y1="{c}" x2="{c + rmax}" y2="{c}"/><line class="axis" x1="{c}" y1="{c - rmax}" x2="{c}" y2="{c + rmax}"/>')
     for deg in range(0, 360, 30):
         a = math.radians(deg)
@@ -338,32 +353,40 @@ def main():
     ap.add_argument("--title", default="")
     ap.add_argument("--no-footer", action="store_true", help="leave out the credit line (reportFooter: false)")
     args = ap.parse_args()
-    name, _ = package_info()
-    loader = load_meshcore if name == "openclaw-meshcore" else load_meshtastic
-    if os.path.exists(os.path.join(args.state, "meshcore-advert-contacts.json")) and name is None:
-        loader = load_meshcore
+    for name in ("range", "stale_days"):
+        v = getattr(args, name)
+        if not math.isfinite(v) or v < 0 or v > 40000:
+            sys.exit(f"--{name.replace('_', '-')} must be a number from 0 to 40000")
+    if not 1 <= args.rows <= 500:
+        sys.exit("--rows must be from 1 to 500")
+    args.title = args.title[:120]
+    args.account = account_file_id(args.account)
+    loader = load_meshcore if os.path.basename(HERE).startswith("meshcore") else load_meshtastic
     try:
         proto, nodes = loader(args.state, args.account)
-    except (OSError, ValueError) as e:
-        sys.exit(f"cannot read the station list: {e}")
+    except (OSError, ValueError, RecursionError, OverflowError) as e:
+        sys.exit(f"cannot read the station list: {type(e).__name__}: {str(e)[:200]}")
     page, summary = build(proto, nodes, args, int(time.time()))
-    if not args.out:
-        reports = os.path.join(args.state, "reports")
-        os.makedirs(reports, mode=0o700, exist_ok=True)
-        args.out = os.path.join(reports, f"{proto.lower()}-map.html")
-    # Fresh temp file (never through an existing file or link), then replace.
-    tmp = f"{args.out}.{os.getpid()}.{os.urandom(6).hex()}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(page)
-        os.replace(tmp, args.out)
-    except BaseException:
+        if not args.out:
+            reports = os.path.join(args.state, "reports")
+            os.makedirs(reports, mode=0o700, exist_ok=True)
+            args.out = os.path.join(reports, f"{proto.lower()}-map.html")
+        # Fresh temp file (never through an existing file or link), then replace.
+        tmp = f"{args.out}.{os.getpid()}.{os.urandom(6).hex()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
         try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(page)
+            os.replace(tmp, args.out)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except OSError as e:
+        sys.exit(f"cannot write the map: {e}")
     print(summary)
     print(f"Map written to {args.out}")
 
