@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createOpenClawCodingTools } from "openclaw/plugin-sdk/agent-harness";
+import { createOpenClawCodingToolsAsync } from "openclaw/plugin-sdk/agent-harness";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
 import { expect, it } from "vitest";
 
@@ -36,43 +36,50 @@ it("only the owner node's direct messages reach the main agent", () => {
   expect(route("group", OWNER).agentId).toBe("mesh-guest");
 });
 
-it("the limited owner variant leaves no tool that acts", () => {
+async function toolsFor(params: { agentId: string; senderId: string; dir: string; toolsBySender?: unknown }) {
+  const tools = { ...config.tools, ...(params.toolsBySender ? { toolsBySender: params.toolsBySender } : {}) };
+  return await createOpenClawCodingToolsAsync({
+    config: { ...config, tools },
+    agentId: params.agentId,
+    sessionKey: `agent:${params.agentId}:meshcore:direct:${params.senderId}`,
+    workspaceDir: params.dir,
+    agentDir: params.dir,
+    messageProvider: "meshcore",
+    senderId: params.senderId,
+    senderIsOwner: false,
+  } as never);
+}
+
+async function withDir(run: (dir: string) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), "meshcore-tiers-"));
-  const names = (senderId: string) =>
-    createOpenClawCodingTools({
-      config: { ...config, tools: { ...config.tools, toolsBySender: { [ownerKey]: ownerLimit } } },
-      agentId: "main",
-      sessionKey: `agent:main:meshcore:direct:${senderId}`,
-      workspaceDir: dir,
-      agentDir: dir,
-      messageProvider: "meshcore",
-      senderId,
-    } as never).map((tool: { name: string }) => tool.name);
   try {
-    expect(names(OWNER).filter((name) => !ownerLimit.allow.includes(name))).toEqual([]);
-    expect(names(OWNER)).toContain("session_status");
-    // A key that is not the exact id limits nothing, as the recipe warns.
-    expect(names("!ffffffff")).toContain("exec");
+    await run(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// Older hosts remove a forbidden tool from the list. Newer hosts keep it listed
+// and refuse the call, so the test calls it and looks at the effect.
+async function canWrite(senderId: string, key: string, dir: string) {
+  const tools = await toolsFor({ agentId: "main", senderId, dir, toolsBySender: { [key]: ownerLimit } });
+  const path = join(dir, `${senderId.slice(1, 9)}-${key.length}.txt`);
+  await tools.find((tool) => tool.name === "write")?.execute("call", { path, content: "x" } as never);
+  return existsSync(path);
+}
+
+it("the limited owner variant refuses to act for the owner node", async () => {
+  expect(ownerLimit.allow).toEqual(["session_status", "web_search", "web_fetch", "memory_search", "memory_get"]);
+  await withDir(async (dir) => {
+    expect(await canWrite(OWNER, ownerKey, dir)).toBe(false);
+    // Proof that the check can fail: a key without "!" limits nothing, as the recipe warns.
+    expect(await canWrite(OWNER, ownerKey.replace("!", ""), dir)).toBe(true);
+  });
 });
 
-it("the guest agent has no tool at all, while the main agent has", () => {
-  const dir = mkdtempSync(join(tmpdir(), "meshcore-tiers-"));
-  const tools = (agentId: string) =>
-    createOpenClawCodingTools({
-      config,
-      agentId,
-      sessionKey: `agent:${agentId}:meshcore:direct:x`,
-      workspaceDir: dir,
-      agentDir: dir,
-      messageProvider: "meshcore",
-    } as never).map((tool: { name: string }) => tool.name);
-  try {
-    expect(tools("mesh-guest")).toEqual([]);
-    expect(tools("main")).toContain("exec");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+it("the guest agent has no tool at all, while the main agent has", async () => {
+  await withDir(async (dir) => {
+    expect(await toolsFor({ agentId: "mesh-guest", senderId: "!ffffffff", dir })).toEqual([]);
+    expect((await toolsFor({ agentId: "main", senderId: OWNER, dir })).map((tool) => tool.name)).toContain("exec");
+  });
 });

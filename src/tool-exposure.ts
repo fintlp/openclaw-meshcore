@@ -29,11 +29,12 @@ export const RISKY_TOOLS = [
 
 /**
  * Tools that reach beyond the mesh conversation: send on the owner's other
- * channels (message), push text into other sessions, including the owner's
- * main session (sessions_send, sessions_spawn, conversations_*), or act on
- * paired devices and a browser. A mesh message that talks the agent into one
- * of these leaves the mesh. gateway and cron are left out: the host already
- * refuses them to non-owner senders.
+ * channels (message); push text into other sessions, including the owner's
+ * main session, or read them (with sessions visibility "all" that is every
+ * chat the gateway holds); read files; act on paired devices or a browser.
+ * A mesh message that talks the agent into one of these leaves the mesh or
+ * pulls private data into a reply. gateway and cron are left out: the host
+ * already refuses them to non-owner senders.
  */
 export const REACH_TOOLS = [
   "message",
@@ -41,22 +42,43 @@ export const REACH_TOOLS = [
   "sessions_spawn",
   "conversations_send",
   "conversations_turn",
+  "sessions",
+  "sessions_list",
+  "sessions_history",
+  "sessions_search",
+  "sessions_create",
+  "conversations_list",
+  "subagents",
+  "read",
+  "ls",
   "nodes",
   "computer",
   "browser",
 ] as const;
 
-const SESSION_REACH = ["sessions_send", "sessions_spawn", "conversations_send", "conversations_turn"];
+const SESSION_REACH = [
+  "sessions_send",
+  "sessions_spawn",
+  "conversations_send",
+  "conversations_turn",
+  "sessions",
+  "sessions_list",
+  "sessions_history",
+  "sessions_search",
+  "sessions_create",
+  "conversations_list",
+  "subagents",
+];
 
 const TOOL_GROUPS: Record<string, readonly string[]> = {
   "group:runtime": ["exec", "process", "code_execution"],
-  "group:fs": ["write", "edit", "apply_patch"],
+  "group:fs": ["read", "write", "edit", "apply_patch"],
   "group:sessions": SESSION_REACH,
   "group:messaging": ["message"],
   "group:nodes": ["nodes", "computer"],
   "group:ui": ["browser"],
   // Every built-in tool except read, write, edit, apply_patch, exec, process, canvas.
-  "group:openclaw": ["code_execution", ...REACH_TOOLS],
+  "group:openclaw": ["code_execution", ...REACH_TOOLS.filter((t) => t !== "read")],
 };
 
 /**
@@ -66,8 +88,8 @@ const TOOL_GROUPS: Record<string, readonly string[]> = {
  */
 const PROFILE_TOOLS: Record<string, readonly string[]> = {
   minimal: [],
-  messaging: ["message", ...SESSION_REACH],
-  coding: [...RISKY_TOOLS, ...SESSION_REACH],
+  messaging: ["message", ...SESSION_REACH.filter((t) => t !== "sessions_create")],
+  coding: [...RISKY_TOOLS, ...SESSION_REACH, "read", "ls"],
 };
 
 type ToolPolicyLike = {
@@ -234,25 +256,23 @@ export type ToolExposureFinding = {
  */
 export const MESH_AGENT_DENY = [
   "group:runtime",
-  "write",
-  "edit",
-  "apply_patch",
-  "group:automation",
+  "group:fs",
+  "ls",
+  "group:sessions",
+  "sessions_create",
   "group:messaging",
+  "group:automation",
   "group:nodes",
   "group:ui",
-  "sessions_send",
-  "sessions_spawn",
-  "conversations_send",
-  "conversations_turn",
+  "group:web",
 ] as const;
 
 const REMEDIATION =
-  "Route mesh traffic to a dedicated agent with tools.profile \"minimal\", or deny " +
+  "Route mesh traffic to a dedicated agent with tools.profile \"minimal\" (or deny [\"*\"] for an agent that serves other people), or deny " +
   `${MESH_AGENT_DENY.join(", ")}, or set a groups.<id>.tools baseline. See docs/AGENT-SCOPING.md.`;
 
 const REACH_DETAIL =
-  "A mesh message that talks the agent into one of these reaches beyond the mesh: other channels, other sessions (the owner's main session included), paired devices or a browser.";
+  "A mesh message that talks the agent into one of these reaches beyond the mesh: other channels, other sessions and their history (the owner's main session included), files, paired devices or a browser.";
 
 /** Collect findings for one account. Never throws. */
 export function collectToolExposureFindings(params: {
