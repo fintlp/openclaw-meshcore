@@ -36,7 +36,11 @@ Tell the owner in plain words which agent MeshCore reaches today and who is allo
 - Is every other entry in `allowFrom` still known? Offer to remove what nobody recognizes.
 - `commands.ownerAllowFrom` must already name the owner on another channel, for example `whatsapp:+15555550123`. If it is empty, stop and set that first: `openclaw pairing approve` records the first approved sender as command owner when the list is empty, and that must not be a mesh contact.
 
-`session.dmScope` must be `per-channel-peer` or `per-account-channel-peer`, so that no two contacts share a conversation.
+`session.dmScope` must be `per-channel-peer` or `per-account-channel-peer`, so that no two contacts share a conversation. Unset means `main`: every contact shares one conversation with the owner. Changing it starts new conversations on all channels, so **[confirm]** first:
+
+```bash
+openclaw config set session.dmScope per-channel-peer
+```
 
 ## 2. Create the guest agent [confirm]
 
