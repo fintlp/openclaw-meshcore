@@ -17,6 +17,7 @@ Upgrade notes
 - Keyword alert automation: an existing one keeps its old script. Ask the agent to save the new script and create the automation again (monitor recipe, section 9).
 - Live dashboard: a pinned dashboard keeps its old look and goes on working. Ask the agent to pin it again for the new one.
 - Reports, the widget and maps now end with a credit line. To leave it out, set channels.meshcore.reportFooter to false.
+- Set the new settings (reportFooter, groupLog.reactions) only after the update. Before going back to 2026.12.9, remove them again: the older version does not know them, OpenClaw then refuses the configuration, and the gateway does not start with any channel.
 - If you copied the tools.toolsBySender example from docs/AGENT-SCOPING.md, check its keys. The old example used shortened node ids without the leading "!". Such keys match nobody, so the denials had no effect and no error was shown. Replace each key with channel:meshcore: followed by the full node id, "!" and 64 lower-case hex characters.
 
 Security
