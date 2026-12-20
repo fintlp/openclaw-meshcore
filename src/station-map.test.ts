@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,5 +57,14 @@ describe.skipIf(!hasPython)("station-map.py", () => {
     const r = run();
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("cannot read the station list");
+  });
+});
+
+describe("bundled skills", () => {
+  it("ship source only, no compiled bytecode", () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..", "bundled-skills");
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [e.name, ...walk(join(d, e.name))] : [e.name]));
+    expect(walk(root).filter((n) => n === "__pycache__" || n.endsWith(".pyc"))).toEqual([]);
   });
 });
