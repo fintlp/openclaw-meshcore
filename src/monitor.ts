@@ -52,9 +52,13 @@ import {
 import {
   appendGroupLogEntry,
   GROUP_LOG_PRUNE_INTERVAL_MS,
+  MAX_LOGGED_REACTIONS_PER_HOUR,
   pruneGroupLog,
+  ReactionLogGate,
   resolveGroupLogLimits,
 } from "./group-log.js";
+import { cleanMeshText } from "./mesh-text.js";
+import type { MeshcoreReaction } from "./reaction.js";
 import { isOutboundEcho, rememberOutboundEcho } from "./echo-dedupe.js";
 import { readNodeStatusSnapshot, updateNodeStationStats, updateNodeStatusOps } from "./node-status.js";
 import { handleMeshcoreInbound } from "./inbound.js";
@@ -396,7 +400,7 @@ export function formatInboundLogLine(params: {
   if (!params.logMessageContent) {
     return `${meta} (${params.message.text.length} chars)`;
   }
-  return `${meta}: ${params.message.text.slice(0, 80)}`;
+  return `${meta}: ${cleanMeshText(params.message.text).replace(/\s+/g, " ").slice(0, 80)}`;
 }
 
 const lastOpenChannelWarning = new Map<string, string>();
@@ -604,6 +608,11 @@ export function monitorMeshcoreProvider(
     const groupDigestHook =
       (inbound: MeshcoreInboundMessage) => (admitted: MeshcoreInboundMessage) => {
         try {
+          const text = cleanMeshText(admitted.text);
+          if (!text) {
+            return;
+          }
+          const name = cleanMeshText(admitted.senderName ?? "");
           const ts = new Date().toISOString();
           const senderPubkeyPrefix = /^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
             ? inbound.senderNodeId.slice(0, 12)
@@ -613,19 +622,60 @@ export function monitorMeshcoreProvider(
               ts,
               channel: admitted.target,
               ...(senderPubkeyPrefix ? { senderPubkeyPrefix } : {}),
-              name: admitted.senderName,
-              text: admitted.text,
+              ...(name ? { name } : {}),
+              text,
             },
             account.accountId,
             groupLogLimits,
           );
-          groupAlertHook(admitted, ts, senderPubkeyPrefix);
+          groupAlertHook(
+            { ...admitted, text, senderName: name || undefined },
+            ts,
+            senderPubkeyPrefix,
+          );
         } catch (err) {
           runtime.error?.(
             `[${account.accountId}] meshcore group digest write failed: ${err instanceof Error ? err.message : String(err)}`,
           );
         }
       };
+
+    // Emoji reactions on monitored channels (groupLog.reactions, default off).
+    // A log line and nothing else: no alert, no session event, no reply.
+    const reactionLogGate = new ReactionLogGate();
+    const groupReactionHook = (admitted: MeshcoreInboundMessage, reaction: MeshcoreReaction) => {
+      if (account.config.groupLog?.reactions !== true) {
+        return;
+      }
+      try {
+        const gate = reactionLogGate.decide();
+        if (gate !== "log") {
+          if (gate === "first-drop") {
+            runtime.log?.(
+              `[${account.accountId}] group log: more than ${MAX_LOGGED_REACTIONS_PER_HOUR} reactions in an hour, further ones are not logged`,
+            );
+          }
+          return;
+        }
+        const name = cleanMeshText(admitted.senderName ?? reaction.claimedName ?? "");
+        appendGroupLogEntry(
+          {
+            ts: new Date().toISOString(),
+            channel: admitted.target,
+            ...(name ? { name } : {}),
+            kind: "reaction",
+            ...(reaction.emoji ? { emoji: cleanMeshText(reaction.emoji) } : {}),
+            replyToHash: reaction.targetHash,
+          },
+          account.accountId,
+          groupLogLimits,
+        );
+      } catch (err) {
+        runtime.error?.(
+          `[${account.accountId}] meshcore group digest write failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    };
 
     const durCfg = { ...DEFAULT_DURABILITY_CONFIG, ...account.config.durability };
 
@@ -655,6 +705,8 @@ export function monitorMeshcoreProvider(
         abortSignal: dispatchOpts?.abortSignal,
         onAdmittedGroup:
           inbound.isGroup && groupMonitorMode === "digest" ? groupDigestHook(inbound) : undefined,
+        onAdmittedGroupReaction:
+          inbound.isGroup && groupMonitorMode === "digest" ? groupReactionHook : undefined,
       });
     };
 

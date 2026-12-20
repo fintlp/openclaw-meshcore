@@ -124,11 +124,13 @@ function shortTime(iso?: string): string {
 function statusText(): string {
   const paths = listGroupLogPaths();
   let entries = 0;
+  let reactions = 0;
   let oldest: string | undefined;
   let newest: string | undefined;
   for (const path of paths) {
     const d = describeGroupLogFile(path);
     entries += d.entries;
+    reactions += d.reactions;
     if (d.oldest && (!oldest || d.oldest < oldest)) {
       oldest = d.oldest;
     }
@@ -139,8 +141,11 @@ function statusText(): string {
   if (entries === 0) {
     return `The MeshCore group log is empty. ${USAGE}`;
   }
+  const messages = entries - reactions;
   return (
-    `The MeshCore group log holds ${entries} message${entries === 1 ? "" : "s"}, ` +
+    `The MeshCore group log holds ${messages} message${messages === 1 ? "" : "s"}` +
+    (reactions > 0 ? ` and ${reactions} reaction${reactions === 1 ? "" : "s"}` : "") +
+    ", " +
     `from ${shortTime(oldest)} to ${shortTime(newest)}. ${USAGE}`
   );
 }
@@ -193,7 +198,7 @@ export async function handleLogClear(ctx: CommandContext): Promise<CommandResult
   }
   const scope = untilMs === undefined ? "all entries" : `entries up to ${shortTime(new Date(untilMs).toISOString())}`;
   return {
-    text: `Deleted ${removed} message${removed === 1 ? "" : "s"} from the MeshCore group log (${scope}); ${kept} newer kept. The keyword alert feed was cleared too.`,
+    text: `Deleted ${removed} ${removed === 1 ? "entry" : "entries"} from the MeshCore group log (${scope}); ${kept} newer kept. The keyword alert feed was cleared too.`,
   };
 }
 

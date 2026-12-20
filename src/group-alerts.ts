@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { cleanMeshText } from "./mesh-text.js";
 import { pluginStateDir } from "./state-dir.js";
 
 /**
@@ -56,10 +57,32 @@ export function resolveGroupAlertPolicy(config?: {
   };
 }
 
-/** Lower case, NFKC, whitespace collapsed. Used for keywords and message text alike. */
+/**
+ * Hidden characters removed, NFKC, lower case, whitespace collapsed. Emoji
+ * variants count as the same emoji: variation selectors, joiners and skin
+ * tones are dropped. Used for keywords and message text alike.
+ */
 export function normalizeForMatch(value: string): string {
-  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  return cleanMeshText(value)
+    .normalize("NFKC")
+    .replace(/[\u200c\u200d\ufe0e\ufe0f]|\p{Emoji_Modifier}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
 }
+
+/**
+ * Scripts where a word has no reliable boundary: written without spaces
+ * (Chinese, Japanese, Thai, Lao, Khmer, Burmese) or with particles and
+ * prefixes attached to the word (Korean, Arabic, Hebrew). A keyword edge in
+ * one of these, or an emoji edge, matches anywhere in the text.
+ */
+const NO_BOUNDARY =
+  "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}" +
+  "\\p{Script=Khmer}\\p{Script=Myanmar}\\p{Script=Hangul}\\p{Script=Arabic}\\p{Script=Hebrew}" +
+  "\\p{Extended_Pictographic}\\p{Regional_Indicator}]";
+const STARTS_WITHOUT_BOUNDARY = new RegExp(`^${NO_BOUNDARY}`, "u");
+const ENDS_WITHOUT_BOUNDARY = new RegExp(`${NO_BOUNDARY}\\p{M}*$`, "u");
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -71,7 +94,10 @@ function keywordMatcher(keyword: string): RegExp {
   let re = matcherCache.get(keyword);
   if (!re) {
     // Whole words only: "rain" matches "Rain tonight" but not "training".
-    re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(keyword)}(?![\\p{L}\\p{N}])`, "u");
+    // \p{M}: a vowel sign or accent continues the word (Hindi, for example).
+    const before = STARTS_WITHOUT_BOUNDARY.test(keyword) ? "" : "(?<![\\p{L}\\p{N}\\p{M}])";
+    const after = ENDS_WITHOUT_BOUNDARY.test(keyword) ? "" : "(?![\\p{L}\\p{N}\\p{M}])";
+    re = new RegExp(`${before}${escapeRegExp(keyword)}${after}`, "u");
     if (matcherCache.size > 512) {
       matcherCache.clear();
     }

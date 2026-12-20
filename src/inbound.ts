@@ -19,7 +19,7 @@ import {
 } from "openclaw/plugin-sdk/reply-payload";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
 import { enqueueSystemEvent } from "openclaw/plugin-sdk/system-event-runtime";
-import { formatMeshcoreReactionNote, parseMeshcoreReaction } from "./reaction.js";
+import { formatMeshcoreReactionNote, parseMeshcoreReaction, type MeshcoreReaction } from "./reaction.js";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import {
   GROUP_POLICY_BLOCKED_LABEL,
@@ -288,6 +288,11 @@ export async function handleMeshcoreInbound(params: {
   statusSink?: (patch: { lastInboundAt?: number; lastOutboundAt?: number }) => void;
   /** If provided for group messages, called after admission succeeds and then normal session dispatch is skipped. */
   onAdmittedGroup?: (message: MeshcoreInboundMessage) => void | Promise<void>;
+  /** Digest mode: receives admitted channel reactions, which never go to onAdmittedGroup. */
+  onAdmittedGroupReaction?: (
+    message: MeshcoreInboundMessage,
+    reaction: MeshcoreReaction,
+  ) => void | Promise<void>;
   /** Inbound durability store (#48). When present, session-bound frames are logged before dispatch and the cursor advances after the host accepts the turn. */
   durability?: DurabilityStore | null;
   /** Set when dispatching from the startup replay path: skips intake logging and binds dispatch marks to the stored event id. */
@@ -550,8 +555,8 @@ export async function handleMeshcoreInbound(params: {
   // Emoji reactions (#136, port of openclaw-meshtastic #95): companion apps send
   // them as text in a fixed format. A reaction never starts a turn, never
   // replies and never triggers a pairing challenge. An admitted DM reaction
-  // becomes a system event on the routed session; group reactions are
-  // dropped, since the agent never posts to MeshCore groups.
+  // becomes a system event on the routed session; group reactions never do,
+  // since the agent never posts to MeshCore groups.
   const reaction = parseMeshcoreReaction(rawBody, message.isGroup);
   if (reaction) {
     if (params.replayOf !== undefined) {
@@ -566,7 +571,13 @@ export async function handleMeshcoreInbound(params: {
       return;
     }
     if (message.isGroup) {
-      runtime.log?.(`meshcore: drop group reaction on ${message.target} (not a turn)`);
+      // Never an agent turn or a session event. In digest mode the hook may
+      // write it to the group log (groupLog.reactions).
+      if (params.onAdmittedGroupReaction) {
+        await params.onAdmittedGroupReaction(message, reaction);
+      } else {
+        runtime.log?.(`meshcore: drop group reaction on ${message.target} (not a turn)`);
+      }
       return;
     }
     const reactionRoute = resolveAgentRoute({

@@ -8,8 +8,18 @@ canonical source for that text.
 
 ## Unreleased
 
+Security
+
+- Hidden characters are removed from channel texts and sender names before they are written to the group log or the alert feed: Unicode tag characters, bidi controls, zero-width characters and other code points that show nothing but that a language model reads. They can carry instructions the owner cannot see, or split a word so that a keyword alert misses it. Visible text in every script and emoji stay as they are.
+- Monitor recipe: the keyword alert script no longer puts the stranger's message text or name into the alert unless the owner chooses it. OpenClaw adds a delivered alert to the history of that chat, where an agent with more tools reads it on its next turn. An alert automation that already exists keeps its old script: save the new one and create the automation again (recipe section 9).
+- Monitor recipe and operate skill: channel text is read in an isolated run with read access only, also for a one-off question, and the summary must not repeat links, commands or requests from the log. This lowers the risk of prompt injection through a summary; it cannot remove it.
+- New tests run the real monitor and inbound handler with hostile channel texts and reactions and check that nothing reaches an agent turn, a session note, a pairing request or the radio.
+
 Added
 
+- Emoji reactions in the group log. New setting groupLog.reactions (default false, a privacy choice): a reaction on a monitored channel is logged with its emoji, sender and target message. It is only logged: no alert, no session note, no agent turn, no transmission. At most 120 per hour and account are kept. The dashboard still counts messages only.
+- Keyword alerts in more languages: keywords in Chinese, Japanese, Thai, Lao, Khmer, Burmese, Korean, Arabic and Hebrew now match anywhere in the text, because these scripts have no clear word boundaries. Emoji work as keywords next to a word, and variants of an emoji (skin tone, text or emoji style) count as the same one. Latin, Cyrillic, Greek and similar scripts keep the whole-word rule.
+- Summary recipe: summaries in the owner's language, with translated messages and a count of reactions.
 - New look for the station report and the live dashboard widget, in step with openclaw-meshtastic: a technical, datasheet-like style with monospace readouts, thin rules instead of cards, square bars with a half-scale line, one accent colour, and right-aligned number columns. Readable on phones: the readouts go to two columns, chart labels grow, and the contact table scrolls sideways.
 - Offline station map. The bundled operate skill ships station-map.py (Python standard library only). It reads the contact book and node status and writes one static HTML file to the state folder (mode 0600): the gateway in the centre, north up, distance rings and bearings, colour by last advert, a ring for direct contacts, far contacts marked on the edge ring, and a table sorted by distance. No map tiles, no scripts, no network. It shows positions, so the skill makes it only on the owner's explicit request and sends it only to the owner. The Leaflet map in docs/recipes/meshcore-map.py stays for an interactive map.
 - Footer credit: reports, the widget and maps end with one small line, "Generated with openclaw-meshcore v<version> for OpenClaw by fintlp", linking the GitHub repository. The version is read from the installed package. New setting reportFooter (default true); false leaves the line out. The dashboard feed carries it as credit. The operate skill also describes the shared look for other graphics the agent draws on request.

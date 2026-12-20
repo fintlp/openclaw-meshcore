@@ -31,8 +31,14 @@ export type GroupLogEntry = {
   senderPubkeyPrefix?: string;
   /** Advertised sender name, if known from the contact book. */
   name?: string;
-  /** Message text. */
-  text: string;
+  /** "reaction" for an emoji reaction (groupLog.reactions). Missing for a text message. */
+  kind?: "reaction";
+  /** Message text without hidden control characters. Missing for a reaction. */
+  text?: string;
+  /** Emoji as sent, checked to be emoji only. Set only for a reaction whose format carries it. */
+  emoji?: string;
+  /** Opaque hash of the message the reaction points at, as the sending app made it. */
+  replyToHash?: string;
   /** Account that received the message. Omitted for the default account to keep JSONL compact. */
   accountId?: string;
 };
@@ -83,6 +89,31 @@ export function getGroupLogPath(accountId?: string): string {
   return accountId && accountId !== "default"
     ? `${base}.${accountId}.jsonl`
     : `${base}.jsonl`;
+}
+
+/** At most this many reactions are logged per account and rolling hour, so they cannot push messages out of the log. */
+export const MAX_LOGGED_REACTIONS_PER_HOUR = 120;
+const REACTION_WINDOW_MS = 3_600_000;
+
+/** Rolling-hour cap for logged reactions. One instance per running account. Bounded memory. */
+export class ReactionLogGate {
+  private readonly times: number[] = [];
+  private full = false;
+
+  /** "first-drop" once when the cap is reached, then "drop" until there is room again. */
+  decide(now = Date.now()): "log" | "first-drop" | "drop" {
+    while (this.times.length > 0 && now - this.times[0]! >= REACTION_WINDOW_MS) {
+      this.times.shift();
+    }
+    if (this.times.length >= MAX_LOGGED_REACTIONS_PER_HOUR) {
+      const first = !this.full;
+      this.full = true;
+      return first ? "first-drop" : "drop";
+    }
+    this.full = false;
+    this.times.push(now);
+    return "log";
+  }
 }
 
 function readLines(path: string): string[] {
@@ -170,9 +201,23 @@ export function clearGroupLogFile(path: string, untilMs?: number): GroupLogClear
   return { removed: lines.length - kept.length, kept: kept.length };
 }
 
-/** Summary of one log file for status lines: entry count and time range. */
-export function describeGroupLogFile(path: string): { entries: number; oldest?: string; newest?: string } {
+function isReactionLine(line: string): boolean {
+  try {
+    return (JSON.parse(line) as { kind?: unknown }).kind === "reaction";
+  } catch {
+    return false;
+  }
+}
+
+/** Summary of one log file for status lines: messages, reactions and time range. */
+export function describeGroupLogFile(path: string): {
+  entries: number;
+  reactions: number;
+  oldest?: string;
+  newest?: string;
+} {
   let entries = 0;
+  let reactions = 0;
   let oldest = Number.POSITIVE_INFINITY;
   let newest = Number.NEGATIVE_INFINITY;
   for (const line of readLines(path)) {
@@ -181,13 +226,16 @@ export function describeGroupLogFile(path: string): { entries: number; oldest?: 
       continue;
     }
     entries += 1;
+    if (isReactionLine(line)) {
+      reactions += 1;
+    }
     oldest = Math.min(oldest, t);
     newest = Math.max(newest, t);
   }
   if (entries === 0) {
-    return { entries: 0 };
+    return { entries: 0, reactions: 0 };
   }
-  return { entries, oldest: new Date(oldest).toISOString(), newest: new Date(newest).toISOString() };
+  return { entries, reactions, oldest: new Date(oldest).toISOString(), newest: new Date(newest).toISOString() };
 }
 
 /** Group log files of all accounts in the state dir (or the test override). */
