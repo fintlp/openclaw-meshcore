@@ -565,6 +565,9 @@
           "type": "integer",
           "minimum": 65536,
           "maximum": 104857600
+        },
+        "reactions": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -1207,6 +1210,9 @@
                 "type": "integer",
                 "minimum": 65536,
                 "maximum": 104857600
+              },
+              "reactions": {
+                "type": "boolean"
               }
             },
             "additionalProperties": false
@@ -1879,6 +1885,9 @@
               "type": "integer",
               "minimum": 65536,
               "maximum": 104857600
+            },
+            "reactions": {
+              "type": "boolean"
             }
           },
           "additionalProperties": false
