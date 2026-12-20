@@ -10,6 +10,10 @@ on:
     - cron: "17 5 * * 1"
   workflow_dispatch:
 
+# Read-only token for every job: CI only builds and tests.
+permissions:
+  contents: read
+
 jobs:
   # Node 24 and 26 are the two runtime lines OpenClaw supports
   # (engines: >=24.16 <25 || >=26.1). "test" (Node 24) is the required check

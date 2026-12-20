@@ -29,6 +29,7 @@ When the owner asks "what can we do?", "what is this good for?" or similar, answ
 | Use case | Example ask | What it needs |
 | --- | --- | --- |
 | Talk to the agent from a handheld, off grid | "Can I message you from my radio?" | A paired DM (see Pairing); the handheld must be in the node's contact list. Each reply costs airtime |
+| Safe access for friends, full access for the owner | "Let my friend chat with you by radio, but nothing more" | Access tiers [confirm]: recipe `{baseDir}/access-tiers.md` |
 | Who is on the mesh right now | "Which repeaters are around?", "Who advertised today?", "How many hops to X?" | Nothing: the contact book (see Mesh questions). No airtime |
 | How our node is doing | "How noisy is the channel?", "How much did we transmit?", "Battery?" | Nothing: node status and counters |
 | Live dashboard | "Show me a dashboard" | Nothing: pin the widget, see `{baseDir}/monitor-recipe.md` section 10 |
@@ -54,7 +55,7 @@ openclaw plugins list
 
 Healthy: status shows meshcore ok. A reconnect roughly every 35 minutes while idle is expected.
 
-Security check: `openclaw security audit` includes a plugin finding `channels.meshcore.<account>.dm_agent_tools` (info, because DMs are bound to the sender key) or `.group_agent_tools.<channel>` (warn) when mesh traffic reaches an agent that still has shell or file-write tools (`exec`, `process`, `code_execution`, `write`, `edit`, `apply_patch`). Report it to the owner with the agent's name; narrowing that agent's tools (for example `tools.profile: "messaging"`) or routing mesh traffic to a dedicated agent is the owner's decision. See docs/AGENT-SCOPING.md.
+Security check: `openclaw security audit` includes plugin findings `channels.meshcore.<account>.dm_agent_tools` and `.dm_agent_reach` (info, because DMs are bound to the sender key), or `.group_agent_tools.<channel>` and `.group_agent_reach.<channel>` (warn). The first pair means mesh traffic reaches an agent that still has shell or file-write tools (`exec`, `process`, `code_execution`, `write`, `edit`, `apply_patch`); the second that it can act outside the mesh (send on other channels with `message`, send into or read other sessions, read files, `nodes`, `computer`, `browser`). Report them to the owner with the agent's name; narrowing that agent's tools (for example `tools.profile: "minimal"`) or routing mesh traffic to a dedicated agent is the owner's decision. To separate approved contacts from the owner's own nodes, follow `{baseDir}/access-tiers.md`. When the owner asks who has access, do its section 5 check. See docs/AGENT-SCOPING.md.
 
 ## Pairing (default `dmPolicy: "pairing"`)
 
@@ -65,7 +66,7 @@ openclaw pairing list meshcore
 openclaw pairing approve meshcore <code>
 ```
 
-Approve only senders the owner knows. Approvals live in the pairing store, not in `allowFrom`. The Control UI has the same list under Settings, Channels, DM access requests.
+Approve only senders the owner knows. Approval decides who gets in, not what they may do: an approved contact reaches the agent this channel is bound to, with all its tools. So before the first approval check two things: `openclaw config get commands.ownerAllowFrom` is not empty (otherwise the approved mesh contact is recorded as command owner), and the contact will land on a restricted guest agent. If there is none yet, say so and offer `{baseDir}/access-tiers.md`. New contacts always start in the Standard tier; only nodes the owner holds go to the main agent. Approvals live in the pairing store, not in `allowFrom`. The Control UI has the same list under Settings, Channels, DM access requests.
 
 ## Update the plugin
 
@@ -235,7 +236,7 @@ MeshCore DMs are always encrypted by the node; there is no channel-key fallback.
 
 ## Station map and other graphics
 
-For a map of the stations, run `python3 {baseDir}/station-map.py` (add `--account <id>` for a named account, `--range <km>` to zoom). It reads only the contact book and node status, needs no network and no extra modules, and writes one static HTML file to `~/.openclaw/state/reports/meshcore-map.html` (mode 0600, replaced each time): the gateway in the centre (from its advertised position), north up, distance rings and bearings, colour by last advert, a ring for direct (0 hop) contacts, far contacts marked on the edge ring, and a table sorted by distance. It prints a one-line summary for the chat. Send the file as a document, or open it with the browser tool and send a full-page screenshot, the same way as the report (monitor recipe section 10). It shows names and positions, including the owner's own: only on the owner's explicit request, only to the owner, never in reply to a mesh DM session. A geojson.io link ("Node map on demand" in docs/USE-CASES.md) only if the owner asks for an interactive web map, with its privacy warning.
+For a map of the stations, first run `openclaw gateway call meshcore.dashboard.snapshot` and look for its `credit` field: if it is missing, the owner set `reportFooter: false`, so add `--no-footer`. Then run `python3 {baseDir}/station-map.py` (add `--account <id>` for a named account, `--range <km>` to zoom, `--no-footer` as above). It reads only the contact book and node status, needs no network and no extra modules, and writes one static HTML file to `~/.openclaw/state/reports/meshcore-map.html` (mode 0600, replaced each time): the gateway in the centre (from its advertised position), north up, distance rings and bearings, colour by last advert, a ring for direct (0 hop) contacts, far contacts marked on the edge ring, and a table sorted by distance. It prints a one-line summary for the chat. Send the file as a document, or open it with the browser tool and send a full-page screenshot, the same way as the report (monitor recipe section 10). It shows names and positions, including the owner's own: only on the owner's explicit request, only to the owner, never in reply to a mesh DM session. A geojson.io link ("Node map on demand" in docs/USE-CASES.md) only if the owner asks for an interactive web map, with its privacy warning.
 
 Any other graphic you draw for the owner (charts, status images) uses the same look as the report, the widget and the map, so they read as one set:
 
