@@ -6,6 +6,13 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Docs
+
+- Reports and the station map are sent as an image (PNG) or a PDF, not as an HTML file. OpenClaw does not send .html files as chat attachments, so the old advice to send the file as a document failed. The operate skill, the monitor recipe, docs/DASHBOARDS.md and station-map.py now say: open the file with the browser tool and send a full-page screenshot or a PDF, or a short text overview when the browser tool is off.
+- README "What you can do with it" now lists the daily channel briefing, keyword alerts and station statistics, and says that reports come with charts.
+
 ## 2026.12.10 - 2026-12-20
 
 Feature and security release, in step with openclaw-meshtastic 2026.12.10: hidden characters are removed from mesh text before the agent reads it, the security audit finds mesh agents that can act outside the mesh, an access tiers recipe (guests without tools, your own nodes on the main agent), an offline station map, a new look for reports and the dashboard, and optional logging of emoji reactions. Security-relevant: the hidden character cleaning is always on and changes what the agent receives. The minimum OpenClaw version stays 2026.10.5.
