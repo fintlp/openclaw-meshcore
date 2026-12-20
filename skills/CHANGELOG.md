@@ -2,9 +2,12 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
-## meshcore-connect Unreleased
+## meshcore-connect 1.4.0 - 2026-12-20
 
-- Node map: on plugin releases after 2026.12.9, points to the offline station map in the bundled operate skill and the new docs/DASHBOARDS.md guide. Publish together with the next plugin release.
+- Node map: with plugin 2026.12.10 or newer, points to the offline station map in the bundled operate skill and the docs/DASHBOARDS.md guide.
+- Access tiers: before a use that lets other people in, points to the operate skill's recipe for a guest agent without tools (plugin 2026.12.10 and newer).
+- Says that hidden characters are removed from mesh text from plugin 2026.12.10, and that the agent's tool policy is still needed.
+- Version notes that said "after 2026.12.3" now name 2026.12.4. Publish together with plugin 2026.12.10.
 
 ## meshcore-connect 1.3.0 - 2026-12-18
 

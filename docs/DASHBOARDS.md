@@ -20,7 +20,9 @@ It refuses requests that come in over the mesh.
 The skill pins `bundled-skills/meshcore-operate/dashboard-widget.html` with
 `show_widget` and grants it one read-only gateway method,
 `meshcore.dashboard.snapshot` (scope `operator.read`). The widget refreshes every
-60 seconds without a model turn. You approve the feed once.
+60 seconds without a model turn. You approve the feed once. A pinned
+dashboard keeps the widget code it was pinned with, so after a plugin update ask
+the agent to pin it again to get the new version.
 
 ```sh
 openclaw gateway call meshcore.dashboard.snapshot --params '{"hours":24}'
@@ -90,4 +92,5 @@ openclaw config set channels.meshcore.reportFooter false --strict-json
 | The widget shows "Could not read the feed" | The feed grant was declined | Ask the agent to pin the dashboard again and approve the feed |
 | The report history chart says the group log is off | Channel monitoring is off (`groupPolicy` "disabled") | Current state still shows; history needs the group log (docs/GROUP-LOG.md) |
 | The agent sends the HTML file instead of an image | The browser tool is off or does not open local files | Open the file on your phone, or turn on the browser tool |
+| There is no `station-map.py`, or reports have the old look | Plugin older than 2026.12.10 | Update the plugin |
 | The map has no stations | No station has shared a position yet, or the wrong `--account` | Check the summary line; positions come from adverts that carry a position; the gateway position comes from its own advert (`advertLat`/`advertLon`) |
