@@ -15,7 +15,9 @@
     "npm-shrinkwrap.json",
     "README.md",
     "LICENSE",
-    "bundled-skills/**"
+    "bundled-skills/**",
+    "!**/__pycache__/**",
+    "!**/*.pyc"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
