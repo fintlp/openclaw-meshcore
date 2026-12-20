@@ -112,6 +112,8 @@ Ask on WhatsApp or Telegram and get back a map of every station your gateway kno
 
 The default is offline: the bundled operate skill ships `station-map.py` (Python standard library only), which writes one static HTML file to `<state dir>/reports/meshcore-map.html` (mode 0600) with the gateway in the centre, north up, distance rings and bearings, colour by last advert, far contacts on the edge ring and a table sorted by distance. No map tiles, no scripts, no network; the agent sends the file or a screenshot of it.
 
+Options, sample images and the live dashboard and station report: [DASHBOARDS.md](DASHBOARDS.md).
+
 For an interactive web map, the agent can instead reply with a link whose map is drawn by [geojson.io](https://geojson.io) in your browser, coloured by type:
 
 ~~~jsonc
