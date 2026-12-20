@@ -77,9 +77,11 @@ describe.skipIf(!hasPython)("station-map.py", () => {
       expect(r.stderr).not.toContain("Traceback");
     }
     writeFileSync(join(dir, "meshcore-advert-contacts.json"), "[".repeat(100_000) + "]".repeat(100_000));
+    // Python builds differ: one refuses this nesting depth, another parses it. Both must end cleanly.
     const deep = run();
-    expect(deep.stderr).toContain("cannot read the station list");
+    expect(deep.signal).toBeNull();
     expect(deep.stderr).not.toContain("Traceback");
+    if (deep.status !== 0) expect(deep.stderr).toContain("cannot read the station list");
     writeFileSync(join(dir, "meshcore-advert-contacts.json"), `{"contacts":[{"publicKeyHex":"ab","lat":1${"0".repeat(400)},"lon":1,"type":[1],"outPathLen":"x"}, 7, null]}`);
     expect(run().status).toBe(0);
   });
