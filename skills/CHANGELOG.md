@@ -2,6 +2,10 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
+## meshcore-connect Unreleased
+
+- Node map: on plugin releases after 2026.12.9, points to the offline station map in the bundled operate skill and the new docs/DASHBOARDS.md guide. Publish together with the next plugin release.
+
 ## meshcore-connect 1.3.0 - 2026-12-18
 
 - Day-2 help: from plugin 2026.12.9 the bundled meshcore-operate skill loads on its own when the owner asks about the MeshCore channel (use cases, station dashboard, status), still owner-only for changes and never for mesh-originated requests. Names the agent tool policy (docs/AGENT-SCOPING.md) as the real guard for mesh sessions. Publish together with plugin 2026.12.9.
