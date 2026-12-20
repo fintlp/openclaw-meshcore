@@ -179,6 +179,12 @@ describe("exposedReachTools", () => {
       "sessions_spawn",
       "conversations_send",
       "conversations_turn",
+      "sessions",
+      "sessions_list",
+      "sessions_history",
+      "sessions_search",
+      "conversations_list",
+      "subagents",
     ]);
     expect(exposedRiskyTools({ agentTools: { profile: "messaging" } })).toEqual([]);
   });
@@ -189,8 +195,20 @@ describe("exposedReachTools", () => {
     expect(exposedRiskyTools({ agentTools: { deny: MESH_DENY } })).toEqual([]);
   });
 
-  it("expands group:openclaw, so a deny of it covers every reach tool and code_execution", () => {
-    expect(exposedReachTools({ agentTools: { deny: ["group:openclaw"] } })).toEqual([]);
+  it("reads the session read tools and read itself as reach", () => {
+    expect(exposedReachTools({ agentTools: { profile: "coding" } })).toEqual(
+      REACH_TOOLS.filter((t) => !["message", "nodes", "computer", "browser"].includes(t)),
+    );
+    expect(exposedReachTools({ agentTools: { profile: "full", deny: ["group:fs", "ls", "group:sessions", "sessions_create"] } })).toEqual([
+      "message",
+      "nodes",
+      "computer",
+      "browser",
+    ]);
+  });
+
+  it("expands group:openclaw, so a deny of it covers every reach tool but read, and code_execution", () => {
+    expect(exposedReachTools({ agentTools: { deny: ["group:openclaw"] } })).toEqual(["read"]);
     expect(exposedRiskyTools({ agentTools: { deny: ["group:openclaw"] } })).toEqual([
       "exec",
       "process",
