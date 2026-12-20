@@ -8,6 +8,8 @@ The maintenance policy behind this matrix (tracked SDK surface, deprecation resp
 
 | OpenClaw | Plugin | Status |
 |---|---|---|
+| 2026.12.16 | 2026.12.10 | ✅ verified (2026-12-20: 1214/1214 tests, typecheck, dist build; a real gateway with simulated nodes: update from 2026.12.9, DM round trip, restart without a replay, group log, report, map, security audit; no live-radio verification) |
+| 2026.10.5 | 2026.12.10 | ✅ verified (2026-12-20: 1214/1214 tests, dist build; the same gateway test with a fresh install; no live-radio verification) |
 | 2026.12.3 | 2026.12.3 | 🟡 running on the production host since 2026-12-07: registered, `openclaw doctor --fix` exits 0, `openclaw channels status --probe` no longer drops the live link; live DM round-trip still pending |
 | 2026.10.5 | 2026.12.3 | ✅ verified (2026-12-07: 914/914 tests, typecheck, dist build on the floor host; no live-radio verification) |
 | 2026.12.3 | 2026.12.1 | 🟡 installed on the production host (2026-12-06): registered, `openclaw doctor --fix` exits 0; live DM round-trip still pending |
