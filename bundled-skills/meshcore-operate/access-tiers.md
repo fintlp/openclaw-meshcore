@@ -110,7 +110,7 @@ openclaw security audit
 
 Who reaches the main agent? In `openclaw agents bindings`, every `meshcore` line that leads to an agent with tools must carry `peer=direct:` and a node of the owner. A `meshcore` line without a peer must lead to `mesh-guest`. Tell the owner about any other line. Repeat this check after each approval, and whenever the owner asks who has access. The audit lists each owner node with its own `.peer.<id>` findings (tools and reach). They can stay: that is the tier working as chosen. They also stay with the limited variant, because the audit does not read `tools.toolsBySender`. A finding without a peer must not name the main agent.
 
-Test with one message from an owner node and one from another approved node. Ask each "which tools do you have?" and compare `openclaw sessions list`: the first belongs to `main`, the second to `mesh-guest`. Each reply costs airtime, so one message each is enough.
+Test with one message from an owner node and one from another approved node. Ask each "which tools do you have?" and compare `openclaw sessions list --all-agents`: the first belongs to `main`, the second to `mesh-guest`. Each reply costs airtime, so one message each is enough.
 
 ## 6. Change or remove
 
