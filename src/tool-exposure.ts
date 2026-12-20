@@ -27,13 +27,48 @@ export const RISKY_TOOLS = [
   "apply_patch",
 ] as const;
 
+/**
+ * Tools that reach beyond the mesh conversation: send on the owner's other
+ * channels (message), push text into other sessions, including the owner's
+ * main session (sessions_send, sessions_spawn, conversations_*), or act on
+ * paired devices and a browser. A mesh message that talks the agent into one
+ * of these leaves the mesh. gateway and cron are left out: the host already
+ * refuses them to non-owner senders.
+ */
+export const REACH_TOOLS = [
+  "message",
+  "sessions_send",
+  "sessions_spawn",
+  "conversations_send",
+  "conversations_turn",
+  "nodes",
+  "computer",
+  "browser",
+] as const;
+
+const SESSION_REACH = ["sessions_send", "sessions_spawn", "conversations_send", "conversations_turn"];
+
 const TOOL_GROUPS: Record<string, readonly string[]> = {
   "group:runtime": ["exec", "process", "code_execution"],
   "group:fs": ["write", "edit", "apply_patch"],
+  "group:sessions": SESSION_REACH,
+  "group:messaging": ["message"],
+  "group:nodes": ["nodes", "computer"],
+  "group:ui": ["browser"],
+  // Every built-in tool except read, write, edit, apply_patch, exec, process, canvas.
+  "group:openclaw": ["code_execution", ...REACH_TOOLS],
 };
 
-/** Profiles whose built-in allow list contains none of RISKY_TOOLS. */
-const SAFE_PROFILES = new Set(["minimal", "messaging"]);
+/**
+ * What each built-in profile carries, limited to the tools checked here
+ * (OpenClaw docs, Tool policy, profiles; same in 2026.10.5 and 2026.12.x).
+ * An unknown or unset profile counts as full.
+ */
+const PROFILE_TOOLS: Record<string, readonly string[]> = {
+  minimal: [],
+  messaging: ["message", ...SESSION_REACH],
+  coding: [...RISKY_TOOLS, ...SESSION_REACH],
+};
 
 type ToolPolicyLike = {
   profile?: unknown;
@@ -56,7 +91,7 @@ function expand(entries: string[]): { all: boolean; tools: Set<string> } {
     } else if (TOOL_GROUPS[entry]) {
       for (const tool of TOOL_GROUPS[entry]!) tools.add(tool);
     } else {
-      tools.add(entry);
+      tools.add(entry === "bash" ? "exec" : entry);
     }
   }
   return { all, tools };
@@ -66,16 +101,18 @@ function asPolicy(value: unknown): ToolPolicyLike | undefined {
   return value && typeof value === "object" ? (value as ToolPolicyLike) : undefined;
 }
 
-/**
- * Risky tools left after layering global tools, the agent's tools and an
- * optional group baseline. Each layer can only narrow what the previous one
- * allows, except that an agent's own profile/allow replaces the global one.
- */
-export function exposedRiskyTools(params: {
+type LayeredTools = {
   globalTools?: unknown;
   agentTools?: unknown;
   groupTools?: unknown;
-}): string[] {
+};
+
+/**
+ * Tools from `checked` left after layering global tools, the agent's tools and
+ * an optional group baseline. Each layer can only narrow what the previous one
+ * allows, except that an agent's own profile/allow replaces the global one.
+ */
+function exposedTools(params: LayeredTools, checked: readonly string[]): string[] {
   const globalPolicy = asPolicy(params.globalTools);
   const agentPolicy = asPolicy(params.agentTools);
   const groupPolicy = asPolicy(params.groupTools);
@@ -94,16 +131,17 @@ export function exposedRiskyTools(params: {
   let allowed: Set<string>;
   if (agentAllow.length > 0) {
     const e = expand(agentAllow);
-    allowed = e.all ? new Set(RISKY_TOOLS) : e.tools;
+    allowed = e.all ? new Set(checked) : e.tools;
   } else if (typeof agentPolicy?.profile === "string" || globalAllow.length === 0) {
-    allowed = profile && SAFE_PROFILES.has(profile) ? new Set() : new Set(RISKY_TOOLS);
+    const known = profile ? PROFILE_TOOLS[profile.trim().toLowerCase()] : undefined;
+    allowed = new Set(known ?? checked);
   } else {
     const e = expand(globalAllow);
-    allowed = e.all ? new Set(RISKY_TOOLS) : e.tools;
+    allowed = e.all ? new Set(checked) : e.tools;
   }
   for (const layer of [globalPolicy, agentPolicy]) {
     const e = expand(asList(layer?.alsoAllow));
-    for (const tool of e.all ? RISKY_TOOLS : e.tools) allowed.add(tool);
+    for (const tool of e.all ? checked : e.tools) allowed.add(tool);
   }
 
   const denied = new Set<string>();
@@ -121,7 +159,7 @@ export function exposedRiskyTools(params: {
   if (denyAll) {
     return [];
   }
-  return RISKY_TOOLS.filter(
+  return checked.filter(
     (tool) =>
       allowed.has(tool) &&
       !denied.has(tool) &&
@@ -129,15 +167,57 @@ export function exposedRiskyTools(params: {
   );
 }
 
+/** Shell and file-write tools left available (#81). */
+export function exposedRiskyTools(params: LayeredTools): string[] {
+  return exposedTools(params, RISKY_TOOLS);
+}
+
+/** Tools that reach other channels, sessions or devices left available. */
+export function exposedReachTools(params: LayeredTools): string[] {
+  return exposedTools(params, REACH_TOOLS);
+}
+
 type AgentEntryLike = { id?: unknown; tools?: unknown };
 
-function agentToolsFor(cfg: OpenClawConfig, agentId: string): unknown {
-  const list = (cfg as { agents?: { list?: unknown } }).agents?.list;
+/**
+ * The agent's own tool policy. Current hosts keep agents in the
+ * agents.entries record (doctor --fix moves agents.list there); older
+ * configs use the agents.list array. Both are read, entries first.
+ */
+export function agentToolsFor(cfg: OpenClawConfig, agentId: string): unknown {
+  const agents = (cfg as { agents?: { entries?: unknown; list?: unknown } }).agents;
+  const entries = agents?.entries;
+  if (entries && typeof entries === "object" && !Array.isArray(entries)) {
+    const entry = (entries as Record<string, unknown>)[agentId];
+    if (entry && typeof entry === "object" && "tools" in entry) {
+      return (entry as AgentEntryLike).tools;
+    }
+  }
+  const list = agents?.list;
   if (!Array.isArray(list)) {
     return undefined;
   }
   const entry = (list as AgentEntryLike[]).find((a) => a && a.id === agentId);
   return entry?.tools;
+}
+
+/** Sender ids bound to an agent by an exact direct-peer binding on this channel and account. */
+function boundDirectPeers(cfg: OpenClawConfig, channel: string, accountId: string): string[] {
+  const bindings = (cfg as { bindings?: unknown }).bindings;
+  if (!Array.isArray(bindings)) {
+    return [];
+  }
+  const peers: string[] = [];
+  for (const b of bindings) {
+    const match = (b as { match?: { channel?: unknown; accountId?: unknown; peer?: { kind?: unknown; id?: unknown } } })
+      ?.match;
+    if (!match || match.channel !== channel) continue;
+    if (match.accountId !== undefined && match.accountId !== "*" && match.accountId !== accountId) continue;
+    if (match.peer?.kind === "direct" && typeof match.peer.id === "string" && match.peer.id) {
+      peers.push(match.peer.id);
+    }
+  }
+  return peers;
 }
 
 export type ToolExposureFinding = {
@@ -148,9 +228,31 @@ export type ToolExposureFinding = {
   remediation: string;
 };
 
+/**
+ * The deny list the docs recommend for a mesh agent. Kept here so the audit,
+ * its remediation text and the tests agree with docs/AGENT-SCOPING.md.
+ */
+export const MESH_AGENT_DENY = [
+  "group:runtime",
+  "write",
+  "edit",
+  "apply_patch",
+  "group:automation",
+  "group:messaging",
+  "group:nodes",
+  "group:ui",
+  "sessions_send",
+  "sessions_spawn",
+  "conversations_send",
+  "conversations_turn",
+] as const;
+
 const REMEDIATION =
-  "Route mesh traffic to a dedicated agent that denies exec, process, code_execution, write, edit and apply_patch " +
-  '(or uses tools.profile "messaging"), or set a groups.<id>.tools baseline. See docs/AGENT-SCOPING.md.';
+  "Route mesh traffic to a dedicated agent with tools.profile \"minimal\", or deny " +
+  `${MESH_AGENT_DENY.join(", ")}, or set a groups.<id>.tools baseline. See docs/AGENT-SCOPING.md.`;
+
+const REACH_DETAIL =
+  "A mesh message that talks the agent into one of these reaches beyond the mesh: other channels, other sessions (the owner's main session included), paired devices or a browser.";
 
 /** Collect findings for one account. Never throws. */
 export function collectToolExposureFindings(params: {
@@ -179,20 +281,47 @@ export function collectToolExposureFindings(params: {
   };
 
   if (params.dmPolicy !== "disabled") {
-    const agentId = route("direct", "audit-probe");
-    if (agentId) {
-      const exposed = exposedRiskyTools({ globalTools, agentTools: agentToolsFor(params.cfg, agentId) });
+    // The general DM route, plus every sender bound to its own agent by an
+    // exact peer binding (for example owner nodes bound to the main agent
+    // while everyone else goes to a guest agent). Each distinct agent once.
+    const defaultAgent = route("direct", "audit-probe");
+    const dmRoutes: Array<{ agentId: string; peer?: string }> = defaultAgent ? [{ agentId: defaultAgent }] : [];
+    for (const peer of boundDirectPeers(params.cfg, params.channel, params.accountId)) {
+      const agentId = route("direct", peer);
+      if (agentId && !dmRoutes.some((r) => r.agentId === agentId)) {
+        dmRoutes.push({ agentId, peer });
+      }
+    }
+    for (const { agentId, peer } of dmRoutes) {
+      const suffix = peer ? `.peer.${peer}` : "";
+      const who = peer ? `direct messages from ${peer} (peer binding)` : "direct messages";
+      const layers = { globalTools, agentTools: agentToolsFor(params.cfg, agentId) };
+      const exposed = exposedRiskyTools(layers);
+      const severity = params.dmVerified ? "info" : "warn";
+      const sender = params.dmVerified
+        ? "DM senders are bound to their keys, but a paired radio can still be lost or misused."
+        : "Mesh DM senders are mostly psk-grade: anyone holding the channel key can claim a paired node number.";
       if (exposed.length > 0) {
         findings.push({
-          checkId: `channels.${params.channel}.${params.accountId}.dm_agent_tools`,
-          severity: params.dmVerified ? "info" : "warn",
+          checkId: `channels.${params.channel}.${params.accountId}.dm_agent_tools${suffix}`,
+          severity,
           title: `${params.channel} DMs may reach an agent with shell or file-write tools`,
           detail:
-            `Account "${params.accountId}" routes direct messages to agent "${agentId}", whose tool policy does not deny: ${exposed.join(", ")}. ` +
-            (params.dmVerified
-              ? "DM senders are bound to their keys, but a paired radio can still be lost or misused."
-              : "Mesh DM senders are mostly psk-grade: anyone holding the channel key can claim a paired node number.") +
+            `Account "${params.accountId}" routes ${who} to agent "${agentId}", whose tool policy does not deny: ${exposed.join(", ")}. ` +
+            sender +
             " Best-effort check: sandboxing and exec approvals are not evaluated.",
+          remediation: REMEDIATION,
+        });
+      }
+      const reach = exposedReachTools(layers);
+      if (reach.length > 0) {
+        findings.push({
+          checkId: `channels.${params.channel}.${params.accountId}.dm_agent_reach${suffix}`,
+          severity,
+          title: `${params.channel} DMs may reach an agent that can act outside the mesh`,
+          detail:
+            `Account "${params.accountId}" routes ${who} to agent "${agentId}", whose tool policy does not deny: ${reach.join(", ")}. ` +
+            `${REACH_DETAIL} ${sender} Best-effort check.`,
           remediation: REMEDIATION,
         });
       }
@@ -204,11 +333,12 @@ export function collectToolExposureFindings(params: {
     if (!agentId) {
       continue;
     }
-    const exposed = exposedRiskyTools({
+    const layers = {
       globalTools,
       agentTools: agentToolsFor(params.cfg, agentId),
       groupTools: group.tools,
-    });
+    };
+    const exposed = exposedRiskyTools(layers);
     if (exposed.length > 0) {
       findings.push({
         checkId: `channels.${params.channel}.${params.accountId}.group_agent_tools.${group.key}`,
@@ -217,6 +347,18 @@ export function collectToolExposureFindings(params: {
         detail:
           `Admitted messages on "${group.key}" start sessions on agent "${agentId}", and neither the agent nor the group baseline denies: ${exposed.join(", ")}. ` +
           "Channel senders are never authenticated. Best-effort check: sandboxing and exec approvals are not evaluated.",
+        remediation: REMEDIATION,
+      });
+    }
+    const reach = exposedReachTools(layers);
+    if (reach.length > 0) {
+      findings.push({
+        checkId: `channels.${params.channel}.${params.accountId}.group_agent_reach.${group.key}`,
+        severity: "warn",
+        title: `${params.channel} channel "${group.key}" may reach an agent that can act outside the mesh`,
+        detail:
+          `Admitted messages on "${group.key}" start sessions on agent "${agentId}", and neither the agent nor the group baseline denies: ${reach.join(", ")}. ` +
+          `${REACH_DETAIL} Channel senders are never authenticated. Best-effort check.`,
         remediation: REMEDIATION,
       });
     }

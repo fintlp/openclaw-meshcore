@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { meshcorePlugin } from "./channel.js";
-import { collectToolExposureFindings, exposedRiskyTools, RISKY_TOOLS } from "./tool-exposure.js";
+import {
+  agentToolsFor,
+  collectToolExposureFindings,
+  exposedReachTools,
+  exposedRiskyTools,
+  MESH_AGENT_DENY,
+  REACH_TOOLS,
+  RISKY_TOOLS,
+} from "./tool-exposure.js";
 
 const SAFE_DENY = ["exec", "process", "code_execution", "write", "edit", "apply_patch"];
+const MESH_DENY = [...MESH_AGENT_DENY];
 
 describe("exposedRiskyTools (#81)", () => {
   it("treats no policy at all as full exposure", () => {
@@ -64,10 +73,14 @@ describe("collectToolExposureFindings", () => {
       dmPolicy: "pairing",
       dmVerified: false,
     });
-    expect(findings).toHaveLength(1);
+    expect(findings.map((f) => f.checkId)).toEqual([
+      "channels.meshcore.default.dm_agent_tools",
+      "channels.meshcore.default.dm_agent_reach",
+    ]);
     expect(findings[0]!.severity).toBe("warn");
     expect(findings[0]!.detail).toContain('agent "main"');
     expect(findings[0]!.detail).toContain("exec");
+    expect(findings[1]!.detail).toContain("message");
   });
 
   it("drops to info when DMs require verified keys", () => {
@@ -84,7 +97,7 @@ describe("collectToolExposureFindings", () => {
     expect(
       collectToolExposureFindings({
         ...base,
-        cfg: { agents: { list: [{ id: "main", tools: { deny: SAFE_DENY } }] } } as never,
+        cfg: { agents: { list: [{ id: "main", tools: { deny: MESH_DENY } }] } } as never,
         dmPolicy: "pairing",
         dmVerified: false,
       }),
@@ -102,11 +115,11 @@ describe("collectToolExposureFindings", () => {
   it("flags a session-mode group without a tools baseline, not one with it", () => {
     const findings = collectToolExposureFindings({
       ...base,
-      cfg: { agents: { list: [{ id: "main", tools: { deny: SAFE_DENY } }] }, tools: {} } as never,
+      cfg: { agents: { list: [{ id: "main", tools: { deny: MESH_DENY } }] }, tools: {} } as never,
       dmPolicy: "disabled",
       dmVerified: false,
       sessionGroups: [
-        { key: "channel:0", tools: { deny: SAFE_DENY } },
+        { key: "channel:0", tools: { deny: MESH_DENY } },
         { key: "channel:1" },
       ],
     });
@@ -118,12 +131,13 @@ describe("collectToolExposureFindings", () => {
       dmPolicy: "disabled",
       dmVerified: false,
       sessionGroups: [
-        { key: "channel:0", tools: { deny: SAFE_DENY } },
+        { key: "channel:0", tools: { deny: MESH_DENY } },
         { key: "channel:1" },
       ],
     });
     expect(open.map((f) => f.checkId)).toEqual([
       "channels.meshcore.default.group_agent_tools.channel:1",
+      "channels.meshcore.default.group_agent_reach.channel:1",
     ]);
   });
 });
@@ -132,7 +146,7 @@ describe("security adapter wiring", () => {
   it("only reports groups in session mode", async () => {
     const collect = meshcorePlugin.security?.collectAuditFindings;
     expect(collect).toBeTypeOf("function");
-    const cfg = { agents: { list: [{ id: "main", tools: { deny: SAFE_DENY } }] } };
+    const cfg = { agents: { list: [{ id: "main", tools: { deny: MESH_DENY } }] } };
     const account = (config: Record<string, unknown>) => ({ accountId: "default", config }) as never;
     const ctx = (config: Record<string, unknown>) =>
       ({ cfg, account: account(config), sourceConfig: cfg, orderedAccountIds: ["default"], hasExplicitAccountPath: false }) as never;
@@ -145,20 +159,126 @@ describe("security adapter wiring", () => {
       orderedAccountIds: ["default"],
       hasExplicitAccountPath: false,
     } as never);
-    expect(findings).toHaveLength(1);
+    expect(findings.map((f) => f.checkId)).toEqual([
+      "channels.meshcore.default.group_agent_tools.channel:0",
+      "channels.meshcore.default.group_agent_reach.channel:0",
+    ]);
   });
-  it("reports MeshCore DMs as info because they are bound to the sender key", async () => {
-    const collect = meshcorePlugin.security?.collectAuditFindings;
-    const unrestricted = { agents: { list: [{ id: "main" }] } };
-    const findings = await collect!({
-      cfg: unrestricted,
-      account: { accountId: "default", config: { dmPolicy: "pairing" } },
-      sourceConfig: unrestricted,
-      orderedAccountIds: ["default"],
-      hasExplicitAccountPath: false,
-    } as never);
-    expect(findings).toHaveLength(1);
+});
+
+describe("exposedReachTools", () => {
+  it("treats no policy and the full profile as full reach", () => {
+    expect(exposedReachTools({})).toEqual([...REACH_TOOLS]);
+    expect(exposedReachTools({ agentTools: { profile: "full" } })).toEqual([...REACH_TOOLS]);
+  });
+
+  it("knows that the messaging profile can send on other channels and into other sessions", () => {
+    expect(exposedReachTools({ agentTools: { profile: "messaging" } })).toEqual([
+      "message",
+      "sessions_send",
+      "sessions_spawn",
+      "conversations_send",
+      "conversations_turn",
+    ]);
+    expect(exposedRiskyTools({ agentTools: { profile: "messaging" } })).toEqual([]);
+  });
+
+  it("finds nothing for the minimal profile or the documented deny list", () => {
+    expect(exposedReachTools({ agentTools: { profile: "minimal" } })).toEqual([]);
+    expect(exposedReachTools({ agentTools: { deny: MESH_DENY } })).toEqual([]);
+    expect(exposedRiskyTools({ agentTools: { deny: MESH_DENY } })).toEqual([]);
+  });
+
+  it("expands group:openclaw, so a deny of it covers every reach tool and code_execution", () => {
+    expect(exposedReachTools({ agentTools: { deny: ["group:openclaw"] } })).toEqual([]);
+    expect(exposedRiskyTools({ agentTools: { deny: ["group:openclaw"] } })).toEqual([
+      "exec",
+      "process",
+      "write",
+      "edit",
+      "apply_patch",
+    ]);
+  });
+});
+
+describe("agentToolsFor", () => {
+  it("reads agents.entries, the form current hosts use, before agents.list", () => {
+    const tools = { deny: ["exec"] };
+    expect(agentToolsFor({ agents: { entries: { mesh: { tools } } } } as never, "mesh")).toBe(tools);
+    expect(agentToolsFor({ agents: { list: [{ id: "mesh", tools }] } } as never, "mesh")).toBe(tools);
+    expect(agentToolsFor({ agents: { entries: { other: {} } } } as never, "mesh")).toBeUndefined();
+  });
+
+  it("no longer misses an agent in agents.entries that re-adds exec", () => {
+    const cfg = {
+      tools: { profile: "messaging" },
+      agents: { entries: { main: {}, mesh: { tools: { alsoAllow: ["exec"] } } } },
+      bindings: [{ agentId: "mesh", match: { channel: "meshcore", accountId: "*" } }],
+    };
+    const findings = collectToolExposureFindings({
+      channel: "meshcore",
+      cfg: cfg as never,
+      accountId: "default",
+      dmPolicy: "pairing",
+      dmVerified: false,
+      sessionGroups: [],
+    });
     expect(findings[0]!.checkId).toBe("channels.meshcore.default.dm_agent_tools");
-    expect(findings[0]!.severity).toBe("info");
+    expect(findings[0]!.detail).toContain('agent "mesh"');
+    expect(findings[0]!.detail).toContain("exec");
+  });
+
+  it("no longer warns about an agent in agents.entries that denies everything", () => {
+    const cfg = {
+      agents: { entries: { main: {}, mesh: { tools: { profile: "minimal" } } } },
+      bindings: [{ agentId: "mesh", match: { channel: "meshcore", accountId: "*" } }],
+    };
+    expect(
+      collectToolExposureFindings({
+        channel: "meshcore",
+        cfg: cfg as never,
+        accountId: "default",
+        dmPolicy: "pairing",
+        dmVerified: false,
+        sessionGroups: [],
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("tier setup: guest agent plus owner nodes bound by peer", () => {
+  const tiers = (mainTools?: unknown) => ({
+    agents: {
+      entries: {
+        main: mainTools ? { tools: mainTools } : {},
+        guest: { tools: { deny: ["*"] }, skills: [] },
+      },
+    },
+    bindings: [
+      { agentId: "main", match: { channel: "meshcore", accountId: "*", peer: { kind: "direct", id: "a1b2c3d4e5f6" } } },
+      { agentId: "guest", match: { channel: "meshcore", accountId: "*" } },
+    ],
+  });
+  const run = (cfg: unknown) =>
+    collectToolExposureFindings({
+      channel: "meshcore",
+      cfg: cfg as never,
+      accountId: "default",
+      dmPolicy: "pairing",
+      dmVerified: false,
+      sessionGroups: [],
+    });
+
+  it("treats a guest agent with deny * as closed and reports the peer-bound owner node", () => {
+    const findings = run(tiers());
+    expect(findings.map((f) => f.checkId)).toEqual([
+      "channels.meshcore.default.dm_agent_tools.peer.a1b2c3d4e5f6",
+      "channels.meshcore.default.dm_agent_reach.peer.a1b2c3d4e5f6",
+    ]);
+    expect(findings[0]!.detail).toContain('direct messages from a1b2c3d4e5f6 (peer binding) to agent "main"');
+  });
+
+  it("is quiet when the guest agent is closed and the peer-bound agent is restricted", () => {
+    expect(run(tiers({ profile: "minimal" }))).toEqual([]);
   });
 });

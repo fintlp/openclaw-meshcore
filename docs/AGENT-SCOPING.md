@@ -38,14 +38,14 @@ The boundaries of that promise, all three worth stating when it matters: a messa
 
 Admission is not authorization: `dmPolicy` decides who gets in, tool policy decides what they can make the agent do. The layers available **today**, weakest-to-strongest operational effort:
 
-- **Per-DM-sender denies via the gateway's global `tools.toolsBySender` (works now, recommended).** The core sender-policy layer applies to mesh DM turns: keys are `channel:meshcore:<nodeId>` where the node id is the sender id this plugin stamps (also shown in the pairing flow and sessions list). Example: every mesh contact loses shell and filesystem tools, your own handheld keeps them:
+- **Per-DM-sender denies via the gateway's global `tools.toolsBySender` (works now, recommended).** The core sender-policy layer applies to mesh DM turns: keys are `channel:meshcore:<nodeId>` where the node id is the sender id this plugin stamps (also shown in the pairing flow and sessions list). Example: every listed mesh contact loses shell, file-write and cross-channel tools, your own handheld keeps them:
 
 ```json5
 {
   tools: {
     toolsBySender: {
       "channel:meshcore:AB12CD34EF56": {}, // your handheld: no extra restriction
-      "channel:meshcore:DEADBEEF0102": { deny: ["exec", "process", "write", "edit", "apply_patch", "gateway"] },
+      "channel:meshcore:DEADBEEF0102": { deny: ["group:runtime", "write", "edit", "apply_patch", "group:automation", "group:messaging", "group:nodes", "group:ui", "sessions_send", "sessions_spawn", "conversations_send", "conversations_turn"] },
     },
   },
 }
@@ -64,7 +64,7 @@ Match order is channel+id, id, e164, username, name, then wildcard: put specific
       main: { workspace: "~/.openclaw/workspace" },
       mesh: {
         workspace: "~/.openclaw/workspace-mesh",
-        tools: { deny: ["exec", "process", "write", "edit", "apply_patch", "gateway", "sessions_spawn"] },
+        tools: { profile: "minimal" }, // replies only: no shell, no file writes, no sends to other channels or sessions
       },
     },
   },
@@ -106,7 +106,20 @@ What does not exist yet (issue #9): **plugin-native** per-DM tool config, a `cha
 
 ### The audit checks this for you
 
-`openclaw security audit` reports a plugin finding when mesh traffic can reach an agent whose tool policy leaves any of `exec`, `process`, `code_execution`, `write`, `edit` or `apply_patch` available: `info` for DMs (MeshCore DMs are bound to the sender's public key), and `warn` for every channel in `groupMonitorMode: "session"` without a `groups.<id>.tools` baseline that blocks them, because group senders are never authenticated. The host's own check only covers `"open"` policies. The plugin check is best-effort: it reads profiles, allow, alsoAllow and deny lists, but not sandboxing or exec approvals.
+`openclaw security audit` reports two plugin findings per route: `info` for DMs (MeshCore DMs are bound to the sender's public key), and `warn` for every channel in `groupMonitorMode: "session"` without a `groups.<id>.tools` baseline that blocks the tools, because group senders are never authenticated.
+
+- `dm_agent_tools` / `group_agent_tools`: the agent still has shell or file-write tools (`exec`, `process`, `code_execution`, `write`, `edit`, `apply_patch`).
+- `dm_agent_reach` / `group_agent_reach`: the agent can act outside the mesh: `message` (send on your other channels), `sessions_send`, `sessions_spawn`, `conversations_send`, `conversations_turn` (push text into other sessions, your main session included), `nodes`, `computer` or `browser`. The `messaging` profile carries the first five, so it is not a safe choice for a mesh agent.
+
+Senders bound to their own agent by an exact peer binding (`match.peer`) are checked as well, each with a `.peer.<id>` finding. The host's own check only covers `"open"` policies. The plugin check is best-effort: it reads profiles, allow, alsoAllow and deny lists from `agents.entries` (and the older `agents.list`), but not `tools.toolsBySender`, sandboxing or exec approvals.
+
+If a mesh agent needs more than the `minimal` profile, deny everything that reaches beyond the mesh:
+
+```json5
+tools: { deny: ["group:runtime", "write", "edit", "apply_patch", "group:automation", "group:messaging", "group:nodes", "group:ui", "sessions_send", "sessions_spawn", "conversations_send", "conversations_turn"] },
+```
+
+`gateway` and `cron` are in `group:automation`; the host already refuses them to senders who are not the owner, the deny makes it explicit. Add `read` and `group:web` when the workspace holds anything private.
 
 ## Layer 3: operational hygiene
 
