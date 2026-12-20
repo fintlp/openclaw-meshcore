@@ -84,7 +84,7 @@ describe("/meshcore_log_clear", () => {
     log("two", NOW);
     appendGroupAlert({ ts: new Date(NOW).toISOString(), channel: "channel:0", keywords: ["two"], text: "two" });
     const res = await handleLogClear(owner("until 2026-12-15T11:00:00Z"));
-    expect(res.text).toContain("Deleted 1 message");
+    expect(res.text).toContain("Deleted 1 entry");
     expect(res.text).toContain("1 newer kept");
     expect(readGroupLogEntries().map((e) => e.text)).toEqual(["two"]);
     expect(existsSync(feed)).toBe(false);
@@ -94,7 +94,7 @@ describe("/meshcore_log_clear", () => {
     log("one", NOW);
     expect((await handleLogClear(owner("until someday"))).text).toContain("Nothing was deleted");
     expect(readGroupLogEntries()).toHaveLength(1);
-    expect((await handleLogClear(owner("all"))).text).toContain("Deleted 1 message");
+    expect((await handleLogClear(owner("all"))).text).toContain("Deleted 1 entry");
     expect(readGroupLogEntries()).toEqual([]);
   });
 

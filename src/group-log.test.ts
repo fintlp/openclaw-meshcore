@@ -197,6 +197,7 @@ describe("group log clearing (owner command)", () => {
     appendGroupLogEntry(entry("two", NOW), undefined, undefined, NOW);
     expect(describeGroupLogFile(path)).toEqual({
       entries: 2,
+      reactions: 0,
       oldest: new Date(NOW - HOUR).toISOString(),
       newest: new Date(NOW).toISOString(),
     });

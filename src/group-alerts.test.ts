@@ -50,6 +50,35 @@ describe("keyword matching", () => {
   });
 });
 
+describe("keyword matching: scripts and emoji", () => {
+  it("finds words in scripts without word boundaries", () => {
+    expect(matchKeywords("今日は停電です", ["停電"])).toEqual(["停電"]);
+    expect(matchKeywords("附近有地震吗", ["地震"])).toEqual(["地震"]);
+    expect(matchKeywords("วันนี้ไฟดับครับ", ["ไฟดับ"])).toEqual(["ไฟดับ"]);
+    expect(matchKeywords("정전이 있어요", ["정전"])).toEqual(["정전"]);
+    expect(matchKeywords("الطوارئ الآن", ["طوارئ"])).toEqual(["طوارئ"]);
+  });
+
+  it("keeps the whole-word rule for scripts with boundaries", () => {
+    expect(matchKeywords("Есть связь", ["связь"])).toEqual(["связь"]);
+    expect(matchKeywords("Взаимосвязь", ["связь"])).toEqual([]);
+    // The vowel sign after the keyword makes it another word (water, not leaf).
+    expect(matchKeywords("\u092A\u093E\u0928\u0940", ["\u092A\u093E\u0928"])).toEqual([]);
+    expect(matchKeywords("\u092A\u093E\u0928", ["\u092A\u093E\u0928"])).toHaveLength(1);
+  });
+
+  it("treats emoji variants as the same emoji, also next to a word", () => {
+    expect(matchKeywords("\u2764 ok", resolveGroupAlertPolicy({ keywords: ["\u2764\uFE0F"] }).keywords)).toHaveLength(1);
+    expect(matchKeywords("\u2764\uFE0F ok", resolveGroupAlertPolicy({ keywords: ["\u2764"] }).keywords)).toHaveLength(1);
+    expect(matchKeywords("ok\u{1F44D}", resolveGroupAlertPolicy({ keywords: ["\u{1F44D}\u{1F3FD}"] }).keywords)).toHaveLength(1);
+    expect(matchKeywords("Feuer\u{1F525}", ["\u{1F525}"])).toHaveLength(1);
+  });
+
+  it("hidden characters cannot split a keyword", () => {
+    expect(matchKeywords("S\u200BO\u200DS", ["sos"])).toEqual(["sos"]);
+  });
+});
+
 describe("GroupAlertGate", () => {
   let now = NOW;
   const clock = () => now;
