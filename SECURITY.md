@@ -142,6 +142,20 @@ protects gateway, automation, and similarly privileged tools; a chat allowlist
 or `CommandAuthorized: false` alone is not an adequate owner-tool boundary.
 Non-MeshCore owner semantics are unchanged.
 
+### Hidden characters in inbound text (unreleased)
+
+Every inbound text, DM or channel, live or replayed, is cleaned once at the
+entry of the inbound handler, before reaction and command parsing, the
+durability row and the agent turn: C0/C1 controls (except tab and line feed),
+bidi controls, zero-width characters, Unicode tag characters and stray
+variation selectors are removed. They can hide instructions that a model reads
+but a person never sees, or reverse the order a person reads. Visible text in
+every script, line breaks and emoji stay as they are; a text that holds nothing
+else is dropped. The display name in a pairing request is cleaned the same way.
+This is not a filter for hostile wording: a plainly written injection still
+arrives, so the agent's tool policy (docs/AGENT-SCOPING.md) stays the real
+guard.
+
 ### Replay revalidation and upgrade dead-letters
 
 Durable DM rows carry `rawJson.dmIdentityEvidence` version 1 with

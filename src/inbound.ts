@@ -67,6 +67,7 @@ import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
 import { buildMeshcoreInboundContextParams } from "./inbound-context.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
+import { cleanMeshText } from "./mesh-text.js";
 import { recordRecentDm } from "./recent-dm.js";
 import {
   buildPublicStatsReply,
@@ -302,7 +303,13 @@ export async function handleMeshcoreInbound(params: {
   /** Abort replay finalization when the monitor disconnects, aborts, or times out. */
   abortSignal?: AbortSignal;
 }): Promise<void> {
-  const { message, account, config, runtime } = params;
+  const { account, config, runtime } = params;
+  // Hidden characters (Unicode tag characters, bidi controls, zero-width
+  // characters) are removed before anything reads the text: reaction and
+  // command parsing, the durability row and the agent. They can carry
+  // instructions a model reads but a person never sees. Same cleaner as the
+  // group log (port of openclaw-meshtastic); visible text and emoji stay.
+  const message: MeshcoreInboundMessage = { ...params.message, text: cleanMeshText(params.message.text ?? "") };
   const core = getMeshcoreRuntime();
   const pairing = createChannelPairingController({
     core,
@@ -709,7 +716,7 @@ export async function handleMeshcoreInbound(params: {
         const challenge = await pairing.issueChallenge({
           senderId: message.senderNodeId,
           senderIdLine,
-          meta: { name: message.senderName ?? message.senderNodeId },
+          meta: { name: cleanMeshText(message.senderName ?? "") || message.senderNodeId },
           buildReplyText: buildMeshcorePairingReplyText,
           sendPairingReply: async (text) => {
             await deliverMeshcoreReply({
