@@ -92,4 +92,4 @@ Verified against `@liamcottle/meshcore.js` 1.15.0 and companion-protocol firmwar
 
 - Node: Heltec V3/V4-class board, current MeshCore companion firmware, dedicated to the gateway.
 - Peers: current MeshCore companion app or current MeshOS (≥ 1.3.6 recommended for the fixes since).
-- Gateway: OpenClaw ≥ 2026.9.8 (tested). The plugin's declared minimum is ≥ 2026.5.26: older-than-tested may work, but we only stand behind the matrix above.
+- Gateway: a current OpenClaw stable. The plugin's declared minimum is 2026.10.5; we only stand behind the matrix above.

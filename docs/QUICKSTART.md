@@ -9,7 +9,7 @@ You have an OpenClaw gateway. You want your agent reachable over LoRa mesh. This
 1. **A LoRa board supported by MeshCore companion firmware.** Verified: Heltec WiFi LoRa 32 (V3 and V4 both work, ~€20–30). Any ESP32 board with a MeshCore companion build is fine.
 2. **The board flashed with MeshCore companion firmware *with WiFi***: the build that exposes the Companion Protocol over TCP (default port **5000**). Use the official MeshCore flasher.
 3. **The node on the same LAN as your OpenClaw gateway** (or otherwise TCP-reachable).
-4. **OpenClaw ≥ 2026.5.26** (the plugin manifest's declared floor). Verified daily-driver: 2026.9.x (2026.9.6–2026.9.8).
+4. **OpenClaw ≥ 2026.10.5** (the plugin manifest's declared floor). Tested versions: [COMPATIBILITY.md](COMPATIBILITY.md).
 
 > A second device (handheld with MeshCore firmware, or MeshOS) is recommended so you can actually send yourself a DM: the mesh needs two ends.
 

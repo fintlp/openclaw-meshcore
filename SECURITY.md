@@ -142,7 +142,7 @@ protects gateway, automation, and similarly privileged tools; a chat allowlist
 or `CommandAuthorized: false` alone is not an adequate owner-tool boundary.
 Non-MeshCore owner semantics are unchanged.
 
-### Hidden characters in inbound text (unreleased)
+### Hidden characters in inbound text (since 2026.12.10)
 
 Every inbound text, DM or channel, live or replayed, is cleaned once at the
 entry of the inbound handler, before reaction and command parsing, the
