@@ -44,6 +44,7 @@ describe.skipIf(!hasPython)("station-map.py", () => {
     expect(html).not.toContain("Other account");
     expect(html).not.toContain("22".repeat(32));
     expect(html).toContain("1 station(s) beyond 4.0 km");
+    expect(html).toContain('<td class="num">1</td><td>companion</td>');
     expect(html).toMatch(/<footer>Generated with <a href="https:\/\/github\.com\/fintlp\/openclaw-meshcore">openclaw-meshcore v[\d.]+<\/a> for OpenClaw by fintlp<\/footer>/);
   });
 

@@ -53,10 +53,8 @@ def text(v, limit=64):
 def num(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return None
-    try:
-        v = float(v)
-    except OverflowError:  # a JSON integer with hundreds of digits
-        return None
+    if isinstance(v, int):  # keep whole numbers whole (hops print as 1, not 1.0)
+        return v if abs(v) < 10**15 else None  # a JSON integer with hundreds of digits
     return v if math.isfinite(v) else None
 
 
