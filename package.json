@@ -16,7 +16,7 @@
     "README.md",
     "LICENSE",
     "bundled-skills/**",
-    "!**/__pycache__/**",
+    "!bundled-skills/**/__pycache__/**",
     "!**/*.pyc"
   ],
   "scripts": {

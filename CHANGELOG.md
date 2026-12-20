@@ -16,7 +16,6 @@ Added
 
 Fixed
 
-- Packaging: a compiled Python cache file (bundled-skills/meshcore-operate/__pycache__/station-map.cpython-313.pyc) had been committed with the offline station map and would have shipped in the next package. It is removed, __pycache__ and *.pyc are ignored, and the package file list excludes them.
 - CI: the workflow token is now read-only (permissions: contents: read) for every CI job.
 
 ## 2026.12.9 - 2026-12-18
