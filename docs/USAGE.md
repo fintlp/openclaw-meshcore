@@ -170,7 +170,7 @@ What happens:
 
 - **DM from an admitted contact:** the agent sees a note on its next turn, through the host's system events. Nothing is sent. Example: `MeshCore reaction: 👍 from !aabbccdd1122 on msg hash b45pc4ek. A reaction, not a message: no reply is expected.`
 - **DM from a sender who is not admitted:** dropped. No pairing challenge.
-- **Group:** dropped. The agent never posts to MeshCore groups, so no group reaction can target its messages. Reactions also stay out of the digest log.
+- **Group:** never passed on to an agent, since it never posts to MeshCore groups. Left out of the digest log too, unless `groupLog.reactions` is `true`; then it is written there and goes nowhere else.
 - Only a short, pure-emoji payload counts (at most 32 bytes). Text that merely starts with an emoji is an ordinary message.
 
 ## Group monitoring (digest mode)

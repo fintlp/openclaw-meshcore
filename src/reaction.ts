@@ -21,6 +21,8 @@ export type MeshcoreReaction = {
   /** Opaque hash of the target message, as sent. */
   targetHash: string;
   format: "mc1" | "meshcore-open";
+  /** Group only: the sender name written in the message text. Unverified. */
+  claimedName?: string;
 };
 
 const EMOJI_PARTS =
@@ -52,17 +54,19 @@ export function parseMeshcoreReaction(body: string, isGroup: boolean): MeshcoreR
   }
   if (isGroup) {
     // Group text arrives as "<sender name>: <body>"; the reaction is the body.
-    body = body.replace(/^[^\n:]{1,32}: /u, "");
+    const prefix = /^([^\n:]{1,32}): /u.exec(body);
+    const claimed = prefix ? { claimedName: prefix[1]! } : {};
+    body = prefix ? body.slice(prefix[0].length) : body;
     const g = MC1_GROUP.exec(body);
     if (g && isReactionEmoji(g[2]!)) {
-      return { emoji: g[2]!, targetHash: g[3]!.toLowerCase(), format: "mc1" };
+      return { emoji: g[2]!, targetHash: g[3]!.toLowerCase(), format: "mc1", ...claimed };
     }
     const legacy = MC1_GROUP_LEGACY.exec(body);
     if (legacy && isReactionEmoji(legacy[1]!)) {
-      return { emoji: legacy[1]!, targetHash: legacy[3]!.toLowerCase(), format: "mc1" };
+      return { emoji: legacy[1]!, targetHash: legacy[3]!.toLowerCase(), format: "mc1", ...claimed };
     }
     const groupOpen = MESHCORE_OPEN.exec(body);
-    return groupOpen ? { targetHash: groupOpen[1]!, format: "meshcore-open" } : null;
+    return groupOpen ? { targetHash: groupOpen[1]!, format: "meshcore-open", ...claimed } : null;
   }
   const open = MESHCORE_OPEN.exec(body);
   if (open) {

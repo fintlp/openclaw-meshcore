@@ -142,6 +142,7 @@ const MeshcoreAccountSchemaBase = z
       .object({
         retentionHours: z.number().int().min(1).max(8760).optional(),
         maxBytes: z.number().int().min(65_536).max(104_857_600).optional(),
+        reactions: z.boolean().optional(),
       })
       .strict()
       .optional(),

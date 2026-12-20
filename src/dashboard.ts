@@ -201,7 +201,8 @@ function aggregateGroupLog(rows: unknown[], hours: number, currentHour: number):
   let oldest: number | undefined;
   let newest: number | undefined;
   for (const e of rows) {
-    if (!isUsableLogRow(e)) {
+    // The dashboard counts messages; reactions are not messages.
+    if (!isUsableLogRow(e) || e.kind === "reaction") {
       continue;
     }
     const t = Date.parse(e.ts);
