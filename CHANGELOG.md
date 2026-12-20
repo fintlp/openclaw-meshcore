@@ -15,6 +15,12 @@ Added
 - Footer credit: reports, the widget and maps end with one small line, "Generated with openclaw-meshcore v<version> for OpenClaw by fintlp", linking the GitHub repository. The version is read from the installed package. New setting reportFooter (default true); false leaves the line out. The dashboard feed carries it as credit. The operate skill also describes the shared look for other graphics the agent draws on request.
 - Documentation: docs/DASHBOARDS.md explains the live dashboard, the station report and the station map, with commands, options, sample images, the footer setting and troubleshooting. The README lists them under "What you can do with it", and no longer says the operate skill is slash-command only (it loads on its own for the owner since 2026.12.9).
 
+Security
+
+- Security audit, mesh tool exposure (port of openclaw-meshtastic #157): the check now reads the agent's own tool policy from agents.entries, the form current OpenClaw versions use (openclaw doctor --fix moves agents.list there). Before, it only read agents.list, so on a current config it ignored the agent's own tools: an agent that re-added exec for mesh traffic got no finding, and an agent that denied every risky tool still got one. Both forms are read now.
+- Security audit, new findings dm_agent_reach and group_agent_reach: mesh traffic reaches an agent that can act outside the mesh: message (send on other channels), the session tools that send into or read other sessions (with sessions visibility "all" that is every chat the gateway holds, the main session included), read and ls (files), nodes, computer or browser. The messaging profile carries the message and session tools, so the audit no longer treats it as safe. Senders bound to their own agent by an exact peer binding are checked too. Audit only: no runtime change.
+- Docs: the recommended mesh agent now uses tools.profile "minimal". The deny lists in docs/AGENT-SCOPING.md left out code_execution and every tool that reaches other channels or sessions; the corrected list (group:runtime, group:fs, ls, group:sessions, sessions_create, group:messaging, group:automation, group:nodes, group:ui, group:web) is there for agents and toolsBySender entries that need more than minimal, and deny ["*"] is recommended for an agent that serves other people.
+
 Fixed
 
 - CI: the workflow token is now read-only (permissions: contents: read) for every CI job.
