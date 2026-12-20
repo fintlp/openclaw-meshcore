@@ -20,6 +20,10 @@ Security
 - Security audit, new findings dm_agent_reach and group_agent_reach: mesh traffic reaches an agent that can act outside the mesh: message (send on other channels), the session tools that send into or read other sessions (with sessions visibility "all" that is every chat the gateway holds, the main session included), read and ls (files), nodes, computer or browser. The messaging profile carries the message and session tools, so the audit no longer treats it as safe. Senders bound to their own agent by an exact peer binding are checked too. Audit only: no runtime change.
 - Docs: the recommended mesh agent now uses tools.profile "minimal". The deny lists in docs/AGENT-SCOPING.md left out code_execution and every tool that reaches other channels or sessions; the corrected list (group:runtime, group:fs, ls, group:sessions, sessions_create, group:messaging, group:automation, group:nodes, group:ui, group:web) is there for agents and toolsBySender entries that need more than minimal, and deny ["*"] is recommended for an agent that serves other people.
 
+Fixed
+
+- CI: the workflow token is now read-only (permissions: contents: read) for every CI job.
+
 ## 2026.12.9 - 2026-12-18
 
 Feature and security release, in step with openclaw-meshtastic 2026.12.9: the bundled operate skill can load on its own when the owner asks about the channel, a "what can we do" use-case list in the skill, a read-only live station dashboard and an HTML report, contact expiry, opt-in public station stats (!stats, off by default), a link watchdog that reconnects when the connection stays open but the radio sends nothing (linkWatchdogSeconds, default 300 s, tested on hardware), and fixes from a stress test with simulated nodes. Security-relevant: the operate skill is now visible to the model (it still refuses mesh-originated requests and every change needs the owner's explicit yes), publicStats answers unpaired senders when turned on, and the replay check no longer fails open when the durability store is unavailable (the finding of the ClawHub scan of 2026.12.8). The minimum OpenClaw version stays 2026.10.5.
