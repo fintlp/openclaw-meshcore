@@ -1,4 +1,5 @@
 import type { MeshcoreContact, MeshcoreDeviceInfo, MeshcoreSelfInfo } from "./types.js";
+import { cleanMeshName } from "./mesh-text.js";
 
 export const MESHCORE_PUBKEY_LENGTH = 32;
 export const MESHCORE_PUBKEY_PREFIX_LENGTH = 6;
@@ -79,7 +80,7 @@ export function toLibContact(raw: Record<string, unknown>): MeshcoreContact {
     // unsafe "confirmed direct" default.
     outPathLen: Number(raw.outPathLen ?? -1),
     outPath: new Uint8Array((raw.outPath as ArrayBufferView)?.byteLength ?? 0),
-    advName: String(raw.advName ?? ""),
+    advName: cleanMeshName(String(raw.advName ?? "")),
     lastAdvert: Number(raw.lastAdvert ?? 0),
     advLat: Number(raw.advLat ?? 0),
     advLon: Number(raw.advLon ?? 0),

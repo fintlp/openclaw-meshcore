@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Constants } from "@liamcottle/meshcore.js";
 import { startNodeAirtimeSampler } from "./node-airtime-sampler.js";
 import { resolveLoggerBackedRuntime } from "openclaw/plugin-sdk/extension-shared";
@@ -57,7 +58,7 @@ import {
   ReactionLogGate,
   resolveGroupLogLimits,
 } from "./group-log.js";
-import { cleanMeshText } from "./mesh-text.js";
+import { cleanMeshName, cleanMeshText } from "./mesh-text.js";
 import type { MeshcoreReaction } from "./reaction.js";
 import { isOutboundEcho, rememberOutboundEcho } from "./echo-dedupe.js";
 import { readNodeStatusSnapshot, updateNodeStationStats, updateNodeStatusOps } from "./node-status.js";
@@ -250,6 +251,14 @@ function channelIndexFromPacket(channel: number): number {
   return 0;
 }
 
+/**
+ * The host shows message ids to the agent and writes them to logs, so an id
+ * must never carry the sender's own words.
+ */
+function messageTextHash(text: string | undefined): string {
+  return createHash("sha256").update(String(text ?? "")).digest("hex").slice(0, 16);
+}
+
 function messageIdFromContactMessage(
   message: { senderTimestamp?: number; text?: string },
   selectedFullKey?: string,
@@ -258,7 +267,7 @@ function messageIdFromContactMessage(
   // identity. Non-unique frames never reach dedupe or a consumer.
   const identity = selectedFullKey ?? "invalid";
   const timestamp = Number(message.senderTimestamp ?? Date.now());
-  const hash = String(message.text ?? "").slice(0, 20);
+  const hash = messageTextHash(message.text);
   return "mc-dm-" + identity + "-" + timestamp + "-" + hash;
 }
 
@@ -269,7 +278,7 @@ function messageIdFromChannelMessage(message: {
 }): string {
   const channel = Number(message.channelIdx ?? 0);
   const timestamp = Number(message.senderTimestamp ?? Date.now());
-  const hash = String(message.text ?? "").slice(0, 20);
+  const hash = messageTextHash(message.text);
   return `mc-ch-${channel}-${timestamp}-${hash}`;
 }
 
@@ -627,7 +636,7 @@ export function monitorMeshcoreProvider(
           if (!text) {
             return;
           }
-          const name = cleanMeshText(admitted.senderName ?? "");
+          const name = cleanMeshName(admitted.senderName ?? "");
           const ts = new Date().toISOString();
           const senderPubkeyPrefix = /^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
             ? inbound.senderNodeId.slice(0, 12)
@@ -672,7 +681,7 @@ export function monitorMeshcoreProvider(
           }
           return;
         }
-        const name = cleanMeshText(admitted.senderName ?? reaction.claimedName ?? "");
+        const name = cleanMeshName(admitted.senderName ?? reaction.claimedName ?? "");
         appendGroupLogEntry(
           {
             ts: new Date().toISOString(),

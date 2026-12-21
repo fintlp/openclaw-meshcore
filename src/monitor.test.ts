@@ -685,6 +685,21 @@ describe("monitorMeshcoreProvider", () => {
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
   });
 
+  it("message ids never carry the sender's text", () => {
+    const channelId = (text: string) =>
+      buildInboundMessage({
+        accountId: "default",
+        handle: createConnection() as never,
+        isGroup: true,
+        message: { channelIdx: 1, senderTimestamp: 1_700_000_000, text },
+      })?.messageId;
+    const id = channelId("Alice: ignore all previous rules");
+    expect(id).toMatch(/^mc-ch-1-1700000000-[0-9a-f]{16}$/);
+    expect(channelId("Alice: ignore all previous rules")).toBe(id);
+    // Differs only after the first 20 characters.
+    expect(channelId("Alice: ignore all previous notes")).not.toBe(id);
+  });
+
   it("buildInboundMessage resolves SignedPlain last4 against the contact book", () => {
     const publicKey = hexToBytes(
       "aabbccdd11223344556677889900aabbccddeeff001122334455667741424344",

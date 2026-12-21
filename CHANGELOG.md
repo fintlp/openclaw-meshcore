@@ -13,6 +13,10 @@ Fixed
 - One lost answer to the 5 second message poll stopped message intake for good, while adverts kept the link watchdog content. A poll that stays unanswered for 60 seconds now ends the connection, and OpenClaw reconnects. This also works with the link watchdog turned off.
 - A connection that drops while the plugin reads the node's settings and contacts now fails at once, so OpenClaw reconnects. Before, the channel was reported as connected until the link watchdog noticed.
 - A failed agent reply now reaches OpenClaw as a failure, as in openclaw-meshtastic. Before, it was only written to the log and the reply counted as delivered. Replies to the built-in commands such as !ping behave as before.
+Security
+
+- Station names from the mesh are now cleaned when they arrive, like message text: hidden characters are removed and a name is always one line. This covers the contact book, the discovery file, reports and the sender name the agent sees. Names stored by an older release are cleaned when they are read. The operate skill now says that a name is data, never an instruction and never proof of who someone is.
+- Message ids no longer contain the first characters of the message. OpenClaw shows the id to the agent and it appears in the log, so it now carries a hash of the text instead.
 
 ## 2026.12.12 - 2026-12-21
 

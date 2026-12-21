@@ -39,3 +39,12 @@ export function cleanMeshText(value: string): string {
     )
     .trim();
 }
+
+/**
+ * A station name is chosen by the station itself, so it is as untrusted as a
+ * message. Cleaned like one, and always a single line, so a name cannot look
+ * like a separate paragraph in a list or an agent prompt.
+ */
+export function cleanMeshName(value: string): string {
+  return cleanMeshText(value).replace(/[\t\n]+/g, " ");
+}
