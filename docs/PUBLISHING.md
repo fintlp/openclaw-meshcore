@@ -133,6 +133,7 @@ clawhub package moderation-status @fintlp/openclaw-meshcore
 | 2026.12.8 | both clean, verdict benign | MT clean; MC suspicious: inbound replay check lets a DM through when the durability store fails (fail-open since 2026.10.15, fixed in 2026.12.9) |
 | 2026.12.9 | both clean, verdict benign (run 1 on the pre-fix commits also clean; the release waited for a watchdog cleanup fix and was scanned again) | both clean |
 | 2026.12.10 | both clean, verdict benign | both clean |
+| 2026.12.11 | both clean, verdict benign (run 1 marked MT suspicious: HTTP fromradio reply read without a size limit; fixed before release and scanned again) | added after publishing |
 
 Add a row for every release.
 
