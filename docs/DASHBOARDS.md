@@ -56,7 +56,17 @@ python3 <plugin dir>/bundled-skills/meshcore-operate/station-map.py
 
 Options: `--account <id>`, `--range <km>` (map radius; default fits most
 recent stations), `--stale-days <n>` (default 7), `--rows <n>` (table rows,
-default 40), `--title <text>`, `--out <file>`, `--no-footer`.
+default 40), `--title <text>`, `--out <file>`, `--no-footer`,
+`--center LAT,LON` (centre for this map only), `--set-center LAT,LON` (save a
+centre), `--clear-center` (delete it).
+
+The centre is your gateway's own position from its node status (its GPS or the
+advertised position). If the gateway reports no position, the map uses a centre
+you saved with `--set-center`. Without either it falls back to the middle of all
+contacts, says so on the map, and prints a hint; the skill then asks you once
+for a centre. A saved centre stays in `<state dir>/meshcore-map-centre.json`
+(mode 0600, named accounts `meshcore-map-centre.<accountId>.json`) and is
+never sent on air. Decimal degrees, for example `51.5007,-0.1246`.
 
 It reads the contact book (`meshcore-advert-contacts.json`) and the node status (`meshcore-node-status.json`, named accounts `meshcore-node-status.<accountId>.json`) for the gateway position and writes `<state dir>/reports/meshcore-map.html` (mode
 0600). The map is relative: your gateway in the centre, north up, distance
@@ -94,4 +104,5 @@ openclaw config set channels.meshcore.reportFooter false --strict-json
 | The report history chart says the group log is off | Channel monitoring is off (`groupPolicy` "disabled") | Current state still shows; history needs the group log (docs/GROUP-LOG.md) |
 | You get a text overview instead of an image | The browser tool is off or does not open local files | Turn on the browser tool, or open the file on the gateway machine (the agent tells you the path) |
 | There is no `station-map.py`, or reports have the old look | Plugin older than 2026.12.10 | Update the plugin |
+| Distances look too long, and the map says "centred on the median station" | The gateway reports no position (no GPS, no advertised position) | Give the agent a centre, or run with `--set-center LAT,LON` once |
 | The map has no stations | No station has shared a position yet, or the wrong `--account` | Check the summary line; positions come from adverts that carry a position; the gateway position comes from its own advert (`advertLat`/`advertLon`) |

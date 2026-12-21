@@ -110,7 +110,7 @@ A DM from the mesh can produce effects on any other OpenClaw channel the agent h
 
 Ask on WhatsApp or Telegram and get back a map of every station your gateway knows. Zero airtime: the agent only reads the state files.
 
-The default is offline: the bundled operate skill ships `station-map.py` (Python standard library only), which writes one static HTML file to `<state dir>/reports/meshcore-map.html` (mode 0600) with the gateway in the centre, north up, distance rings and bearings, colour by last advert, far contacts on the edge ring and a table sorted by distance. No map tiles, no scripts, no network; the agent sends a screenshot (PNG) or PDF of it, since OpenClaw does not send `.html` files as chat attachments.
+The default is offline: the bundled operate skill ships `station-map.py` (Python standard library only), which writes one static HTML file to `<state dir>/reports/meshcore-map.html` (mode 0600) with the gateway in the centre (its own position, or a centre you saved with `--set-center LAT,LON` if it reports none), north up, distance rings and bearings, colour by last advert, far contacts on the edge ring and a table sorted by distance. No map tiles, no scripts, no network; the agent sends a screenshot (PNG) or PDF of it, since OpenClaw does not send `.html` files as chat attachments.
 
 Options, sample images and the live dashboard and station report: [DASHBOARDS.md](DASHBOARDS.md).
 

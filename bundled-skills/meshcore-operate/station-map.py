@@ -5,9 +5,14 @@ Usage:
   python3 station-map.py [--state ~/.openclaw/state] [--account default]
                          [--range KM] [--stale-days 7] [--out FILE]
                          [--no-footer] [--title TEXT]
+                         [--center LAT,LON | --set-center LAT,LON | --clear-center]
 
 Draws every station with a known position around this gateway: distance rings,
 bearings, age and position precision, as one static HTML file with inline SVG.
+The centre is, in this order: --center, the gateway's own position from its
+node book (its GPS or fixed position), a centre saved with --set-center, and
+otherwise the median station (then a hint line asks for a centre). A saved
+centre stays in a local file (mode 0600) and is never sent on air.
 No map tiles, no JavaScript, no external requests, so it opens offline in any
 browser. For a chat, send a screenshot (PNG) or PDF of it: OpenClaw does not
 send .html files as attachments.
@@ -232,18 +237,76 @@ LEGEND = """<div class="lg">
 </div>"""
 
 
-def build(proto, nodes, args, now):
+def parse_centre(raw):
+    """'LAT,LON' (comma, space or both) as two floats, or None if not a usable position."""
+    parts = [p for p in str(raw).replace(",", " ").split() if p]
+    if len(parts) != 2:
+        return None
+    try:
+        lat, lon = float(parts[0]), float(parts[1])
+    except ValueError:
+        return None
+    if not (math.isfinite(lat) and math.isfinite(lon)) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    if lat == 0 and lon == 0:
+        return None
+    return lat, lon
+
+
+def centre_file(state, proto, account):
+    base = f"{proto.lower()}-map-centre"
+    return os.path.join(state, f"{base}.json" if account == "default" else f"{base}.{account}.json")
+
+
+def load_centre(path):
+    """The saved centre, or None. A missing or broken file counts as no centre."""
+    try:
+        with open(path) as f:
+            d = json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(d, dict) or isinstance(d.get("lat"), bool) or isinstance(d.get("lon"), bool):
+        return None
+    if not isinstance(d.get("lat"), (int, float)) or not isinstance(d.get("lon"), (int, float)):
+        return None
+    return parse_centre(f"{d['lat']},{d['lon']}")
+
+
+def write_private(path, data):
+    """Fresh temp file (never through an existing file or link), mode 0600, then replace."""
+    tmp = f"{path}.{os.getpid()}.{os.urandom(6).hex()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def build(proto, nodes, args, now, fixed=None):
     size, pad = 720, 54
     c = size / 2
     rmax = c - pad
     me = next((n for n in nodes if n["self"] and valid(n, now)), None)
     placed = [n for n in nodes if not n["self"] and valid(n, now)]
-    if me:
+    hint = ""
+    if fixed and fixed[2] == "arg":
+        lat0, lon0, centre = fixed[0], fixed[1], "the given position"
+    elif me:
         lat0, lon0, centre = me["lat"], me["lon"], "this gateway"
+    elif fixed:
+        lat0, lon0, centre = fixed[0], fixed[1], "the saved position"
     elif placed:
         lat0 = sorted(n["lat"] for n in placed)[len(placed) // 2]
         lon0 = sorted(n["lon"] for n in placed)[len(placed) // 2]
         centre = "the median station (the gateway has no position)"
+        hint = ("No centre known: the gateway reports no position and none is saved, so distances count from "
+                "the median station. Ask the owner for a centre and run again with --set-center LAT,LON.")
     else:
         lat0 = lon0 = 0.0
         centre = "-"
@@ -302,7 +365,7 @@ def build(proto, nodes, args, now):
             labels.append((x, y, n["short"] or n["name"][:14]))
     for x, y, t in labels:
         svg.append(f'<text class="lbl" x="{x + 11:.1f}" y="{y + 4:.1f}">{ESC(t)}</text>')
-    if me:
+    if me or fixed:
         svg.append(star(c, c, 9))
     svg.append("</svg>")
 
@@ -339,8 +402,8 @@ def build(proto, nodes, args, now):
         + f"{foot}</body></html>\n"
     )
     summary = (f"{title}: {len(placed)} of {total} stations mapped, {fresh24} heard in 24 h, {direct} direct, "
-               f"farthest {km_text(far)} km, rings every {km_text(step)} km")
-    return page, summary
+               f"farthest {km_text(far)} km, rings every {km_text(step)} km, centred on {centre}")
+    return page, summary, hint
 
 
 def main():
@@ -353,7 +416,19 @@ def main():
     ap.add_argument("--out", default="", help="default: <state>/reports/<plugin>-map.html")
     ap.add_argument("--title", default="")
     ap.add_argument("--no-footer", action="store_true", help="leave out the credit line (reportFooter: false)")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--center", default="", metavar="LAT,LON", help="centre for this map only")
+    g.add_argument("--set-center", default="", metavar="LAT,LON",
+                   help="save a centre for when the gateway reports no position (local file, 0600)")
+    g.add_argument("--clear-center", action="store_true", help="delete the saved centre")
     args = ap.parse_args()
+    fixed_arg = None
+    for opt in ("center", "set_center"):
+        raw = getattr(args, opt)
+        if raw:
+            fixed_arg = parse_centre(raw)
+            if not fixed_arg:
+                sys.exit(f"--{opt.replace('_', '-')} needs LAT,LON in decimal degrees, e.g. 51.5007,-0.1246")
     for name in ("range", "stale_days"):
         v = getattr(args, name)
         if not math.isfinite(v) or v < 0 or v > 40000:
@@ -367,29 +442,37 @@ def main():
         proto, nodes = loader(args.state, args.account)
     except (OSError, ValueError, RecursionError, OverflowError) as e:
         sys.exit(f"cannot read the station list: {type(e).__name__}: {str(e)[:200]}")
-    page, summary = build(proto, nodes, args, int(time.time()))
+    cfile = centre_file(args.state, proto, args.account)
+    try:
+        if args.clear_center:
+            try:
+                os.unlink(cfile)
+                print("Saved centre deleted.")
+            except FileNotFoundError:
+                print("No saved centre.")
+        elif args.set_center:
+            write_private(cfile, json.dumps({"lat": fixed_arg[0], "lon": fixed_arg[1]}) + "\n")
+            print(f"Centre saved to {cfile} (used when the gateway reports no position).")
+    except OSError as e:
+        sys.exit(f"cannot save the centre: {e}")
+    if args.center:
+        fixed = (fixed_arg[0], fixed_arg[1], "arg")
+    else:
+        saved = load_centre(cfile)
+        fixed = (saved[0], saved[1], "saved") if saved else None
+    page, summary, hint = build(proto, nodes, args, int(time.time()), fixed)
     try:
         if not args.out:
             reports = os.path.join(args.state, "reports")
             os.makedirs(reports, mode=0o700, exist_ok=True)
             args.out = os.path.join(reports, f"{proto.lower()}-map.html")
-        # Fresh temp file (never through an existing file or link), then replace.
-        tmp = f"{args.out}.{os.getpid()}.{os.urandom(6).hex()}.tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(page)
-            os.replace(tmp, args.out)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
+        write_private(args.out, page)
     except OSError as e:
         sys.exit(f"cannot write the map: {e}")
     print(summary)
     print(f"Map written to {args.out}")
+    if hint:
+        print(hint)
 
 
 if __name__ == "__main__":

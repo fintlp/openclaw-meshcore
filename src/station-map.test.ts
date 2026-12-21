@@ -87,6 +87,45 @@ describe.skipIf(!hasPython)("station-map.py", () => {
     expect(run().status).toBe(0);
   });
 
+  describe("centre", () => {
+    const noPosition = () =>
+      writeFileSync(join(dir, "meshcore-node-status.json"), JSON.stringify({ name: "Gateway", pubkey: "11".repeat(32) }));
+    const centreFile = () => join(dir, "meshcore-map-centre.json");
+
+    it("uses the gateway's own position first, even with a saved centre", () => {
+      expect(run("--set-center", "51.6,-0.12").status).toBe(0);
+      const r = run();
+      expect(r.stdout).toContain("centred on this gateway");
+      expect(r.stdout).not.toContain("No centre known");
+    });
+
+    it("asks for a centre when the gateway has none, then uses the saved one", () => {
+      noPosition();
+      const first = run();
+      expect(first.status).toBe(0);
+      expect(first.stdout).toContain("centred on the median station");
+      expect(first.stdout).toContain("--set-center LAT,LON");
+      expect(run("--set-center", "51.5 -0.12").status).toBe(0);
+      expect(statSync(centreFile()).mode & 0o777).toBe(0o600);
+      const r = run();
+      expect(r.stdout).toContain("centred on the saved position");
+      expect(r.stdout).not.toContain("No centre known");
+      expect(run("--clear-center").stdout).toContain("Saved centre deleted.");
+      expect(readdirSync(dir)).not.toContain("meshcore-map-centre.json");
+    });
+
+    it("--center wins for one map, is not saved, and bad values fail cleanly", () => {
+      expect(run("--center", "51.4,-0.12").stdout).toContain("centred on the given position");
+      expect(readdirSync(dir)).not.toContain("meshcore-map-centre.json");
+      for (const v of ["abc", "-91,0", "0,0", "1,2,3", "nan,1"]) {
+        const r = run("--set-center", v);
+        expect(r.status).not.toBe(0);
+        expect(r.stderr).toContain("LAT,LON");
+        expect(r.stderr).not.toContain("Traceback");
+      }
+    });
+  });
+
   it("fails cleanly without a contact book", () => {
     rmSync(join(dir, "meshcore-advert-contacts.json"));
     const r = run();
