@@ -6,7 +6,7 @@ import { PeerAirtimeGuard } from "../core/airtime-guard.js";
 import { GatewayLogTail } from "../core/log-tail.js";
 import { ReplayLedger } from "../core/replay-ledger.js";
 import { SafetyStop } from "../core/util.js";
-import { chunking, dm, ledgerChargedSince, mc1Reaction, preflight, reactionIn, replayFresh, replayOld, type McContext } from "./cases.js";
+import { chunking, dashboardFeed, dm, heardStamps, radioHealth, SILENT_CASES, ledgerChargedSince, mc1Reaction, preflight, reactionIn, replayFresh, replayOld, type McContext } from "./cases.js";
 import { ConfigSchema } from "./config.js";
 import type { HeardMessage } from "./peer.js";
 import { parseMeshcoreReaction } from "../../src/reaction.js";
@@ -175,5 +175,41 @@ describe("meshcore cases (fake peer, temp gateway.log)", () => {
 
   it("sums airtime ledger charges", () => {
     expect(ledgerChargedSince({ charges: [[5, 1], [10, 2]] }, 6)).toBe(2);
+  });
+});
+
+describe("checks on the dashboard feed", () => {
+  const account = (over = {}) => ({
+    accountId: "default", selfId: GW.slice(0, 12), stations: { total: 5, heard1h: 0, heard24h: 0 }, nodes: [],
+    own: { name: "Home Gateway", connectionState: "connected", noiseFloor: -112, packets: { recv: 60, recvErrors: 10 }, statsAt: new Date().toISOString() }, ...over,
+  });
+  const withFeed = (a: object, stderr = ""): McContext => {
+    const { ctx } = setup(() => { throw new Error("these checks must not transmit"); });
+    ctx.readFeed = async () => ({ account: a as never, stderr });
+    return ctx;
+  };
+
+  it("pass on a healthy gateway and transmit nothing", async () => {
+    for (const c of SILENT_CASES) expect((await c.run(withFeed(account()))).status, c.id).toBe("PASS");
+  });
+
+  it("radio-health counts good and damaged packets together", async () => {
+    const own = { ...account().own, noiseFloor: -85, packets: { recv: 20, recvErrors: 77 } };
+    const r = await radioHealth.run(withFeed(account({ own })));
+    expect(r.status).toBe("INCONCLUSIVE");
+    expect(r.siteWarning).toContain("79 % of 97 packets");
+  });
+
+  it("heard-stamps fails when a reconnect made saved stations look heard", async () => {
+    const at = Date.now() / 1000 - 300;
+    const nodes = ["a", "b", "c"].map((id, i) => ({ id, self: false, lastHeard: at + i }));
+    expect((await heardStamps.run(withFeed(account({ nodes })))).status).toBe("FAIL");
+  });
+
+  it("dashboard-feed fails on private data, a plugin error or the wrong node", async () => {
+    expect((await dashboardFeed.run(withFeed(account({ nodes: [{ id: "a", lat: 51.5 }] })))).summary).toContain("do not belong");
+    expect((await dashboardFeed.run(withFeed(account(), "PluginDashboardDeclarationError: x"))).status).toBe("FAIL");
+    expect((await dashboardFeed.run(withFeed(account({ selfId: "0".repeat(12) })))).status).toBe("FAIL");
+    expect((await dashboardFeed.run(withFeed(account({ own: { connectionState: "disconnected" } })))).status).toBe("INCONCLUSIVE");
   });
 });

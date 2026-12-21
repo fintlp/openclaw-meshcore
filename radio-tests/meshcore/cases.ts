@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PeerAirtimeGuard } from "../core/airtime-guard.js";
+import { finite, heardStampOutcome, pluginErrors, privateFields, radioHealthOutcome, type FeedReader } from "../core/feed.js";
 import { openclawMessageSend } from "../core/gateway-cli.js";
 import { readGatewayPid } from "../core/gateway-health.js";
 import type { GatewayLogTail, LogMark } from "../core/log-tail.js";
@@ -35,6 +36,8 @@ export type McContext = {
   log: (line: string) => void;
   runStartedAt: number;
   gatewayPid?: number;
+  /** The plugin's dashboard feed, through the OpenClaw CLI. */
+  readFeed: FeedReader;
   timeScale: number;
   state: {
     dm?: { senderTimestamp: number; text: string; sentAt: number };
@@ -183,6 +186,57 @@ export const preflight: TestCase<McContext> = {
     }
     evidence.push(`gateway ${ctx.gatewayPid ? `pid ${ctx.gatewayPid}` : "pid unknown"}; log ${ctx.tail.path}`);
     return { status: "PASS", summary: "peer is a separate node in the EU 10 % sub-band and knows the gateway", evidence };
+  },
+};
+
+export const radioHealth: TestCase<McContext> = {
+  id: "radio-health",
+  title: "Reception at the gateway radio is good enough for a fair test (no transmission)",
+  covers: ["site"],
+  async run(ctx) {
+    const feed = await ctx.readFeed();
+    if ("problem" in feed) return { status: "FAIL", summary: feed.problem, evidence: feed.evidence };
+    const own = feed.account.own ?? {};
+    const packets = (own.packets ?? {}) as Record<string, unknown>;
+    const good = finite(packets.recv);
+    const damaged = finite(packets.recvErrors);
+    const at = Date.parse(String(own.statsAt ?? ""));
+    return radioHealthOutcome({
+      noiseFloorDbm: finite(own.noiseFloor),
+      received: good === undefined || damaged === undefined ? undefined : good + damaged, // recv counts good packets only
+      damaged,
+      ageMin: Number.isNaN(at) ? undefined : (Date.now() - at) / 60_000,
+    }, ctx.cfg.expect);
+  },
+};
+
+export const heardStamps: TestCase<McContext> = {
+  id: "heard-stamps",
+  title: "Saved stations do not look freshly heard after a gateway restart (no transmission)",
+  covers: ["restart"],
+  async run(ctx) {
+    // Adverts of three stations within 5 seconds do not happen by chance.
+    return heardStampOutcome(await ctx.readFeed(), { suspicious: 3 });
+  },
+};
+
+export const dashboardFeed: TestCase<McContext> = {
+  id: "dashboard-feed",
+  title: "Dashboard feed answers, is current and holds nothing private (no transmission)",
+  covers: ["dashboard"],
+  async run(ctx) {
+    const feed = await ctx.readFeed();
+    if ("problem" in feed) return { status: "FAIL", summary: feed.problem, evidence: feed.evidence };
+    const errors = pluginErrors(feed.stderr);
+    if (errors.length) return { status: "FAIL", summary: "a plugin reports an error while loading", evidence: errors };
+    const leaks = privateFields(feed.account);
+    if (leaks.length) return { status: "FAIL", summary: `${leaks.length} field(s) that do not belong in the feed`, evidence: leaks.slice(0, 5) };
+    const { selfId, own, stations } = feed.account;
+    if (selfId !== gwKey(ctx).slice(0, 12)) return { status: "FAIL", summary: `the feed names ${selfId ?? "no"} own node, expected the gateway radio` };
+    // A MeshCore station counts as heard by its own adverts, so a DM from the peer changes nothing here.
+    const evidence = [`connection ${String(own?.connectionState ?? "unknown")}, ${stations?.total ?? 0} station(s) known`];
+    if (own?.connectionState !== "connected") return { status: "INCONCLUSIVE", summary: "the feed says the gateway is not connected to its radio", evidence };
+    return { status: "PASS", summary: "the feed answers, names the right node and holds no positions, keys or texts", evidence };
   },
 };
 
@@ -383,7 +437,10 @@ export const turnBudget: TestCase<McContext> = {
   },
 };
 
-export const ALL_CASES: TestCase<McContext>[] = [preflight, dm, reactionIn, chunking, ping, replayFresh, replayOld, cliFullKey, airtimeLedger, turnBudget];
+export const ALL_CASES: TestCase<McContext>[] = [preflight, radioHealth, heardStamps, dm, dashboardFeed, reactionIn, chunking, ping, replayFresh, replayOld, cliFullKey, airtimeLedger, turnBudget];
+
+/** The checks that transmit nothing: --dry-run. */
+export const SILENT_CASES: TestCase<McContext>[] = [preflight, radioHealth, heardStamps, dashboardFeed];
 
 export async function betweenCases(ctx: McContext, troubleMark: LogMark): Promise<void> {
   await sleep(ctx.cfg.limits.pauseBetweenCasesSec * 1000, ctx.signal);

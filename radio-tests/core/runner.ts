@@ -18,6 +18,8 @@ export type Outcome = {
   status: Status;
   summary: string;
   evidence?: string[];
+  /** The site, not the plugin, may explain bad results of this run. Shown at the top of the report. */
+  siteWarning?: string;
 };
 
 export type OptIn = "cli" | "stress" | "interactive" | "ping";

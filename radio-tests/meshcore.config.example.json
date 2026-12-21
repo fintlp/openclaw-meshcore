@@ -27,7 +27,12 @@
   "expect": {
     "textChunkLimit": 127,
     "chunkNumbering": true,
-    "perSenderTurns": 10
+    "perSenderTurns": 10,
+    "maxNoiseFloorDbm": -100,
+    "maxDamagedPercent": 40
+  },
+  "auto": {
+    "with": ["cli"]
   },
   "openclawBin": "openclaw",
   "workDir": "~/openclaw-radio-tests"

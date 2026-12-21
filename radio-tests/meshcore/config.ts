@@ -51,8 +51,22 @@ export const ConfigSchema = z.object({
       textChunkLimit: z.number().int().positive().default(127),
       chunkNumbering: z.boolean().default(true),
       perSenderTurns: z.number().int().positive().default(10),
+      /** Above this noise floor the radio-health case warns that results may come from the site. */
+      maxNoiseFloorDbm: z.number().min(-150).max(0).default(-100),
+      /** The same for the share of damaged packets. */
+      maxDamagedPercent: z.number().min(0).max(100).default(40),
     })
-    .default({ textChunkLimit: 127, chunkNumbering: true, perSenderTurns: 10 }),
+    .default({ textChunkLimit: 127, chunkNumbering: true, perSenderTurns: 10, maxNoiseFloorDbm: -100, maxDamagedPercent: 40 }),
+  /** Unattended runs, see RUNBOOK. Not used by a run you start yourself. */
+  auto: z
+    .object({
+      /** Opt-in groups for the full run. "cli" also checks sending. */
+      with: z.array(z.enum(["cli", "stress", "ping"])).default(["cli"]),
+      pluginDir: z.string().default("~/.openclaw/extensions/meshcore"),
+      /** Where the one-line result goes, through `openclaw message send`. Leave out to only write the report. */
+      notify: z.object({ channel: z.string().min(1), target: z.string().min(1), account: z.string().optional() }).optional(),
+    })
+    .default({ with: ["cli"], pluginDir: "~/.openclaw/extensions/meshcore" }),
   openclawBin: z.string().default("openclaw"),
   workDir: z.string().default("~/openclaw-radio-tests"),
 });
@@ -67,5 +81,6 @@ export function loadConfig(path: string): HarnessConfig {
   cfg.gateway.logFile = expandHome(cfg.gateway.logFile);
   cfg.gateway.stateDir = expandHome(cfg.gateway.stateDir);
   cfg.workDir = expandHome(cfg.workDir);
+  cfg.auto.pluginDir = expandHome(cfg.auto.pluginDir);
   return cfg;
 }

@@ -15,6 +15,7 @@ export type RunReport = {
   gateway: Record<string, unknown>;
   airtime: { peerRunMs: number; peerHourMs: number; gatewayObservedMs: number };
   stopped?: string;
+  siteWarning?: string;
   results: CaseResult[];
 };
 
@@ -30,6 +31,7 @@ export function formatSummary(report: RunReport): string {
   lines.push(
     `Airtime: peer ${(report.airtime.peerRunMs / 1000).toFixed(1)} s this run, ${(report.airtime.peerHourMs / 1000).toFixed(1)} s in the last hour; gateway replies heard ${(report.airtime.gatewayObservedMs / 1000).toFixed(1)} s`,
   );
+  if (report.siteWarning) lines.push(`WARNING: ${report.siteWarning}`);
   if (report.stopped) lines.push(`STOPPED: ${report.stopped}`);
   lines.push(
     `Result: ${["PASS", "FAIL", "INCONCLUSIVE", "SKIP"].map((s) => `${counts.get(s) ?? 0} ${s}`).join(", ")}`,

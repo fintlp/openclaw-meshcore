@@ -25,7 +25,8 @@ It never:
   at a time, so a second client would push the gateway off its node. The peer
   address is checked against the gateway radio addresses before connecting,
   and the peer's public key against the gateway's right after
-- touches port 18789, starts a gateway, edits config, state or LaunchAgents
+- opens port 18789 itself (it asks for the read-only dashboard feed with
+  `openclaw gateway call`, as you would), starts a gateway, edits config, state or LaunchAgents
 - writes to a group channel, or sends to any node other than the gateway radio
 - floods more than once. A DM to a node without a known path is flood-routed
   through any repeater in range. The first DM of a fresh pair usually floods
@@ -117,8 +118,8 @@ openclaw pairing approve meshcore CODE
 
 ## Each run
 
-Always start with a dry run. It connects to the peer, runs preflight and
-transmits nothing:
+Always start with a dry run. It connects to the peer, runs preflight,
+radio-health, heard-stamps and dashboard-feed, and transmits nothing:
 
 ```
 cd ~/openclaw-radio-tests/openclaw-meshcore
@@ -162,13 +163,58 @@ npx tsx radio-tests/meshcore/run.ts --config ~/openclaw-radio-tests/meshcore.jso
 The report is printed at the end and saved as a .txt and a .json file under
 `~/openclaw-radio-tests/results/`. The exit code is 0 when nothing failed.
 
+## Unattended runs (macOS)
+
+After the one-time setup, the tests can run on their own. In the clone:
+
+```
+sh radio-tests/install-auto.sh
+```
+
+This adds one LaunchAgent, `ai.openclaw.radio-tests.meshcore`. It looks every
+30 minutes whether something is due and usually finds nothing:
+
+- the full run, once after each plugin update, at least 30 minutes after it
+- the replay-24h case alone, once, a day later
+
+Nobody has to start, confirm or read anything along the way. A run that is
+stopped, or gets no answer to its first DM, is tried again, three times in all
+and at most once per hour. A FAIL is reported and not repeated. The two suites
+never run at the same time. All limits above stay in force.
+
+To get the result as a one-line message, add this to the config, with your own
+channel and chat:
+
+```
+"auto": { "with": ["cli"], "notify": { "channel": "telegram", "target": "CHAT_ID" } }
+```
+
+- `with`: opt-in groups for the full run. `cli` also checks sending. `[]` turns
+  it off
+- `notify`: leave it out to only write the report
+
+```
+npx tsx radio-tests/meshcore/auto.ts --config ~/openclaw-radio-tests/meshcore.json --check
+```
+
+shows what is due and does nothing. To pause both suites, create the file
+`~/openclaw-radio-tests/state/auto.off`; to resume, remove it. To uninstall:
+
+```
+sh radio-tests/install-auto.sh --remove
+```
+
+The harness does not update itself. After a `git pull` in the clone, run
+`npm ci` there.
+
 ## Reading the results
 
 - PASS: the behaviour was seen on air and in gateway.log
 - FAIL: the plugin did something it must not, for example it answered a
   replayed DM
 - INCONCLUSIVE: the radio path hid the answer (a frame was lost, or the agent
-  worded its reply differently). Repeat the case
+  worded its reply differently). Repeat the case. With a WARNING at the top
+  of the report, look at the site first
 - SKIP: a precondition was missing (an opt-in, or nothing old enough to
   replay yet)
 
@@ -177,7 +223,10 @@ The report is printed at the end and saved as a .txt and a .json file under
 | Case | Checks | Release item |
 | --- | --- | --- |
 | preflight | peer is not the gateway, EU 10 % sub-band, knows the gateway, path or flood allowance | safety |
+| radio-health | the gateway radio's noise floor and damaged packets. INCONCLUSIVE on a noisy site, with a WARNING at the top of the report | site |
+| heard-stamps | after a gateway restart, saved stations must not look freshly heard | restart |
 | dm | DM in, agent reply out | DM path |
+| dashboard-feed | the dashboard feed answers, names the right node, says connected, and holds no positions, keys or texts. A MeshCore station counts as heard by its own adverts, so the DM does not show there | dashboard |
 | reaction-in | a MeshCore One reaction gives a reaction line and no turn | reactions (#137) |
 | chunking | long reply: every part at most 127 B, valid UTF-8, `[i/n]` numbering complete | chunking |
 | ping | `!ping` answered by the plugin, not the agent | native commands |

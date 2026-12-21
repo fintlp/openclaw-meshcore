@@ -5,7 +5,7 @@
  *
  * Flags:
  *   --config <file>     harness config (required)
- *   --dry-run           connect to the peer and run preflight only; transmits nothing
+ *   --dry-run           connect to the peer and run only the checks that transmit nothing
  *   --only a,b          run only these case ids (preflight always runs)
  *   --with cli,stress,ping   opt-in groups (see RUNBOOK)
  *   --list              print the cases and exit
@@ -17,6 +17,7 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { PeerAirtimeGuard } from "../core/airtime-guard.js";
+import { gatewayCall, readFeedResult } from "../core/feed.js";
 import { readGatewayPid } from "../core/gateway-health.js";
 import { GatewayLogTail } from "../core/log-tail.js";
 import { ReplayLedger } from "../core/replay-ledger.js";
@@ -24,7 +25,7 @@ import { formatSummary, writeReport, type RunReport } from "../core/report.js";
 import { runCases, type OptIn } from "../core/runner.js";
 import { assertPeerIsNotGateway } from "../core/safety.js";
 import { SafetyStop } from "../core/util.js";
-import { ALL_CASES, betweenCases, preflight, type McContext } from "./cases.js";
+import { ALL_CASES, SILENT_CASES, betweenCases, type McContext } from "./cases.js";
 import { loadConfig } from "./config.js";
 import { MeshcorePeer } from "./peer.js";
 
@@ -106,6 +107,7 @@ async function main(): Promise<number> {
     log,
     runStartedAt: startedAt.getTime(),
     gatewayPid: pid.pid,
+    readFeed: async () => readFeedResult(await gatewayCall(cfg.openclawBin, "meshcore.dashboard.snapshot", { hours: 1 }), cfg.gateway.accountId),
     timeScale: 1,
     state: { answeredAt: [] },
   };
@@ -117,7 +119,7 @@ async function main(): Promise<number> {
     await peer.connect();
     log(`peer is ${peer.publicKeyHex!.slice(0, 12)} ("${peer.name}"); gateway radio is ${cfg.gateway.publicKey.slice(0, 12)}`);
     const troubleMark = tail.mark();
-    const cases = args.dryRun ? [preflight] : ALL_CASES;
+    const cases = args.dryRun ? SILENT_CASES : ALL_CASES;
     const run = await runCases(cases, ctx, {
       only: args.only,
       optIns: args.optIns,
@@ -150,6 +152,7 @@ async function main(): Promise<number> {
     gateway: { key: cfg.gateway.publicKey.slice(0, 12), pidBefore: pid.pid, pidAfter: after.pid, logRotations: tail.rotations },
     airtime: { peerRunMs: guard.usedThisRunMs, peerHourMs: guard.usedThisHourMs(), gatewayObservedMs },
     stopped,
+    siteWarning: results.find((r) => r.siteWarning)?.siteWarning,
     results,
   };
   const files = writeReport(join(cfg.workDir, "results"), report);
