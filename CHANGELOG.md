@@ -6,7 +6,13 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
-## Unreleased
+## 2026.12.11 - 2026-12-21
+
+Docs release, in step with openclaw-meshtastic 2026.12.11. No code change: the plugin runs exactly as 2026.12.10. Reports and the station map are now sent as an image or a PDF, because OpenClaw does not send .html files as chat attachments. The minimum OpenClaw version stays 2026.10.5.
+
+Upgrade notes
+
+- No configuration change is needed. Updating is optional: it only brings the corrected instructions in the bundled operate skill, so the agent sends reports and maps as PNG or PDF.
 
 Docs
 
