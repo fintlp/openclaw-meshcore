@@ -134,6 +134,7 @@ clawhub package moderation-status @fintlp/openclaw-meshcore
 | 2026.12.9 | both clean, verdict benign (run 1 on the pre-fix commits also clean; the release waited for a watchdog cleanup fix and was scanned again) | both clean |
 | 2026.12.10 | both clean, verdict benign | both clean |
 | 2026.12.11 | both clean, verdict benign (run 1 marked MT suspicious: HTTP fromradio reply read without a size limit; fixed before release and scanned again) | both clean |
+| 2026.12.12 | both clean, verdict benign (run 1 marked MT suspicious: sensor alert note carried the mesh-supplied node name and sensor text into the main session; fixed before release, the note now holds only node id and channel, and scanned again) | both clean |
 
 Add a row for every release.
 
