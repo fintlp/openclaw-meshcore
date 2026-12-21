@@ -6,6 +6,12 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Added
+
+- Station history, off by default. With `stationHistoryDays` above 0 the plugin saves one line of numbers per hour and keeps it for that many days, so the owner can ask how the mesh changed over days or weeks: stations heard, noise floor, channel load, received and damaged packets, restarts of the connection. Numbers only: no names, ids, keys, positions or message text. Nothing is sent on air. The dashboard feed gets a daily summary (`stationHistory`, parameter `historyDays`). In step with openclaw-meshtastic.
+
 ## 2026.12.13 - 2026-12-22
 
 Reliability and security release, in step with openclaw-meshtastic 2026.12.13. It closes several ways in which the radio link could go silent without a reconnect. Security-relevant: station names from the mesh are cleaned like message text, and message ids no longer contain message text. Recommended for everyone. The minimum OpenClaw version stays 2026.10.5.

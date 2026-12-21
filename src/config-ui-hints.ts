@@ -133,4 +133,8 @@ export const meshcoreChannelConfigUiHints = {
     label: "Contact Book Expiry (days)",
     help: "Contacts not heard for this many days are removed from the contact book (default 30, 0=never, max 3650). Contacts still in the node's own contact list are kept. Pairing approvals, allowlists and the contact's identity-binding history are kept, and a removed contact comes back with its next advert.",
   },
+  stationHistoryDays: {
+    label: "Station History (days)",
+    help: "Saves one line of numbers per hour, so you can ask how the mesh changed over time: stations heard, noise floor, channel load, received and damaged packets. Kept for this many days (default 0 = off, max 365) in ~/.openclaw/state/meshcore-station-history.jsonl, mode 0600. No names, ids, keys, positions or message text, and nothing is sent on air.",
+  },
 } satisfies Record<string, ChannelConfigUiHint>;

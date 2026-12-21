@@ -33,6 +33,8 @@ const FILES = [
   "src/session-route.ts",
   "src/shared-code-check.test.ts",
   "src/state-dir.ts",
+  "src/station-history.test.ts",
+  "src/station-history.ts",
   "src/tool-exposure.ts",
   "src/turn-budget.ts",
 ];

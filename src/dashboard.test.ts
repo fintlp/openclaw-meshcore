@@ -11,10 +11,13 @@ import {
   DASHBOARD_MAX_HOURS,
   resetDashboardCacheForTests,
   resolveDashboardHours,
+  resolveHistoryDays,
 } from "./dashboard.js";
 import { resetGroupLogStateForTests, setGroupLogPathForTests } from "./group-log.js";
 import { resetNodeStatusStateForTests, setNodeStatusPathForTests } from "./node-status.js";
 import { hexToBytes } from "./protocol.js";
+import { collectStationHistory } from "./station-history-source.js";
+import { recordStationHistory, setStationHistoryPathForTests } from "./station-history.js";
 
 const ACCT = "default";
 const NOW_MS = Date.parse("2026-01-10T12:30:00Z");
@@ -323,3 +326,60 @@ describe("dashboard method registration", () => {
     ]);
   });
 });
+
+describe("station history in the feed", () => {
+  beforeEach(() => setStationHistoryPathForTests(join(dir, "history.jsonl")));
+  afterEach(() => setStationHistoryPathForTests(undefined));
+
+  it("is absent while it is off, and holds daily numbers when it is on", () => {
+    seed();
+    addPacketCounters();
+    const input = { accountId: ACCT };
+    recordStationHistory(ACCT, 30, (now) => collectStationHistory(input, now), NOW_MS);
+    expect(buildDashboardSnapshot([input], { now: NOW_MS }).accounts[0]!.stationHistory).toBeUndefined();
+    const on = buildDashboardSnapshot([{ ...input, stationHistoryDays: 90 }], { now: NOW_MS, historyDays: "7" }).accounts[0]!;
+    expect(on.stationHistory).toMatchObject({ retentionDays: 90, days: [{ date: "2026-01-10", samples: 1 }] });
+    const gauges = on.stationHistory!.days[0]!.gauges;
+    // the same numbers the dashboard shows for this moment
+    expect(gauges.heard24h!.max).toBe(on.stations.heard24h);
+    expect(gauges.known!.max).toBe(on.stations.total);
+  });
+
+  it("saves numbers only: no names, ids, keys or positions", () => {
+    seed();
+    addPacketCounters();
+    recordStationHistory(ACCT, 30, (now) => collectStationHistory({ accountId: ACCT }, now), NOW_MS);
+    const saved = JSON.parse(readFileSync(join(dir, "history.jsonl"), "utf8"));
+    expect(saved).toEqual({
+      ts: "2026-01-10T12:30:00.000Z",
+      gauges: { known: 3, heard1h: 1, heard24h: 2, repeaters24h: 1, noiseFloorDbm: -112, batteryMv: 4100, linkRestarts: 2 },
+      // recv counts good packets only; rx is good and damaged together
+      counters: { rx: 50, rxBad: 20, tx: 4 },
+      uptimeS: 9000,
+    });
+  });
+
+  it("saves nothing before the radio has reported itself", () => {
+    expect(collectStationHistory({ accountId: ACCT }, NOW_MS)).toBeUndefined();
+  });
+
+  it("leaves out own-radio readings that are too old", () => {
+    seed();
+    addPacketCounters();
+    const later = collectStationHistory({ accountId: ACCT }, NOW_MS + 3 * 3_600_000)!;
+    expect(later.gauges.noiseFloorDbm).toBeUndefined();
+    expect(later.counters!.rx).toBeUndefined();
+    expect(later.gauges.known).toBeGreaterThan(0);
+  });
+
+  it("clamps the requested days", () => {
+    expect([undefined, "", "x", 0, 7.9, 9999].map(resolveHistoryDays)).toEqual([30, 30, 30, 1, 7, 90]);
+  });
+});
+
+function addPacketCounters() {
+  const file = join(dir, "status.json");
+  const status = JSON.parse(readFileSync(file, "utf8"));
+  status.stats.packets = { recv: 30, sent: 4, sentFlood: 1, sentDirect: 3, recvFlood: 20, recvDirect: 10, recvErrors: 20 };
+  writeFileSync(file, JSON.stringify(status));
+}
