@@ -6,10 +6,18 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
-## Unreleased
+## 2026.12.12 - 2026-12-21
+
+Feature release, in step with openclaw-meshtastic 2026.12.12. The station map is now centred on the gateway's own position. If the gateway reports none, the map uses a centre the owner saved once, and without one it falls back to the middle of all contacts, says so, and the agent asks the owner for a centre. Only the bundled station map script and the operate skill change: the plugin itself runs exactly as 2026.12.11. The minimum OpenClaw version stays 2026.10.5.
+
+Upgrade notes
+
+- No configuration change is needed. After the update the agent uses the new script and skill text.
+- A saved centre is a local file in the state directory (meshcore-map-centre.json, mode 0600). It is never sent on air.
 
 Added
-- Station map centre: the map is centred on the gateway's own position. If the gateway reports none, `station-map.py` uses a centre saved with `--set-center LAT,LON` (local file, mode 0600, never sent on air), and without one it falls back to the middle of all contacts, says so, and prints a hint so the agent asks the owner for a centre. `--center LAT,LON` centres one map, `--clear-center` deletes the saved centre. Docs: DASHBOARDS.md, operate skill. Same script as openclaw-meshtastic.
+
+- Station map centre, in this order: the --center LAT,LON option (one map only), the gateway's own position, a centre saved with --set-center LAT,LON, and only then the middle of all contacts with a hint line. --clear-center deletes the saved centre. The summary line now says which centre the map used. Docs: DASHBOARDS.md and the operate skill.
 
 ## 2026.12.11 - 2026-12-21
 
