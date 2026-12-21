@@ -55,6 +55,7 @@ that is exactly what happened to our first attempt.
 
 ```bash
 npm run build                       # fresh dist/ (prepack also does this)
+npm run cli-smoke                   # load the build through the real OpenClaw command line
 clawhub package validate .          # inspector: expect PASS with 0 warnings (see the timeout note below)
 clawhub package publish . --dry-run # shows exact payload + source commit; nothing is published
 # changelog: the versions page reads --changelog text (NO retroactive edit exists —
@@ -135,6 +136,7 @@ clawhub package moderation-status @fintlp/openclaw-meshcore
 | 2026.12.10 | both clean, verdict benign | both clean |
 | 2026.12.11 | both clean, verdict benign (run 1 marked MT suspicious: HTTP fromradio reply read without a size limit; fixed before release and scanned again) | both clean |
 | 2026.12.12 | both clean, verdict benign (run 1 marked MT suspicious: sensor alert note carried the mesh-supplied node name and sensor text into the main session; fixed before release, the note now holds only node id and channel, and scanned again) | both clean |
+| 2026.12.13 | both clean, verdict benign | both clean |
 
 Add a row for every release.
 
@@ -146,6 +148,7 @@ Add a row for every release.
 2. **Build in a clean worktree whose folder is named `openclaw-meshcore`.** The bundler derives an identifier from the folder name. Verified: the same commit built in a folder called `other-name` differs from the `openclaw-meshcore` build in exactly one file, `dist/index.js` (`openclaw_meshcore_default` vs `other_name_default`). That is cosmetic, but it breaks a byte-exact comparison.
 3. **Compare the built `dist/` with the code that was live-tested** (`diff -r`) before publishing. Expect zero differences.
 4. **Publish before later docs changes reach `main`.** Docs-only commits landing between the tested commit and the publish ship in the package (the README is part of it) and make the published artifact differ from the tested one.
+5. **Send one direct message from the terminal, on a real node, before every release.** Run the release build in a gateway that is connected to a test node and send to another node of your own: `openclaw message send --channel meshcore --target '!<64-hex-public-key>' --message "Release test, no reply needed."`. It must report the message as sent, and the gateway log must show no reconnect. CI (`npm run cli-smoke`) checks that the command loads the plugin and goes through the gateway, but it has no radio. From 2026.12.9 to 2026.12.13 the command failed on some OpenClaw versions and setups, and no release step noticed it.
 
 ## After publishing
 
