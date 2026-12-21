@@ -26,7 +26,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "sdk-deprecations": "node scripts/sdk-deprecations.mjs",
-    "licenses": "node scripts/check-licenses.mjs"
+    "licenses": "node scripts/check-licenses.mjs",
+    "cli-smoke": "node scripts/cli-smoke.mjs"
   },
   "dependencies": {
     "@liamcottle/meshcore.js": "1.15.1",

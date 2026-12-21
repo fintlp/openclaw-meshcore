@@ -6,6 +6,17 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Fixed
+
+- openclaw message send loads this plugin again. Since 2026.12.9 the command could fail with "must be registered by the declaring plugin", because the OpenClaw command line loads a plugin in a mode in which this plugin did not register its dashboard method. It failed on OpenClaw 2026.10.5 and 2026.12.3. OpenClaw 2026.12.12 hands a normal send to a gateway that runs on the same machine, so there it failed only with --dry-run, without a running gateway, or with a gateway address set in the environment. The gateway itself and the agent's replies were not affected.
+- openclaw message send now always goes through the running gateway and its connection to the node. Where the command loaded the plugin itself, it opened its own connection before. A node serves one client, so that could cut off the gateway. The command now needs a running gateway.
+
+Changed
+
+- CI: a new check loads the built plugin through the real OpenClaw command line and tries to send a message, on the oldest supported, the newest stable and the beta OpenClaw version. The earlier tests only covered the plugin's own modules, so they could not find a fault that shows up only in the command line.
+
 ## 2026.12.13 - 2026-12-22
 
 Reliability and security release, in step with openclaw-meshtastic 2026.12.13. It closes several ways in which the radio link could go silent without a reconnect. Security-relevant: station names from the mesh are cleaned like message text, and message ids no longer contain message text. Recommended for everyone. The minimum OpenClaw version stays 2026.10.5.
