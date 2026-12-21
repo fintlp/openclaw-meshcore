@@ -422,9 +422,12 @@ function normalizeContact(raw: Record<string, unknown>): MeshcoreContact {
 // meshcore.js emits ChannelInfo by numeric code (Constants.ResponseCodes.ChannelInfo = 18).
 const EVENT_CHANNEL_INFO = 18;
 
-async function queryAllChannels(connection: TCPConnection): Promise<MeshcoreChannelLabel[]> {
+async function queryAllChannels(
+  connection: TCPConnection,
+  isOpen: () => boolean,
+): Promise<MeshcoreChannelLabel[]> {
   const channels: MeshcoreChannelLabel[] = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 8 && isOpen(); i++) {
     try {
       const info = (await new Promise<Record<string, unknown>>((resolve, reject) => {
         const timeout = setTimeout(() => {
@@ -473,6 +476,167 @@ export type MeshcoreConnectOptions = {
   contactBookMaxEntries?: number;
 };
 
+/**
+ * Reads the node's state right after the connect. Every step is optional, but
+ * none of them runs once the connection is gone (handle.connected).
+ */
+async function readNodeState(
+  handle: MeshcoreDeviceHandle,
+  params: MeshcoreConnectOptions & {
+    handshakeTimeoutMs: number;
+    selfInfoFetcher: ReturnType<typeof createSelfInfoFetcher>;
+  },
+): Promise<void> {
+  const { connection } = handle;
+
+  // Each connect-time fetch has its own fault-isolated try/catch + timeout so a
+  // lost response never forfeits a sibling fetch (issue #20). All failures are
+  // best-effort: the TCP connection stays up and the handle is returned.
+
+  // SelfInfo: capture any synchronous push, otherwise request explicitly.
+  const connectNow = Date.now();
+  try {
+    const selfInfoRaw = await params.selfInfoFetcher.fetch();
+    handle.selfInfo = normalizeSelfInfo(selfInfoRaw);
+    // Radio settings for airtime accounting; implausible values keep the fallback.
+    setAccountRadio(handle.accountId, meshcoreRadioFromSelfInfo(handle.selfInfo));
+    rememberSelfInfo(handle.selfInfo, handle.accountId, params.contactBookMaxEntries);
+    writeNodeStatusSnapshot(
+      handle.selfInfo,
+      {
+        connectionState: "connected",
+        since: connectNow,
+        reconnectCount: params.reconnectCount ?? 0,
+        lastRestartReason: params.lastRestartReason,
+        lastRestartAt: params.lastRestartAt,
+      },
+      handle.accountId,
+    );
+    await maybeApplyAdvertPositionCorrection({
+      connection,
+      selfInfo: handle.selfInfo,
+      advertLat: params.advertLat,
+      advertLon: params.advertLon,
+      ops: {
+        connectionState: "connected",
+        since: connectNow,
+        reconnectCount: params.reconnectCount ?? 0,
+        lastRestartReason: params.lastRestartReason,
+        lastRestartAt: params.lastRestartAt,
+      },
+      accountId: params.accountId,
+    });
+  } catch {
+    if (!handle.connected) {
+      return;
+    }
+    // SelfInfo is optional for messaging; keep the connection. Still update
+    // live ops so a reconnect without SelfInfo doesn't leave stale state.
+    updateNodeStatusOps(
+      {
+        connectionState: "connected",
+        since: new Date(connectNow).toISOString(),
+        reconnectCount: params.reconnectCount ?? 0,
+        lastRestartReason: params.lastRestartReason,
+        lastRestartAt:
+          params.lastRestartAt !== undefined
+            ? new Date(params.lastRestartAt).toISOString()
+            : undefined,
+      },
+      params.accountId,
+    );
+  }
+
+  if (!handle.connected) {
+    return;
+  }
+
+  // DeviceInfo must be explicitly requested.
+  try {
+    await connection.sendCommandDeviceQuery(1);
+    const deviceInfoRaw = await waitForEvent<Record<string, unknown>>(
+      connection,
+      Constants.ResponseCodes.DeviceInfo,
+      params.handshakeTimeoutMs,
+    );
+    handle.deviceInfo = normalizeDeviceInfo(deviceInfoRaw);
+  } catch {
+    // DeviceInfo is optional for messaging; keep the connection.
+  }
+
+  if (!handle.connected) {
+    return;
+  }
+
+  // Sync contacts.
+  try {
+    const contactsRaw = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
+      const contacts: Array<Record<string, unknown>> = [];
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error("timeout syncing contacts"));
+      }, 10_000);
+      const onContact = (contact: Record<string, unknown>) => {
+        contacts.push(contact);
+      };
+      const onEnd = () => {
+        clearTimeout(timeout);
+        cleanup();
+        resolve(contacts);
+      };
+      const cleanup = () => {
+        connection.off(Constants.ResponseCodes.Contact, onContact);
+        connection.off(Constants.ResponseCodes.EndOfContacts, onEnd);
+      };
+      connection.on(Constants.ResponseCodes.Contact, onContact);
+      connection.on(Constants.ResponseCodes.EndOfContacts, onEnd);
+      void connection.sendCommandGetContacts();
+    });
+    handle.contacts = contactsRaw.map(normalizeContact);
+  } catch {
+    // Contacts sync is best-effort.
+  }
+
+  if (!handle.connected) {
+    return;
+  }
+
+  // Sync channels.
+  try {
+    handle.channels = await queryAllChannels(connection, () => handle.connected);
+  } catch {
+    // Channel sync is best-effort.
+  }
+
+  if (!handle.connected) {
+    return;
+  }
+
+  // Query battery once at startup.
+  try {
+    const batteryRaw = await new Promise<Record<string, unknown>>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error("timeout getting battery"));
+      }, 3_000);
+      const handler = (value: Record<string, unknown>) => {
+        clearTimeout(timeout);
+        cleanup();
+        resolve(value);
+      };
+      const cleanup = () => {
+        connection.off(Constants.ResponseCodes.BatteryVoltage, handler);
+      };
+      connection.on(Constants.ResponseCodes.BatteryVoltage, handler);
+      void connection.sendCommandGetBatteryVoltage();
+    });
+    handle.batteryMv = Number(batteryRaw.batteryMilliVolts ?? 0);
+    updateNodeStatusOps({ batteryMv: handle.batteryMv }, params.accountId);
+  } catch {
+    // Battery is optional.
+  }
+}
+
 export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Promise<MeshcoreDeviceHandle> {
   const existing = devices.get(params.accountId);
   if (existing) {
@@ -495,6 +659,25 @@ export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Pro
   // Attach the SelfInfo listener before the TCP handshake so any synchronous
   // firmware push is captured (race hypothesis #1).
   const selfInfoFetcher = createSelfInfoFetcher(connection, handshakeTimeoutMs);
+
+  const discardConnection = () => {
+    // Remove the early SelfInfo listener so it does not leak on the discarded
+    // connection (#22). On success it stays attached until fetch() settles.
+    selfInfoFetcher.dispose();
+    // Drop the dead handle so a later probe or send does not find it for this
+    // account (only if nothing replaced it meanwhile). Close the socket too:
+    // after a connect timeout it may still be pending and must not grab the
+    // node's single companion slot later.
+    handle.connected = false;
+    if (devices.get(params.accountId) === handle) {
+      devices.delete(params.accountId);
+    }
+    try {
+      connection.close();
+    } catch {
+      // Socket never opened or is already gone.
+    }
+  };
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -532,152 +715,38 @@ export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Pro
       void connection.connect();
     });
   } catch (error) {
-    // The connect promise rejected before fetch() could ever run: remove the
-    // pre-connect SelfInfo listener so it does not leak on the discarded
-    // connection (#22). try/catch rather than try/finally so the success path
-    // keeps the early-capture listener attached until fetch() settles.
-    selfInfoFetcher.dispose();
-    // Drop the never-connected handle so a later probe or send does not find
-    // a dead entry for this account (only if nothing replaced it meanwhile).
-    // Close the socket too: after a connect timeout it may still be pending
-    // and must not grab the node's single companion slot later.
-    if (devices.get(params.accountId) === handle) {
-      devices.delete(params.accountId);
-    }
-    try {
-      connection.close();
-    } catch {
-      // Socket never opened or is already gone.
-    }
+    discardConnection();
     throw error;
   }
 
-  // Each connect-time fetch has its own fault-isolated try/catch + timeout so a
-  // lost response never forfeits a sibling fetch (issue #20). All failures are
-  // best-effort: the TCP connection stays up and the handle is returned.
-
-  // SelfInfo: capture any synchronous push, otherwise request explicitly.
-  const connectNow = Date.now();
+  // A connection that drops while the node's state is read must fail the
+  // connect. Every read below only runs into its own timeout, so without this
+  // the caller got a dead handle and reported the channel as connected.
+  let rejectDropped: ((error: Error) => void) | undefined;
+  const dropped = new Promise<never>((_, reject) => {
+    rejectDropped = reject;
+  });
+  connection.on("disconnected", () => {
+    handle.connected = false;
+    rejectDropped?.(new Error("MeshCore connection dropped while reading the node state"));
+  });
   try {
-    const selfInfoRaw = await selfInfoFetcher.fetch();
-    handle.selfInfo = normalizeSelfInfo(selfInfoRaw);
-    // Radio settings for airtime accounting; implausible values keep the fallback.
-    setAccountRadio(handle.accountId, meshcoreRadioFromSelfInfo(handle.selfInfo));
-    rememberSelfInfo(handle.selfInfo, handle.accountId, params.contactBookMaxEntries);
-    writeNodeStatusSnapshot(
-      handle.selfInfo,
-      {
-        connectionState: "connected",
-        since: connectNow,
-        reconnectCount: params.reconnectCount ?? 0,
-        lastRestartReason: params.lastRestartReason,
-        lastRestartAt: params.lastRestartAt,
-      },
-      handle.accountId,
-    );
-    await maybeApplyAdvertPositionCorrection({
-      connection,
-      selfInfo: handle.selfInfo,
-      advertLat: params.advertLat,
-      advertLon: params.advertLon,
-      ops: {
-        connectionState: "connected",
-        since: connectNow,
-        reconnectCount: params.reconnectCount ?? 0,
-        lastRestartReason: params.lastRestartReason,
-        lastRestartAt: params.lastRestartAt,
-      },
-      accountId: params.accountId,
-    });
-  } catch {
-    // SelfInfo is optional for messaging; keep the connection. Still update
-    // live ops so a reconnect without SelfInfo doesn't leave stale state.
+    await Promise.race([
+      readNodeState(handle, { ...params, handshakeTimeoutMs, selfInfoFetcher }),
+      dropped,
+    ]);
+    if (!handle.connected) {
+      throw new Error("MeshCore connection closed while reading the node state");
+    }
+  } catch (error) {
+    discardConnection();
     updateNodeStatusOps(
-      {
-        connectionState: "connected",
-        since: new Date(connectNow).toISOString(),
-        reconnectCount: params.reconnectCount ?? 0,
-        lastRestartReason: params.lastRestartReason,
-        lastRestartAt:
-          params.lastRestartAt !== undefined
-            ? new Date(params.lastRestartAt).toISOString()
-            : undefined,
-      },
+      { connectionState: "disconnected", since: new Date().toISOString() },
       params.accountId,
     );
-  }
-
-  // DeviceInfo must be explicitly requested.
-  try {
-    await connection.sendCommandDeviceQuery(1);
-    const deviceInfoRaw = await waitForEvent<Record<string, unknown>>(
-      connection,
-      Constants.ResponseCodes.DeviceInfo,
-      handshakeTimeoutMs,
-    );
-    handle.deviceInfo = normalizeDeviceInfo(deviceInfoRaw);
-  } catch {
-    // DeviceInfo is optional for messaging; keep the connection.
-  }
-
-  // Sync contacts.
-  try {
-    const contactsRaw = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
-      const contacts: Array<Record<string, unknown>> = [];
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error("timeout syncing contacts"));
-      }, 10_000);
-      const onContact = (contact: Record<string, unknown>) => {
-        contacts.push(contact);
-      };
-      const onEnd = () => {
-        clearTimeout(timeout);
-        cleanup();
-        resolve(contacts);
-      };
-      const cleanup = () => {
-        connection.off(Constants.ResponseCodes.Contact, onContact);
-        connection.off(Constants.ResponseCodes.EndOfContacts, onEnd);
-      };
-      connection.on(Constants.ResponseCodes.Contact, onContact);
-      connection.on(Constants.ResponseCodes.EndOfContacts, onEnd);
-      void connection.sendCommandGetContacts();
-    });
-    handle.contacts = contactsRaw.map(normalizeContact);
-  } catch {
-    // Contacts sync is best-effort.
-  }
-
-  // Sync channels.
-  try {
-    handle.channels = await queryAllChannels(connection);
-  } catch {
-    // Channel sync is best-effort.
-  }
-
-  // Query battery once at startup.
-  try {
-    const batteryRaw = await new Promise<Record<string, unknown>>((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error("timeout getting battery"));
-      }, 3_000);
-      const handler = (value: Record<string, unknown>) => {
-        clearTimeout(timeout);
-        cleanup();
-        resolve(value);
-      };
-      const cleanup = () => {
-        connection.off(Constants.ResponseCodes.BatteryVoltage, handler);
-      };
-      connection.on(Constants.ResponseCodes.BatteryVoltage, handler);
-      void connection.sendCommandGetBatteryVoltage();
-    });
-    handle.batteryMv = Number(batteryRaw.batteryMilliVolts ?? 0);
-    updateNodeStatusOps({ batteryMv: handle.batteryMv }, params.accountId);
-  } catch {
-    // Battery is optional.
+    throw error;
+  } finally {
+    rejectDropped = undefined;
   }
 
   return handle;

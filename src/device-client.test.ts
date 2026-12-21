@@ -459,6 +459,47 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
     }
   });
 
+  it("fails the connect at once when the connection drops during the handshake", async () => {
+    // An earlier connection left a node status with "connected".
+    await connectMeshcoreDevice({ accountId: "acct-drop", host: "127.0.0.1", port: 5000 });
+    expect(readNodeStatusSnapshot("acct-drop")?.connectionState).toBe("connected");
+    fakeMode.mode = "no-self-info";
+    const connecting = connectMeshcoreDevice({
+      accountId: "acct-drop",
+      host: "127.0.0.1",
+      port: 5000,
+      // Far longer than the test: only the drop can end the wait.
+      handshakeTimeoutMs: 60_000,
+    });
+    const outcome = connecting.then(
+      () => "connected",
+      (error: Error) => error.message,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const connection = fakeMode.lastConnection as EventEmitter & {
+      sendCommandDeviceQuery: () => Promise<void>;
+    };
+    const deviceQuery = vi.spyOn(connection, "sendCommandDeviceQuery");
+    connection.emit("disconnected");
+    expect(await outcome).toMatch(/dropped while reading the node state/);
+    expect(getMeshcoreDevice("acct-drop")).toBeUndefined();
+    expect(fakeMode.closeCalls.get(connection)).toBe(1);
+    expect(readNodeStatusSnapshot("acct-drop")?.connectionState).toBe("disconnected");
+    expect(deviceQuery).not.toHaveBeenCalled();
+  });
+
+  it("marks the handle as not connected when the connection drops later", async () => {
+    const handle = await connectMeshcoreDevice({
+      accountId: "acct-drop-later",
+      host: "127.0.0.1",
+      port: 5000,
+    });
+    expect(handle.connected).toBe(true);
+    handle.connection.emit("disconnected");
+    expect(handle.connected).toBe(false);
+    await disconnectMeshcoreDevice("acct-drop-later");
+  });
+
   it("skips advert position correction when advertLat/advertLon are unset", async () => {
     const handle = await connectMeshcoreDevice({
       accountId: "acct-no-advert-override",

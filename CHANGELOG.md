@@ -6,6 +6,14 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Fixed
+
+- One lost answer to the 5 second message poll stopped message intake for good, while adverts kept the link watchdog content. A poll that stays unanswered for 60 seconds now ends the connection, and OpenClaw reconnects. This also works with the link watchdog turned off.
+- A connection that drops while the plugin reads the node's settings and contacts now fails at once, so OpenClaw reconnects. Before, the channel was reported as connected until the link watchdog noticed.
+- A failed agent reply now reaches OpenClaw as a failure, as in openclaw-meshtastic. Before, it was only written to the log and the reply counted as delivered. Replies to the built-in commands such as !ping behave as before.
+
 ## 2026.12.12 - 2026-12-21
 
 Feature release, in step with openclaw-meshtastic 2026.12.12. The station map is now centred on the gateway's own position. If the gateway reports none, the map uses a centre the owner saved once, and without one it falls back to the middle of all contacts, says so, and the agent asks the owner for a centre. Only the bundled station map script and the operate skill change: the plugin itself runs exactly as 2026.12.11. The minimum OpenClaw version stays 2026.10.5.
