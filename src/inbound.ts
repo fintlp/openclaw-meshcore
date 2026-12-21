@@ -67,7 +67,7 @@ import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
 import { buildMeshcoreInboundContextParams } from "./inbound-context.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
-import { cleanMeshText } from "./mesh-text.js";
+import { cleanMeshName, cleanMeshText } from "./mesh-text.js";
 import { recordRecentDm } from "./recent-dm.js";
 import {
   buildPublicStatsReply,
@@ -309,7 +309,12 @@ export async function handleMeshcoreInbound(params: {
   // command parsing, the durability row and the agent. They can carry
   // instructions a model reads but a person never sees. Same cleaner as the
   // group log (port of openclaw-meshtastic); visible text and emoji stay.
-  const message: MeshcoreInboundMessage = { ...params.message, text: cleanMeshText(params.message.text ?? "") };
+  const message: MeshcoreInboundMessage = {
+    ...params.message,
+    text: cleanMeshText(params.message.text ?? ""),
+    // Also here: a row stored by an older release can still hold a raw name.
+    senderName: cleanMeshName(params.message.senderName ?? "") || undefined,
+  };
   const core = getMeshcoreRuntime();
   const pairing = createChannelPairingController({
     core,
@@ -716,7 +721,7 @@ export async function handleMeshcoreInbound(params: {
         const challenge = await pairing.issueChallenge({
           senderId: message.senderNodeId,
           senderIdLine,
-          meta: { name: cleanMeshText(message.senderName ?? "") || message.senderNodeId },
+          meta: { name: message.senderName ?? message.senderNodeId },
           buildReplyText: buildMeshcorePairingReplyText,
           sendPairingReply: async (text) => {
             await deliverMeshcoreReply({

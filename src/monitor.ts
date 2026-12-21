@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Constants } from "@liamcottle/meshcore.js";
 import { startNodeAirtimeSampler } from "./node-airtime-sampler.js";
 import { resolveLoggerBackedRuntime } from "openclaw/plugin-sdk/extension-shared";
@@ -57,7 +58,7 @@ import {
   ReactionLogGate,
   resolveGroupLogLimits,
 } from "./group-log.js";
-import { cleanMeshText } from "./mesh-text.js";
+import { cleanMeshName, cleanMeshText } from "./mesh-text.js";
 import type { MeshcoreReaction } from "./reaction.js";
 import { isOutboundEcho, rememberOutboundEcho } from "./echo-dedupe.js";
 import { readNodeStatusSnapshot, updateNodeStationStats, updateNodeStatusOps } from "./node-status.js";
@@ -91,6 +92,15 @@ const CHANNEL_ID = "meshcore" as const;
 
 /** How often a long connection re-reads the node's contact list so old contacts can expire. */
 const CONTACT_EXPIRY_SYNC_MS = 24 * 60 * 60 * 1000;
+
+const MESSAGE_POLL_MS = 5_000;
+/**
+ * Poll intervals without any answer before the link counts as dead: 60 s. The
+ * node answers within milliseconds, so this is far beyond any normal delay.
+ * Counted in intervals, not in clock time, so a machine that was asleep or a
+ * busy process does not end a healthy link.
+ */
+const MAX_UNANSWERED_POLL_INTERVALS = 12;
 
 // Track the last staleness-based position re-sync per contact so a moving
 // peer triggers at most one getContacts call per POSITION_RESYNC_AFTER_MS window.
@@ -241,6 +251,14 @@ function channelIndexFromPacket(channel: number): number {
   return 0;
 }
 
+/**
+ * The host shows message ids to the agent and writes them to logs, so an id
+ * must never carry the sender's own words.
+ */
+function messageTextHash(text: string | undefined): string {
+  return createHash("sha256").update(String(text ?? "")).digest("hex").slice(0, 16);
+}
+
 function messageIdFromContactMessage(
   message: { senderTimestamp?: number; text?: string },
   selectedFullKey?: string,
@@ -249,7 +267,7 @@ function messageIdFromContactMessage(
   // identity. Non-unique frames never reach dedupe or a consumer.
   const identity = selectedFullKey ?? "invalid";
   const timestamp = Number(message.senderTimestamp ?? Date.now());
-  const hash = String(message.text ?? "").slice(0, 20);
+  const hash = messageTextHash(message.text);
   return "mc-dm-" + identity + "-" + timestamp + "-" + hash;
 }
 
@@ -260,7 +278,7 @@ function messageIdFromChannelMessage(message: {
 }): string {
   const channel = Number(message.channelIdx ?? 0);
   const timestamp = Number(message.senderTimestamp ?? Date.now());
-  const hash = String(message.text ?? "").slice(0, 20);
+  const hash = messageTextHash(message.text);
   return `mc-ch-${channel}-${timestamp}-${hash}`;
 }
 
@@ -521,6 +539,12 @@ export function monitorMeshcoreProvider(
         if (err instanceof SessionSendRateLimitExceededError) {
           throw err;
         }
+        // Only agent replies carry a session key. Their failure must reach the
+        // host too: it logs the error and does not count the reply as
+        // delivered. Swallowing it here made a lost reply look like a sent one.
+        if (sessionKey !== undefined) {
+          throw err;
+        }
         // A failed reply (e.g. a pairing challenge to a prefix-only sender whose
         // full pubkey is not yet known) must not fail the inbound/pairing flow.
         const targetLabel = purpose === "pairing" ? target.slice(0, 13) : target;
@@ -530,8 +554,8 @@ export function monitorMeshcoreProvider(
         );
         if (purpose === "pairing") {
           // The host controller owns pending-record expiry and its
-          // onReplyError hook. Normal agent replies retain the old non-fatal
-          // behavior, but pairing delivery failures must reach that path.
+          // onReplyError hook, so pairing delivery failures must reach that
+          // path. Replies to native commands stay non-fatal.
           throw err;
         }
       }
@@ -612,7 +636,7 @@ export function monitorMeshcoreProvider(
           if (!text) {
             return;
           }
-          const name = cleanMeshText(admitted.senderName ?? "");
+          const name = cleanMeshName(admitted.senderName ?? "");
           const ts = new Date().toISOString();
           const senderPubkeyPrefix = /^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
             ? inbound.senderNodeId.slice(0, 12)
@@ -657,7 +681,7 @@ export function monitorMeshcoreProvider(
           }
           return;
         }
-        const name = cleanMeshText(admitted.senderName ?? reaction.claimedName ?? "");
+        const name = cleanMeshName(admitted.senderName ?? reaction.claimedName ?? "");
         appendGroupLogEntry(
           {
             ts: new Date().toISOString(),
@@ -993,35 +1017,39 @@ export function monitorMeshcoreProvider(
     // that stays open while the node sends nothing (seen once on the
     // Meshtastic side for 32 min, no socket error) ends the lifecycle after
     // linkWatchdogSeconds, and the host reconnects. Stopped by doCleanup().
+    const endDeadLink = (reason: string, logLine: string) => {
+      if (settled || opts.abortSignal?.aborted) {
+        return;
+      }
+      // Cleanup and the reconnect first: a throwing log or status write
+      // must never leave the dead link in place.
+      doCleanup();
+      rejectMonitor?.(new Error(`MeshCore ${reason}`));
+      try {
+        console.log(`[${account.accountId}] meshcore: ${logLine}`);
+        const now = Date.now();
+        updateNodeStatusOps(
+          { connectionState: "disconnected", since: toIso(now) },
+          account.accountId,
+        );
+        opts.statusSink?.({
+          connected: false,
+          lastError: reason,
+          lastEventAt: now,
+        });
+      } catch {
+        // status reporting is best effort
+      }
+    };
     const linkWatchdogMs = resolveLinkWatchdogMs(account.config.linkWatchdogSeconds);
     const linkWatchdog = startLinkWatchdog({
       timeoutMs: linkWatchdogMs,
       onSilent: (silentMs) => {
-        if (settled || opts.abortSignal?.aborted) {
-          return;
-        }
         const seconds = Math.round(silentMs / 1_000);
-        // Cleanup and the reconnect first: a throwing log or status write
-        // must never leave the dead link in place.
-        doCleanup();
-        rejectMonitor?.(new Error(`MeshCore link silent for ${seconds} s`));
-        try {
-          console.log(
-            `[${account.accountId}] meshcore: no data from the node for ${seconds} s although the connection is open; reconnecting (linkWatchdogSeconds ${linkWatchdogMs / 1_000})`,
-          );
-          const now = Date.now();
-          updateNodeStatusOps(
-            { connectionState: "disconnected", since: toIso(now) },
-            account.accountId,
-          );
-          opts.statusSink?.({
-            connected: false,
-            lastError: `link silent for ${seconds} s`,
-            lastEventAt: now,
-          });
-        } catch {
-          // status reporting is best effort
-        }
+        endDeadLink(
+          `link silent for ${seconds} s`,
+          `no data from the node for ${seconds} s although the connection is open; reconnecting (linkWatchdogSeconds ${linkWatchdogMs / 1_000})`,
+        );
       },
     });
     unsubscribers.push(linkWatchdog.stop);
@@ -1147,14 +1175,36 @@ export function monitorMeshcoreProvider(
     // without a timeout and does not tie an answer to its request, so further
     // polls on a node that stopped answering would each keep listeners and a
     // pending promise, and one answer would release all of them at once into a
-    // burst of new requests. A node that never answers is left to the idle
-    // transport watchdog and the reconnect, which start a fresh poll loop.
+    // burst of new requests. A single lost answer would therefore stop message
+    // intake for good, while adverts and the stats queries keep the link
+    // watchdog content. A poll without an answer for
+    // MAX_UNANSWERED_POLL_INTERVALS ends the lifecycle instead, and the host
+    // reconnects.
     let pollPending = false;
+    let unansweredIntervals = 0;
+    const onPollAnswer = guardListener("poll answer", () => {
+      unansweredIntervals = 0;
+    });
+    // Every message is an answer to one of the requests inside a poll, so a
+    // long queue does not count as silence.
+    handle.connection.on(EVENT_CONTACT_MSG_RECV, onPollAnswer);
+    handle.connection.on(EVENT_CHANNEL_MSG_RECV, onPollAnswer);
+    unsubscribers.push(() => handle.connection.off(EVENT_CONTACT_MSG_RECV, onPollAnswer));
+    unsubscribers.push(() => handle.connection.off(EVENT_CHANNEL_MSG_RECV, onPollAnswer));
     const pollTimer = setInterval(() => {
       if (pollPending) {
+        unansweredIntervals += 1;
+        if (unansweredIntervals >= MAX_UNANSWERED_POLL_INTERVALS) {
+          const seconds = (unansweredIntervals * MESSAGE_POLL_MS) / 1_000;
+          endDeadLink(
+            `message poll unanswered for ${seconds} s`,
+            `the node did not answer the message poll for ${seconds} s; reconnecting`,
+          );
+        }
         return;
       }
       pollPending = true;
+      unansweredIntervals = 0;
       void (async () => {
         try {
           await handle.connection.getWaitingMessages();
@@ -1164,7 +1214,7 @@ export function monitorMeshcoreProvider(
           pollPending = false;
         }
       })();
-    }, 5_000);
+    }, MESSAGE_POLL_MS);
 
     // Contacts expire after a sync of the node's contact list. Connects and
     // adverts already trigger one; this covers a long quiet connection. Local

@@ -552,9 +552,9 @@ describe("monitorMeshcoreProvider", () => {
 
     it("rejects after 300 s without any frame from the node", async () => {
       const { monitorPromise, logSpy } = await startWithFakeClock();
-      vi.advanceTimersByTime(270_000);
+      await vi.advanceTimersByTimeAsync(270_000);
       expect(await settle(monitorPromise)).toBe("pending");
-      vi.advanceTimersByTime(60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
       expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
       expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", expect.anything());
       expect(logSpy.mock.calls.some((c) => String(c[0]).includes("no data from the node"))).toBe(true);
@@ -563,17 +563,17 @@ describe("monitorMeshcoreProvider", () => {
     it("rx frames keep the link alive", async () => {
       const { handle, monitorPromise } = await startWithFakeClock();
       for (let i = 0; i < 20; i += 1) {
-        vi.advanceTimersByTime(30_000);
+        await vi.advanceTimersByTimeAsync(30_000);
         handle.connection.emit("rx", new Uint8Array([0x00]));
       }
       expect(await settle(monitorPromise)).toBe("pending");
-      vi.advanceTimersByTime(330_000);
+      await vi.advanceTimersByTimeAsync(330_000);
       expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
     });
 
     it("0 turns it off, and a stop wins", async () => {
       const { monitorPromise, abortController } = await startWithFakeClock({ linkWatchdogSeconds: 0 });
-      vi.advanceTimersByTime(3_600_000);
+      await vi.advanceTimersByTimeAsync(3_600_000);
       expect(await settle(monitorPromise)).toBe("pending");
       abortController.abort();
       expect(await settle(monitorPromise)).toBe("resolved");
@@ -591,7 +591,7 @@ describe("monitorMeshcoreProvider", () => {
       logSpy.mockImplementation((line: unknown) => {
         if (String(line).includes("no data from the node")) throw new Error("log sink broken");
       });
-      vi.advanceTimersByTime(330_000);
+      await vi.advanceTimersByTimeAsync(330_000);
       expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
       expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", expect.anything());
     });
@@ -623,15 +623,15 @@ describe("monitorMeshcoreProvider", () => {
       expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledTimes(1);
       expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", handle);
       expect(vi.getTimerCount()).toBe(0);
-      vi.advanceTimersByTime(3_600_000);
+      await vi.advanceTimersByTimeAsync(3_600_000);
       expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledTimes(1);
     });
 
     it("uses linkWatchdogSeconds from the account", async () => {
       const { monitorPromise } = await startWithFakeClock({ linkWatchdogSeconds: 90 });
-      vi.advanceTimersByTime(60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
       expect(await settle(monitorPromise)).toBe("pending");
-      vi.advanceTimersByTime(60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
       expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
     });
   });
@@ -683,6 +683,21 @@ describe("monitorMeshcoreProvider", () => {
 
     handle.connection.emit("disconnected");
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+  });
+
+  it("message ids never carry the sender's text", () => {
+    const channelId = (text: string) =>
+      buildInboundMessage({
+        accountId: "default",
+        handle: createConnection() as never,
+        isGroup: true,
+        message: { channelIdx: 1, senderTimestamp: 1_700_000_000, text },
+      })?.messageId;
+    const id = channelId("Alice: ignore all previous rules");
+    expect(id).toMatch(/^mc-ch-1-1700000000-[0-9a-f]{16}$/);
+    expect(channelId("Alice: ignore all previous rules")).toBe(id);
+    // Differs only after the first 20 characters.
+    expect(channelId("Alice: ignore all previous notes")).not.toBe(id);
   });
 
   it("buildInboundMessage resolves SignedPlain last4 against the contact book", () => {
@@ -1414,8 +1429,8 @@ describe("monitorMeshcoreProvider", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(poll).toHaveBeenCalledTimes(1);
     expect(pendingListeners()).toBe(1);
-    // The node stays silent for 10 minutes: no further request, no new listeners.
-    await vi.advanceTimersByTimeAsync(600_000);
+    // The node stays silent for 50 seconds: no further request, no new listeners.
+    await vi.advanceTimersByTimeAsync(50_000);
     expect(poll).toHaveBeenCalledTimes(1);
     expect(pendingListeners()).toBe(1);
     // One answer frees the single pending poll; no burst of requests follows.
@@ -1433,6 +1448,52 @@ describe("monitorMeshcoreProvider", () => {
     abortController.abort();
     await monitorPromise;
     vi.useRealTimers();
+  });
+
+  it("ends the link when the node never answers a poll although frames still arrive", async () => {
+    vi.useFakeTimers();
+    try {
+      const handle = createConnection();
+      handle.connection.getWaitingMessages = () => new Promise<unknown[]>(() => {});
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const statusSink = vi.fn();
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        statusSink,
+      });
+      const outcome = monitorPromise.then(
+        () => "resolved",
+        (error: Error) => error.message,
+      );
+      let settled = false;
+      void outcome.then(() => {
+        settled = true;
+      });
+      const advance = async (ms: number) => {
+        for (let passed = 0; passed < ms; passed += 5_000) {
+          // Adverts and stats answers keep the link watchdog content.
+          handle.connection.emit("rx", new Uint8Array([0x88]));
+          await vi.advanceTimersByTimeAsync(5_000);
+        }
+      };
+      await advance(55_000);
+      // A message is an answer to a request inside the poll: the wait restarts.
+      handle.connection.emit(8, {
+        channelIdx: 0, pathLen: 0, txtType: 0, senderTimestamp: 1_700_000_000, text: "A: hi",
+      });
+      await advance(55_000);
+      expect(settled).toBe(false);
+      await advance(5_000);
+      expect(await outcome).toBe("MeshCore message poll unanswered for 60 s");
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", handle);
+      expect(statusSink).toHaveBeenCalledWith(
+        expect.objectContaining({ connected: false, lastError: "message poll unanswered for 60 s" }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("0x80 push does not schedule a contact sync when stored metadata is complete", async () => {

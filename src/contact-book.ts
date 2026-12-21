@@ -6,6 +6,7 @@ import {
   MESHCORE_PUBKEY_LENGTH,
   MESHCORE_PUBKEY_PREFIX_LENGTH,
 } from "./protocol.js";
+import { cleanMeshName } from "./mesh-text.js";
 import { pluginStateDir } from "./state-dir.js";
 
 /**
@@ -188,7 +189,7 @@ function migrateV1Row(row: { publicKeyHex?: string; name?: string }): ContactBoo
     // direct, until a contact sync confirms it.
     outPathLen: -1,
     outPath: new Uint8Array(64),
-    advName: typeof row.name === "string" ? row.name : "",
+    advName: typeof row.name === "string" ? cleanMeshName(row.name) : "",
     lastAdvert: 0,
     advLat: 0,
     advLon: 0,
@@ -246,7 +247,7 @@ function rowToEntry(row: PersistedContactV2): ContactBookEntry | undefined {
       // unknown (-1), not direct (0).
       outPathLen: Number(row.outPathLen ?? -1),
       outPath: parseOutPathHex(row.outPathHex),
-      advName: String(row.advName ?? ""),
+      advName: cleanMeshName(String(row.advName ?? "")),
       lastAdvert,
       advLat: Number(row.advLat ?? 0),
       advLon: Number(row.advLon ?? 0),
@@ -603,10 +604,7 @@ export function rememberContact(
       : entry.outPath
         ? normalizeOutPath(entry.outPath)
         : existing?.outPath ?? new Uint8Array(64),
-    advName:
-      entry.advName !== undefined && entry.advName !== ""
-        ? entry.advName
-        : existing?.advName ?? "",
+    advName: cleanMeshName(entry.advName ?? "") || (existing?.advName ?? ""),
     lastAdvert: stale
       ? existing!.lastAdvert
       : (entry.lastAdvert ?? existing?.lastAdvert ?? 0),
