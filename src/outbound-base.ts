@@ -15,7 +15,10 @@ import { MESHCORE_WIRE_CHUNK_LIMIT } from "./send.js";
  * silently widen live-reply coalescing from 127 to the host default (~1200).
  */
 export const meshcoreOutboundBaseAdapter = {
-  deliveryMode: "direct" as const,
+  // The CLI hands `openclaw message send` to the running gateway. With "direct"
+  // the CLI process opens its own connection to the node, and a node serves one
+  // client, so the gateway would lose its link.
+  deliveryMode: "gateway" as const,
   // Host must not pre-chunk; plugin self-chunks so [n/N] numbering reaches
   // the wire as one contiguous sequence.
   chunker: null,

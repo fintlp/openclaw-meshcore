@@ -32,6 +32,7 @@ jobs:
       - run: npm run build
       - run: npm run sdk-deprecations
       - run: npm run licenses
+      - run: npm run cli-smoke
 
   test-node26:
     runs-on: ubuntu-latest
@@ -60,9 +61,11 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - run: npm run build
       - run: npm install --no-save --no-audit --no-fund openclaw@2026.10.5
       - run: test "$(node -p "require('./node_modules/openclaw/package.json').version")" = "2026.10.5"
       - run: npm test
+      - run: npm run cli-smoke
 
   # Run against the newest OpenClaw stable and beta from npm. The scan fails
   # when the plugin uses an SDK member with a fixed removal date, which gives
@@ -82,11 +85,13 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - run: npm run build
       - run: npm install --no-save --no-audit --no-fund openclaw@${{ matrix.host }}
       - run: node -p "'OpenClaw host ' + require('./node_modules/openclaw/package.json').version"
       - run: npm run typecheck
       - run: npm test
       - run: npm run sdk-deprecations
+      - run: npm run cli-smoke
 
   # Both mesh plugins keep copies of the same code. This job compares them, so
   # a fix here is not forgotten there. It is not a required check: while a pair

@@ -55,6 +55,7 @@ that is exactly what happened to our first attempt.
 
 ```bash
 npm run build                       # fresh dist/ (prepack also does this)
+npm run cli-smoke                   # load the build through the real OpenClaw command line
 clawhub package validate .          # inspector: expect PASS with 0 warnings (see the timeout note below)
 clawhub package publish . --dry-run # shows exact payload + source commit; nothing is published
 # changelog: the versions page reads --changelog text (NO retroactive edit exists —
