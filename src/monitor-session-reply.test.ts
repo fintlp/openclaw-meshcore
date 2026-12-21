@@ -140,6 +140,40 @@ describe("MeshCore production monitor producing-session replies", () => {
     await expect(monitor).resolves.toEqual({ stop: expect.any(Function) });
   });
 
+  it("passes a failed agent reply on to the host instead of swallowing it", async () => {
+    const device = handle();
+    resolveAccountMock.mockReturnValue({
+      ...account(),
+      config: { ...account().config, sessionSendRateLimit: { maxSends: 5, maxBytes: 1_000 } },
+    });
+    device.connection.sendTextMessage
+      .mockResolvedValueOnce({ expectedAckCrc: 1 })
+      .mockRejectedValueOnce(new Error("contact unknown to the node"));
+    connectMock.mockResolvedValue(device);
+    const abort = new AbortController();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const statusPatches: Array<Record<string, unknown>> = [];
+    const monitor = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: { log: vi.fn(), error: vi.fn() } as never,
+      abortSignal: abort.signal,
+      statusSink: (patch) => statusPatches.push(patch),
+    });
+    await vi.waitFor(() => expect(device.connection.listenerCount(7)).toBeGreaterThan(0), { timeout: 5_000 });
+    device.connection.emit(7, {
+      pubKeyPrefix: PUBLIC_KEY.slice(0, 6), pathLen: 0, txtType: 0,
+      senderTimestamp: 1_700_000_001, text: "hello",
+    });
+    await vi.waitFor(() => expect(hostOnErrorMock).toHaveBeenCalledTimes(1), { timeout: 5_000 });
+    expect(String(hostOnErrorMock.mock.calls[0]![0])).toContain("contact unknown to the node");
+    expect(statusPatches.filter((patch) => patch.lastOutboundAt !== undefined)).toHaveLength(1);
+    // The host's onError logs it; no second line with the target here.
+    expect(error).not.toHaveBeenCalled();
+    abort.abort();
+    await monitor;
+  });
+
   it("logs the connected line with console.log so it reaches gateway.log", async () => {
     const device = handle();
     connectMock.mockResolvedValue(device);

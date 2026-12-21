@@ -19,7 +19,7 @@ import {
 } from "openclaw/plugin-sdk/reply-payload";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
 import { enqueueSystemEvent } from "openclaw/plugin-sdk/system-event-runtime";
-import { formatMeshcoreReactionNote, parseMeshcoreReaction } from "./reaction.js";
+import { formatMeshcoreReactionNote, parseMeshcoreReaction, type MeshcoreReaction } from "./reaction.js";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import {
   GROUP_POLICY_BLOCKED_LABEL,
@@ -36,6 +36,7 @@ import {
 import { resolveMeshcoreEffectiveGroupMatch } from "./policy.js";
 import {
   isBlockedNativeCommand,
+  parseNativeCommand,
   resolveMeshcoreCommandAuthorized,
   resolveMeshcoreCommandDecision,
   resolveMeshcoreHostCommandFacts,
@@ -52,7 +53,7 @@ import {
 } from "./inbound-durability.js";
 import { getMeshcoreRuntime } from "./runtime.js";
 import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
-import { validateDmApprovalEntries } from "./dm-identity.js";
+import { validateDmApprovalEntries, validatedUniqueFullKey } from "./dm-identity.js";
 import {
   classifyMeshcoreAdmissionDrop,
   decideMeshcoreDmAdmission,
@@ -63,8 +64,16 @@ import {
 } from "./inbound-decisions.js";
 import { packetsThatFit } from "./airtime-budget.js";
 import { resolveMeshcoreDisableBlockStreaming } from "./block-streaming.js";
+import { buildMeshcoreInboundContextParams } from "./inbound-context.js";
 import { effectiveSendRateLimitConfig, fullChunkBytes, fullPacketMs, resolveAccountAirtime } from "./airtime-limits.js";
 import { runPairingChallenge } from "./pairing-budget.js";
+import { cleanMeshName, cleanMeshText } from "./mesh-text.js";
+import { recordRecentDm } from "./recent-dm.js";
+import {
+  buildPublicStatsReply,
+  isPublicStatsRequest,
+  reservePublicStatsReply,
+} from "./public-stats.js";
 import {
   buildMeshcorePairingReplyText,
   countMeshcorePairingReplyPackets,
@@ -280,6 +289,11 @@ export async function handleMeshcoreInbound(params: {
   statusSink?: (patch: { lastInboundAt?: number; lastOutboundAt?: number }) => void;
   /** If provided for group messages, called after admission succeeds and then normal session dispatch is skipped. */
   onAdmittedGroup?: (message: MeshcoreInboundMessage) => void | Promise<void>;
+  /** Digest mode: receives admitted channel reactions, which never go to onAdmittedGroup. */
+  onAdmittedGroupReaction?: (
+    message: MeshcoreInboundMessage,
+    reaction: MeshcoreReaction,
+  ) => void | Promise<void>;
   /** Inbound durability store (#48). When present, session-bound frames are logged before dispatch and the cursor advances after the host accepts the turn. */
   durability?: DurabilityStore | null;
   /** Set when dispatching from the startup replay path: skips intake logging and binds dispatch marks to the stored event id. */
@@ -289,7 +303,18 @@ export async function handleMeshcoreInbound(params: {
   /** Abort replay finalization when the monitor disconnects, aborts, or times out. */
   abortSignal?: AbortSignal;
 }): Promise<void> {
-  const { message, account, config, runtime } = params;
+  const { account, config, runtime } = params;
+  // Hidden characters (Unicode tag characters, bidi controls, zero-width
+  // characters) are removed before anything reads the text: reaction and
+  // command parsing, the durability row and the agent. They can carry
+  // instructions a model reads but a person never sees. Same cleaner as the
+  // group log (port of openclaw-meshtastic); visible text and emoji stay.
+  const message: MeshcoreInboundMessage = {
+    ...params.message,
+    text: cleanMeshText(params.message.text ?? ""),
+    // Also here: a row stored by an older release can still hold a raw name.
+    senderName: cleanMeshName(params.message.senderName ?? "") || undefined,
+  };
   const core = getMeshcoreRuntime();
   const pairing = createChannelPairingController({
     core,
@@ -476,6 +501,63 @@ export async function handleMeshcoreInbound(params: {
     return;
   }
 
+  // Opt-in public station stats (publicStats, default off): a DM "!stats"
+  // gets one short line from the plugin. No agent turn, no pairing
+  // challenge, no durable row. Needs a validated unique full key, and the DM
+  // policy must not drop the sender (pairing and open answer; allowlist and
+  // disabled stay silent for unknown senders).
+  if (
+    account.config.publicStats === true &&
+    account.config.commandRepliesEnabled !== false &&
+    isPublicStatsRequest(rawBody, message.isGroup)
+  ) {
+    if (params.replayOf !== undefined) {
+      // A stats request is never re-aired after a restart.
+      params.durability?.markDispatched(account.accountId, params.replayOf);
+      return;
+    }
+    const admission = access.ingress.admission;
+    const fullKey = validatedUniqueFullKey(message.dmIdentity ?? { status: "invalid" });
+    if (fullKey && (admission === "dispatch" || admission === "pairing-required")) {
+      const reservation = reservePublicStatsReply({
+        accountId: account.accountId,
+        senderNodeId: message.senderNodeId,
+      });
+      if (!reservation.ok) {
+        logInboundSecurity({
+          runtime,
+          accountId: account.accountId,
+          reason: "public-stats-" + reservation.reason,
+          detail: "fingerprint=" + fingerprintNodeId(message.senderNodeId),
+        });
+        return;
+      }
+      try {
+        await deliverMeshcoreReply({
+          payload: { text: buildPublicStatsReply(account.accountId) },
+          cfg: config,
+          target: message.senderNodeId,
+          accountId: account.accountId,
+          sendReply: params.sendReply,
+          statusSink: params.statusSink,
+        });
+        runtime.log?.(
+          "meshcore: public stats reply account=" + account.accountId +
+            " fingerprint=" + fingerprintNodeId(message.senderNodeId) + " (no agent turn)",
+        );
+      } catch (err) {
+        reservation.release();
+        runtime.log?.(
+          "meshcore: public stats reply not sent account=" + account.accountId +
+            " fingerprint=" + fingerprintNodeId(message.senderNodeId) + ": " + String(err),
+        );
+      }
+      return;
+    }
+    // Not eligible: fall through, so the frame is handled exactly as it
+    // would be without the feature (dropped, paired chat, or pairing).
+  }
+
   // A recognized native command is terminal when blocked. It never becomes a
   // pairing request, durable row, radio reply, or model turn.
   if (isBlockedNativeCommand({ nativeCommand, commandDecision, access })) {
@@ -485,8 +567,8 @@ export async function handleMeshcoreInbound(params: {
   // Emoji reactions (#136, port of openclaw-meshtastic #95): companion apps send
   // them as text in a fixed format. A reaction never starts a turn, never
   // replies and never triggers a pairing challenge. An admitted DM reaction
-  // becomes a system event on the routed session; group reactions are
-  // dropped, since the agent never posts to MeshCore groups.
+  // becomes a system event on the routed session; group reactions never do,
+  // since the agent never posts to MeshCore groups.
   const reaction = parseMeshcoreReaction(rawBody, message.isGroup);
   if (reaction) {
     if (params.replayOf !== undefined) {
@@ -501,7 +583,13 @@ export async function handleMeshcoreInbound(params: {
       return;
     }
     if (message.isGroup) {
-      runtime.log?.(`meshcore: drop group reaction on ${message.target} (not a turn)`);
+      // Never an agent turn or a session event. In digest mode the hook may
+      // write it to the group log (groupLog.reactions).
+      if (params.onAdmittedGroupReaction) {
+        await params.onAdmittedGroupReaction(message, reaction);
+      } else {
+        runtime.log?.(`meshcore: drop group reaction on ${message.target} (not a turn)`);
+      }
       return;
     }
     const reactionRoute = resolveAgentRoute({
@@ -579,6 +667,11 @@ export async function handleMeshcoreInbound(params: {
       message,
       rawBody,
     });
+    // B-49: a native command re-sent while the store is unavailable must not
+    // run (and transmit) again either.
+    if (parseNativeCommand(rawBody)) {
+      recordRecentDm({ accountId: account.accountId, dedupeKey, senderNodeId: message.senderNodeId });
+    }
     const handled = await runMeshcoreNativeCommand({
       rawBody,
       account,
@@ -728,7 +821,9 @@ export async function handleMeshcoreInbound(params: {
           "meshcore: drop inbound turn (" + budgetDecision.scope + " budget) account=" + account.accountId +
             " fingerprint=" + fingerprintNodeId(message.senderNodeId) +
             " retryAfterMs=" + budgetDecision.retryAfterMs +
-            " (further drops for this sender are not logged in this window)",
+            (budgetDecision.scope === "account"
+              ? " (further account budget drops are not logged in this window)"
+              : " (further drops for this sender are not logged in this window)"),
         );
       }
       return;
@@ -787,6 +882,12 @@ export async function handleMeshcoreInbound(params: {
   }
   const durabilityEventId = claim.durabilityEventId;
 
+  // B-49: remember frames that reach dispatch (DMs and groups), for the
+  // replay check's fallback while the durability store is unavailable (see
+  // recent-dm.ts). Recorded before dispatch on purpose: while degraded, a
+  // retry after a failed dispatch is dropped rather than run twice.
+  recordRecentDm({ accountId: account.accountId, dedupeKey, senderNodeId: message.senderNodeId });
+
   const { releaseIfAborted, onFinalize, releaseOnError } = createDispatchDurability({
     store,
     durabilityEventId,
@@ -801,7 +902,7 @@ export async function handleMeshcoreInbound(params: {
 
   try {
   const fromLabel = message.isGroup ? message.target : message.senderNodeId;
-  const { storePath, envelopeOptions, previousTimestamp } =
+  const { envelopeOptions, previousTimestamp } =
     await resolveInboundSessionEnvelopeContextAsync({
       cfg: config as OpenClawConfig,
       agentId: route.agentId,
@@ -822,57 +923,44 @@ export async function handleMeshcoreInbound(params: {
 
   const groupSystemPrompt = groupMatch.groupConfig?.systemPrompt?.trim() || undefined;
 
-  const ctxPayload = core.channel.reply.finalizeInboundContext({
-    Body: body,
-    RawBody: rawBody,
-    CommandBody: rawBody,
-    From: message.isGroup
-      ? `meshcore:channel:${message.target}`
-      : `meshcore:${message.senderNodeId}`,
-    To: `meshcore:${peerId}`,
-    SessionKey: route.sessionKey,
-    AccountId: account.accountId,
-    ChatType: message.isGroup ? "group" : "direct",
-    ConversationLabel: fromLabel,
-    SenderName: message.senderName ?? message.senderNodeId,
-    SenderId: message.senderNodeId,
-    GroupSubject: message.isGroup ? message.target : undefined,
-    GroupSystemPrompt: message.isGroup ? groupSystemPrompt : undefined,
-    Provider: CHANNEL_ID,
-    Surface: CHANNEL_ID,
-    WasMentioned: message.isGroup ? wasMentioned : undefined,
-    MessageSid: message.messageId,
-    Timestamp: message.timestamp,
-    OriginatingChannel: CHANNEL_ID,
-    OriginatingTo: `meshcore:${peerId}`,
-    CommandAuthorized: commandAuthorized,
-    CommandInterpretationSuppressed:
-      message.isGroup || commandDecision.commandInterpretationSuppressed ? true : undefined,
-    ReplyToId: message.replyToId,
-    ChannelStructuredContext: [
-      {
-        label: "MeshCore Message Security",
-        source: "meshcore",
-        type: "mesh_security",
-        payload: message.meshSecurity,
-      },
-      ...(params.replayOf !== undefined
-        ? [
-            {
-              label: "MeshCore Replay",
-              source: "meshcore",
-              type: "mesh_replay",
-              payload: {
-                replayed: true,
-                receivedAt: params.replayReceivedAt ?? message.timestamp,
-                senderTs: message.timestamp,
-                replayedAt: Date.now(),
+  const ctxPayload = await core.channel.inbound.buildContext(
+    buildMeshcoreInboundContextParams({
+      message,
+      accountId: account.accountId,
+      agentId: route.agentId,
+      sessionKey: route.sessionKey,
+      peerId,
+      body,
+      rawBody,
+      wasMentioned,
+      commandAuthorized,
+      commandInterpretationSuppressed: commandDecision.commandInterpretationSuppressed === true,
+      groupSystemPrompt,
+      channelStructuredContext: [
+        {
+          label: "MeshCore Message Security",
+          source: "meshcore",
+          type: "mesh_security",
+          payload: message.meshSecurity,
+        },
+        ...(params.replayOf !== undefined
+          ? [
+              {
+                label: "MeshCore Replay",
+                source: "meshcore",
+                type: "mesh_replay",
+                payload: {
+                  replayed: true,
+                  receivedAt: params.replayReceivedAt ?? message.timestamp,
+                  senderTs: message.timestamp,
+                  replayedAt: Date.now(),
+                },
               },
-            },
-          ]
-        : []),
-    ],
-  });
+            ]
+          : []),
+      ],
+    }),
+  );
 
   // Envelope setup awaits above can outlive the monitor. Re-check at the
   // last possible point so an aborted replay never starts a new host turn.
@@ -896,16 +984,13 @@ export async function handleMeshcoreInbound(params: {
         kind: "message" as const,
       }),
       resolveTurn: () => ({
+        // Routed turn plan: the host resolves the session store, records the
+        // inbound session and dispatches the reply itself.
         cfg: config as OpenClawConfig,
         channel: CHANNEL_ID,
         accountId: account.accountId,
-        agentId: route.agentId,
-        routeSessionKey: route.sessionKey,
-        storePath,
+        route: { agentId: route.agentId, sessionKey: route.sessionKey },
         ctxPayload,
-        recordInboundSession: core.channel.session.recordInboundSession,
-        dispatchReplyWithBufferedBlockDispatcher:
-          core.channel.reply.dispatchReplyWithBufferedBlockDispatcher,
         delivery: {
           deliver: async (payload: OutboundReplyPayload) => {
             await deliverMeshcoreReply({

@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   appendGroupLogEntry,
+  clearGroupLogFile,
+  describeGroupLogFile,
+  listGroupLogPaths,
   DEFAULT_GROUP_LOG_MAX_BYTES,
   DEFAULT_GROUP_LOG_RETENTION_HOURS,
   GROUP_LOG_PRUNE_INTERVAL_MS,
@@ -90,6 +93,33 @@ describe("group digest log", () => {
     expect(texts[0]).not.toMatch(/^msg 0 /);
   });
 
+  it("does not rewrite a full log for every further message", () => {
+    const limits = { retentionHours: 72, maxBytes: 100_000 };
+    let rewrites = 0;
+    let inode: number | undefined;
+    for (let i = 0; i < 2_000; i++) {
+      appendGroupLogEntry(entry(`msg ${i} ${"x".repeat(60)}`), undefined, limits, NOW);
+      const now = statSync(groupLogPath);
+      // A prune pass replaces the file (temp file plus rename), an append does not.
+      if (inode !== undefined && now.ino !== inode) rewrites += 1;
+      inode = now.ino;
+      expect(now.size).toBeLessThanOrEqual(limits.maxBytes);
+    }
+    expect(rewrites).toBeGreaterThan(5);
+    expect(rewrites).toBeLessThan(50);
+    expect(readGroupLogEntries().at(-1)?.text).toMatch(/^msg 1999 /);
+  });
+
+  it("leaves a log under the cap untrimmed on a routine prune", () => {
+    const line = JSON.stringify(entry("x".repeat(60)));
+    const count = 20;
+    writeFileSync(groupLogPath, `${line}\n`.repeat(count));
+    const size = statSync(groupLogPath).size;
+    // 95% full: above the prune target, below the cap.
+    pruneGroupLog(undefined, { retentionHours: 72, maxBytes: Math.ceil(size / 0.95) }, NOW);
+    expect(readGroupLogEntries()).toHaveLength(count);
+  });
+
   it("appends between prune passes and prunes again after the interval", () => {
     appendGroupLogEntry(entry("first"), undefined, undefined, NOW);
     // An entry that is already stale, written between passes, stays until the next pass.
@@ -131,5 +161,46 @@ describe("group digest log", () => {
 
   it("returns an empty array when no log exists", () => {
     expect(readGroupLogEntries()).toEqual([]);
+  });
+});
+
+describe("group log clearing (owner command)", () => {
+  let path: string;
+  beforeEach(() => {
+    path = join(mkdtempSync(join(tmpdir(), "meshcore-group-clear-")), "group-log.jsonl");
+    setGroupLogPathForTests(path);
+  });
+  afterEach(() => {
+    resetGroupLogStateForTests();
+  });
+
+  it("removes entries up to and including the given time and keeps newer ones", () => {
+    appendGroupLogEntry(entry("one", NOW - 2 * HOUR), undefined, undefined, NOW);
+    appendGroupLogEntry(entry("two", NOW - HOUR), undefined, undefined, NOW);
+    appendGroupLogEntry(entry("three", NOW), undefined, undefined, NOW);
+    expect(clearGroupLogFile(path, NOW - HOUR)).toEqual({ removed: 2, kept: 1 });
+    expect(readGroupLogEntries().map((e) => e.text)).toEqual(["three"]);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("removes everything without a time and deletes the file", () => {
+    appendGroupLogEntry(entry("one"), undefined, undefined, NOW);
+    writeFileSync(path, `${readFileSync(path, "utf8")}{broken\n`);
+    expect(clearGroupLogFile(path)).toEqual({ removed: 2, kept: 0 });
+    expect(readdirSync(dirname(path))).toEqual([]);
+    expect(clearGroupLogFile(path)).toEqual({ removed: 0, kept: 0 });
+  });
+
+  it("describes count and time range, and lists the test log", () => {
+    expect(listGroupLogPaths()).toEqual([]);
+    appendGroupLogEntry(entry("one", NOW - HOUR), undefined, undefined, NOW);
+    appendGroupLogEntry(entry("two", NOW), undefined, undefined, NOW);
+    expect(describeGroupLogFile(path)).toEqual({
+      entries: 2,
+      reactions: 0,
+      oldest: new Date(NOW - HOUR).toISOString(),
+      newest: new Date(NOW).toISOString(),
+    });
+    expect(listGroupLogPaths()).toEqual([path]);
   });
 });

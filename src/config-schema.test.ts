@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import Ajv from "ajv";
 import { buildManifest } from "../scripts/manifest-builder.js";
+import { materializeWithHostValidator } from "../tests/host-plugin-schema-validator.js";
 import { meshcorePlugin } from "./channel.js";
-import { MeshcoreAccountSchema, MeshcoreConfigSchema } from "./config-schema.js";
+import { MeshcoreAccountSchema, MeshcoreChannelConfigSchema, MeshcoreConfigSchema } from "./config-schema.js";
 import { meshcoreChannelConfigUiHints } from "./config-ui-hints.js";
 import type { CoreConfig } from "./types.js";
 
@@ -57,6 +58,12 @@ const expectedNewConfig = {
     default: 500,
     type: "integer",
     minimum: 0,
+  },
+  contactBookExpiryDays: {
+    default: 30,
+    type: "integer",
+    minimum: 0,
+    maximum: 3650,
   },
 } as const;
 
@@ -317,6 +324,7 @@ function checkNewConfigDrift(manifest: Record<string, unknown>): string[] {
         chunkNumbering: zodParsed.data.chunkNumbering,
         commandRepliesEnabled: zodParsed.data.commandRepliesEnabled,
         contactBookMaxEntries: zodParsed.data.contactBookMaxEntries,
+        contactBookExpiryDays: zodParsed.data.contactBookExpiryDays,
       }
     : undefined;
   if (!zodDefaults) {
@@ -852,6 +860,34 @@ describe("meshcore config schema", () => {
     );
     const generated = buildManifest(committed, packageJson, canonicalSchema, meshcoreChannelConfigUiHints);
     expect(generated).toEqual(committed);
+  });
+
+  // The host validates the config against the JSON schema in the manifest, not
+  // against the zod schema. A setting that exists only in zod makes the host
+  // refuse the whole config, so the gateway does not start.
+  it("manifest schema knows every setting of the zod schema, and no others", () => {
+    type Node = { properties?: Record<string, Node>; additionalProperties?: unknown };
+    const paths = (node: Node, prefix = ""): string[] =>
+      Object.entries(node.properties ?? {}).flatMap(([key, child]) => [
+        `${prefix}${key}`,
+        ...paths(child, `${prefix}${key}.`),
+        ...(child.additionalProperties && typeof child.additionalProperties === "object"
+          ? paths(child.additionalProperties as Node, `${prefix}${key}.*.`)
+          : []),
+      ]);
+    const manifest = JSON.parse(fs.readFileSync("./openclaw.plugin.json", "utf8"));
+    const fromManifest = paths(manifest.channelConfigs.meshcore.schema as Node);
+    const fromZod = paths(MeshcoreChannelConfigSchema.schema as Node);
+    expect(fromZod).toContain("accounts.*.groupLog.reactions");
+    expect(fromManifest.sort()).toEqual(fromZod.sort());
+  });
+
+  it("the host validator accepts groupLog.reactions and reportFooter at both levels", async () => {
+    const manifest = JSON.parse(fs.readFileSync("./openclaw.plugin.json", "utf8"));
+    const settings = { groupLog: { reactions: true }, reportFooter: false };
+    const config = { host: "192.0.2.10", ...settings, accounts: { ops: { host: "192.0.2.11", ...settings } } };
+    const result = await materializeWithHostValidator(manifest.channelConfigs.meshcore.schema, config);
+    expect(result).toMatchObject(config);
   });
 
   // Regression: importing the drift-guard builder must not rewrite the

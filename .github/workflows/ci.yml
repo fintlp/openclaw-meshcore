@@ -4,13 +4,25 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  # Weekly run so a new OpenClaw stable or beta that breaks the plugin, or
+  # dates the removal of an SDK member it uses, shows up without a PR.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+# Read-only token for every job: CI only builds and tests.
+permissions:
+  contents: read
 
 jobs:
+  # Node 24 and 26 are the two runtime lines OpenClaw supports
+  # (engines: >=24.16 <25 || >=26.1). "test" (Node 24) is the required check
+  # on main; test-node26 runs the same steps on Node 26.
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -18,6 +30,22 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run sdk-deprecations
+      - run: npm run licenses
+
+  test-node26:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run sdk-deprecations
 
   # The plugin builds against a current OpenClaw (devDependency) but supports
   # hosts down to the floor in peerDependencies. Run the test suite against
@@ -26,8 +54,8 @@ jobs:
   test-floor-host:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -35,3 +63,53 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund openclaw@2026.10.5
       - run: test "$(node -p "require('./node_modules/openclaw/package.json').version")" = "2026.10.5"
       - run: npm test
+
+  # Run against the newest OpenClaw stable and beta from npm. The scan fails
+  # when the plugin uses an SDK member with a fixed removal date, which gives
+  # notice well before the host release that removes it. Beta results are
+  # advisory and never block a merge.
+  test-latest-host:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [latest, beta]
+    continue-on-error: ${{ matrix.host == 'beta' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --no-audit --no-fund openclaw@${{ matrix.host }}
+      - run: node -p "'OpenClaw host ' + require('./node_modules/openclaw/package.json').version"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run sdk-deprecations
+
+  # Both mesh plugins keep copies of the same code. This job compares them, so
+  # a fix here is not forgotten there. It is not a required check: while a pair
+  # of pull requests is only half merged, a difference is expected. For such a
+  # pair use the same branch name in both repositories, then the two branches
+  # are compared with each other.
+  shared-code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Get the other plugin
+        env:
+          OTHER: https://github.com/fintlp/openclaw-meshtastic.git
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --quiet --depth 1 "$OTHER" "$RUNNER_TEMP/other"
+          if git -C "$RUNNER_TEMP/other" fetch --quiet --depth 1 origin "refs/heads/$BRANCH"; then
+            git -C "$RUNNER_TEMP/other" checkout --quiet FETCH_HEAD
+          fi
+          git -C "$RUNNER_TEMP/other" log -1 --format='comparing with %h %s'
+      - run: node scripts/shared-code-check.mjs "$RUNNER_TEMP/other"

@@ -8,6 +8,8 @@ The maintenance policy behind this matrix (tracked SDK surface, deprecation resp
 
 | OpenClaw | Plugin | Status |
 |---|---|---|
+| 2026.12.16 | 2026.12.10 | ✅ verified (2026-12-20: 1214/1214 tests, typecheck, dist build; a real gateway with simulated nodes: update from 2026.12.9, DM round trip, restart without a replay, group log, report, map, security audit; no live-radio verification) |
+| 2026.10.5 | 2026.12.10 | ✅ verified (2026-12-20: 1214/1214 tests, dist build; the same gateway test with a fresh install; no live-radio verification) |
 | 2026.12.3 | 2026.12.3 | 🟡 running on the production host since 2026-12-07: registered, `openclaw doctor --fix` exits 0, `openclaw channels status --probe` no longer drops the live link; live DM round-trip still pending |
 | 2026.10.5 | 2026.12.3 | ✅ verified (2026-12-07: 914/914 tests, typecheck, dist build on the floor host; no live-radio verification) |
 | 2026.12.3 | 2026.12.1 | 🟡 installed on the production host (2026-12-06): registered, `openclaw doctor --fix` exits 0; live DM round-trip still pending |
@@ -24,6 +26,7 @@ Floor: OpenClaw ≥ 2026.10.5 (`peerDependencies`, `compat.pluginApi`, `install.
 |---|---|---|---|
 | Heltec WiFi LoRa 32 V4 | MeshCore companion 1.16 (TCP) | ✅ verified (2026-10-01 → 10-04) | Full two-way DM, contact sync, GPS adverts, battery (cmd 20), GetStats. Telemetry self-request is out of spec (expected: telemetry requests target *remote* nodes). |
 | Heltec WiFi LoRa 32 V3 | MeshCore companion (TCP) | 🟡 expected | Same firmware family; untested by us. |
+| ESP32-class node (WiFi) | MeshCore companion 1.19.0 (TCP) | 🟡 expected | Recommended firmware: rejects DMs with invalid UTF-8 text. Minimum versions and the reasons: README, "Versions to run, and why". |
 | LilyGo handheld | MeshOS 1.3.6 | ✅ verified as peer (2026-10-01 → 10-03) | Adverts + DMs work once in the node's contact list. Quirks below. |
 
 ## Known interop quirks
@@ -91,4 +94,4 @@ Verified against `@liamcottle/meshcore.js` 1.15.0 and companion-protocol firmwar
 
 - Node: Heltec V3/V4-class board, current MeshCore companion firmware, dedicated to the gateway.
 - Peers: current MeshCore companion app or current MeshOS (≥ 1.3.6 recommended for the fixes since).
-- Gateway: OpenClaw ≥ 2026.9.8 (tested). The plugin's declared minimum is ≥ 2026.5.26: older-than-tested may work, but we only stand behind the matrix above.
+- Gateway: a current OpenClaw stable. The plugin's declared minimum is 2026.10.5; we only stand behind the matrix above.

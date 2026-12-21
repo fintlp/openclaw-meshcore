@@ -382,6 +382,34 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
     }
   });
 
+  it("a cleanup of an older connection leaves the current one alone", async () => {
+    const current = await connectMeshcoreDevice({ accountId: "acct-stale-cleanup", host: "192.0.2.10", port: 5000 });
+    const connection = fakeMode.lastConnection as object;
+    const older = { ...current } as typeof current;
+    await disconnectMeshcoreDevice("acct-stale-cleanup", older);
+    expect(getMeshcoreDevice("acct-stale-cleanup")).toBe(current);
+    expect(fakeMode.closeCalls.get(connection) ?? 0).toBe(0);
+    await disconnectMeshcoreDevice("acct-stale-cleanup", current);
+    expect(getMeshcoreDevice("acct-stale-cleanup")).toBeUndefined();
+    expect(fakeMode.closeCalls.get(connection)).toBe(1);
+  });
+
+  it("writes pending contact-book changes on disconnect", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "meshcore-flush-")), "contacts.json");
+    setContactBookPathForTests(path);
+    resetContactBookForTests();
+    try {
+      rememberContact({ publicKey: new Uint8Array(32).fill(1), advName: "One" }, "acct-flush");
+      rememberContact({ publicKey: new Uint8Array(32).fill(2), advName: "Two" }, "acct-flush");
+      expect(JSON.parse(readFileSync(path, "utf8")).contacts).toHaveLength(1);
+      await disconnectMeshcoreDevice("acct-flush");
+      expect(JSON.parse(readFileSync(path, "utf8")).contacts).toHaveLength(2);
+    } finally {
+      resetContactBookForTests();
+      setContactBookPathForTests(undefined);
+    }
+  });
+
   it("disconnect swallows a throwing close()", async () => {
     const handle = await connectMeshcoreDevice({ accountId: "acct-close-throws", host: "192.0.2.10", port: 5000 });
     handle.connection.close = () => {
@@ -429,6 +457,47 @@ describe("connectMeshcoreDevice numeric response code handshake", () => {
     } finally {
       await disconnectMeshcoreDevice("acct-no-selfinfo");
     }
+  });
+
+  it("fails the connect at once when the connection drops during the handshake", async () => {
+    // An earlier connection left a node status with "connected".
+    await connectMeshcoreDevice({ accountId: "acct-drop", host: "127.0.0.1", port: 5000 });
+    expect(readNodeStatusSnapshot("acct-drop")?.connectionState).toBe("connected");
+    fakeMode.mode = "no-self-info";
+    const connecting = connectMeshcoreDevice({
+      accountId: "acct-drop",
+      host: "127.0.0.1",
+      port: 5000,
+      // Far longer than the test: only the drop can end the wait.
+      handshakeTimeoutMs: 60_000,
+    });
+    const outcome = connecting.then(
+      () => "connected",
+      (error: Error) => error.message,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const connection = fakeMode.lastConnection as EventEmitter & {
+      sendCommandDeviceQuery: () => Promise<void>;
+    };
+    const deviceQuery = vi.spyOn(connection, "sendCommandDeviceQuery");
+    connection.emit("disconnected");
+    expect(await outcome).toMatch(/dropped while reading the node state/);
+    expect(getMeshcoreDevice("acct-drop")).toBeUndefined();
+    expect(fakeMode.closeCalls.get(connection)).toBe(1);
+    expect(readNodeStatusSnapshot("acct-drop")?.connectionState).toBe("disconnected");
+    expect(deviceQuery).not.toHaveBeenCalled();
+  });
+
+  it("marks the handle as not connected when the connection drops later", async () => {
+    const handle = await connectMeshcoreDevice({
+      accountId: "acct-drop-later",
+      host: "127.0.0.1",
+      port: 5000,
+    });
+    expect(handle.connected).toBe(true);
+    handle.connection.emit("disconnected");
+    expect(handle.connected).toBe(false);
+    await disconnectMeshcoreDevice("acct-drop-later");
   });
 
   it("skips advert position correction when advertLat/advertLon are unset", async () => {

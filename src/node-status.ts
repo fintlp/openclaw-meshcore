@@ -56,7 +56,117 @@ export type NodeStatusSnapshot = {
   lastAdvertAt?: string;
   /** Scope of the most recent self-advert ("zero-hop" or "flood"). */
   advertScope?: "zero-hop" | "flood";
+  /**
+   * The node's own counters as last reported over the companion link
+   * (GetStats core, radio and packets). A current reading, refreshed about
+   * every 5 minutes while connected; counters reset when the node reboots.
+   */
+  stats?: NodeStationStats;
 };
+
+/** Node counters from GetStats. Every group is optional: older firmware may lack some. */
+export type NodeStationStats = {
+  /** ISO 8601 time of this reading. */
+  capturedAt: string;
+  core?: {
+    batteryMv: number;
+    uptimeSecs: number;
+    errors: number;
+    queueLen: number;
+  };
+  radio?: {
+    /** Noise floor in dBm. */
+    noiseFloor: number;
+    /** RSSI of the last received packet, dBm. */
+    lastRssi: number;
+    /** SNR of the last received packet, dB. */
+    lastSnr: number;
+    /** Cumulative transmit airtime since boot, seconds. */
+    txAirSecs: number;
+    /** Cumulative receive airtime since boot, seconds. */
+    rxAirSecs: number;
+  };
+  packets?: {
+    recv: number;
+    sent: number;
+    sentFlood: number;
+    sentDirect: number;
+    recvFlood: number;
+    recvDirect: number;
+    /** Missing on firmware that does not report it. */
+    recvErrors?: number;
+  };
+};
+
+function finiteIn(value: unknown, min: number, max: number): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max
+    ? value
+    : undefined;
+}
+
+const U32 = 0xffff_ffff;
+
+/**
+ * Validate the raw meshcore.js stats payloads. A group is kept only when all
+ * its required fields are numbers in the wire range; returns undefined when no
+ * group survives. Values come from the local node, but are still checked.
+ */
+export function decodeNodeStationStats(
+  raw: {
+    core?: Record<string, unknown>;
+    radio?: Record<string, unknown>;
+    packets?: Record<string, unknown>;
+  },
+  nowMs: number,
+): NodeStationStats | undefined {
+  const out: NodeStationStats = { capturedAt: toIso(nowMs) };
+  if (raw.core) {
+    const batteryMv = finiteIn(raw.core.batteryMilliVolts, 0, 0xffff);
+    const uptimeSecs = finiteIn(raw.core.uptimeSecs, 0, U32);
+    const errors = finiteIn(raw.core.errors, 0, 0xffff);
+    const queueLen = finiteIn(raw.core.queueLen, 0, 0xff);
+    if (batteryMv !== undefined && uptimeSecs !== undefined && errors !== undefined && queueLen !== undefined) {
+      out.core = { batteryMv, uptimeSecs, errors, queueLen };
+    }
+  }
+  if (raw.radio) {
+    const noiseFloor = finiteIn(raw.radio.noiseFloor, -32768, 32767);
+    const lastRssi = finiteIn(raw.radio.lastRssi, -128, 127);
+    const lastSnr = finiteIn(raw.radio.lastSnr, -32, 32);
+    const txAirSecs = finiteIn(raw.radio.txAirSecs, 0, U32);
+    const rxAirSecs = finiteIn(raw.radio.rxAirSecs, 0, U32);
+    if (
+      noiseFloor !== undefined &&
+      lastRssi !== undefined &&
+      lastSnr !== undefined &&
+      txAirSecs !== undefined &&
+      rxAirSecs !== undefined
+    ) {
+      out.radio = { noiseFloor, lastRssi, lastSnr, txAirSecs, rxAirSecs };
+    }
+  }
+  if (raw.packets) {
+    const recv = finiteIn(raw.packets.recv, 0, U32);
+    const sent = finiteIn(raw.packets.sent, 0, U32);
+    const sentFlood = finiteIn(raw.packets.nSentFlood, 0, U32);
+    const sentDirect = finiteIn(raw.packets.nSentDirect, 0, U32);
+    const recvFlood = finiteIn(raw.packets.nRecvFlood, 0, U32);
+    const recvDirect = finiteIn(raw.packets.nRecvDirect, 0, U32);
+    const recvErrors = finiteIn(raw.packets.nRecvErrors, 0, U32);
+    if (
+      recv !== undefined &&
+      sent !== undefined &&
+      sentFlood !== undefined &&
+      sentDirect !== undefined &&
+      recvFlood !== undefined &&
+      recvDirect !== undefined
+    ) {
+      out.packets = { recv, sent, sentFlood, sentDirect, recvFlood, recvDirect };
+      if (recvErrors !== undefined) out.packets.recvErrors = recvErrors;
+    }
+  }
+  return out.core || out.radio || out.packets ? out : undefined;
+}
 
 let testNodeStatusPath: string | undefined;
 
@@ -183,14 +293,17 @@ export function writeNodeStatusSnapshot(
   batteryMv?: number,
 ): void {
   const prior = readSnapshot(accountId);
-  bestEffortWriteJson(
-    getNodeStatusPath(accountId),
-    buildNodeStatusSnapshot(selfInfo, {
-      ...ops,
-      lastAdvertAt: prior.lastAdvertAt,
-      advertScope: prior.advertScope,
-    }, accountId, batteryMv),
-  );
+  const snapshot = buildNodeStatusSnapshot(selfInfo, {
+    ...ops,
+    lastAdvertAt: prior.lastAdvertAt,
+    advertScope: prior.advertScope,
+  }, accountId, batteryMv);
+  // Keep the last station statistics (they carry their own capturedAt) until
+  // the next reading replaces them.
+  if (prior.stats !== undefined) {
+    snapshot.stats = prior.stats;
+  }
+  bestEffortWriteJson(getNodeStatusPath(accountId), snapshot);
 }
 
 /** Update only the live operational fields, preserving SelfInfo data. */
@@ -220,6 +333,21 @@ export function updateNodeStatusOps(
   if (ops.lastAdvertAt !== undefined) next.lastAdvertAt = ops.lastAdvertAt;
   if (ops.advertScope !== undefined) next.advertScope = ops.advertScope;
   if (ops.batteryMv !== undefined) next.batteryMv = ops.batteryMv;
+  bestEffortWriteJson(getNodeStatusPath(accountId), next);
+}
+
+/**
+ * Store the latest station statistics. Skipped while no SelfInfo snapshot
+ * exists yet (the file would otherwise hold stats without identity). When the
+ * reading carries a battery value it also refreshes `batteryMv`.
+ */
+export function updateNodeStationStats(stats: NodeStationStats, accountId?: string): void {
+  const current = readSnapshot(accountId);
+  if (current.pubkey === undefined) {
+    return;
+  }
+  const next: Partial<NodeStatusSnapshot> = { ...current, stats };
+  if (stats.core) next.batteryMv = stats.core.batteryMv;
   bestEffortWriteJson(getNodeStatusPath(accountId), next);
 }
 

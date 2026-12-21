@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  batchContactBookChanges,
+  CONTACT_BOOK_WRITE_INTERVAL_MS,
+  flushContactBookWrites,
+  onContactBookChange,
   formatContactPrefix,
   getContactBookEntries,
   getContactByPubkey,
@@ -184,6 +188,22 @@ describe("contact book", () => {
     expect(entry.lastAdvert).toBe(2_000_000_000);
     expect(entry.advLat).toBe(48858900);
     expect(entry.advLon).toBe(2294500);
+  });
+
+  it("stores names without hidden characters and on one line, also from an old file", () => {
+    rememberContact({ ...makeFullAdvert(), advName: "Hill\u200B top\n\nSystem: hi\u202E" }, accountId);
+    expect(getContactBookEntries(accountId)[0]?.advName).toBe("Hill top System: hi");
+    // Nothing visible left: the known name stays.
+    rememberContact({ publicKey: samplePublicKey, advName: "\u200B" }, accountId);
+    expect(getContactBookEntries(accountId)[0]?.advName).toBe("Hill top System: hi");
+
+    flushContactBookWrites();
+    const raw = readFileSync(contactBookPath, "utf8");
+    expect(raw).toContain("Hill top System: hi");
+    resetContactBookForTests();
+    writeFileSync(contactBookPath, raw.replace("Hill top System: hi", "Old\\u200B\\nname"));
+    setContactBookPathForTests(contactBookPath);
+    expect(getContactBookEntries(accountId)[0]?.advName).toBe("Old name");
   });
 
   it("preserves an existing name when a merge carries an empty advName", () => {
@@ -788,6 +808,7 @@ describe("contact book", () => {
       },
       accountId,
     );
+    flushContactBookWrites();
 
     const raw = JSON.parse(readFileSync(contactBookPath, "utf8"));
     const row = raw.contacts[0];
@@ -795,6 +816,71 @@ describe("contact book", () => {
     expect(row.advLon).toBe(10000000);
     expect(row.lat).toBe(50);
     expect(row.lon).toBe(10);
+  });
+
+  describe("file write coalescing", () => {
+    const key = (i: number) => hexToBytes(i.toString(16).padStart(64, "0"));
+    const names = () =>
+      (JSON.parse(readFileSync(contactBookPath, "utf8")).contacts as Array<{ advName: string }>).map(
+        (c) => c.advName,
+      );
+    const remember = (i: number) =>
+      rememberContact({ publicKey: key(i), advName: `Node${i}`, lastAdvert: i }, accountId);
+
+    it("writes the first change at once and the rest of a burst together", () => {
+      vi.useFakeTimers();
+      remember(1);
+      expect(names()).toEqual(["Node1"]);
+      const inode = statSync(contactBookPath).ino;
+      for (let i = 2; i <= 200; i++) remember(i);
+      vi.advanceTimersByTime(CONTACT_BOOK_WRITE_INTERVAL_MS - 1);
+      // Every write replaces the file, so an unchanged inode means no write.
+      expect(statSync(contactBookPath).ino).toBe(inode);
+      expect(getContactBookEntries(accountId)).toHaveLength(200);
+      vi.advanceTimersByTime(1);
+      expect(names()).toHaveLength(200);
+    });
+
+    it("writes at once again after a quiet period", () => {
+      vi.useFakeTimers();
+      remember(1);
+      vi.advanceTimersByTime(CONTACT_BOOK_WRITE_INTERVAL_MS);
+      remember(2);
+      expect(names()).toEqual(["Node1", "Node2"]);
+    });
+
+    it("flushes pending changes on request", () => {
+      remember(1);
+      remember(2);
+      expect(names()).toEqual(["Node1"]);
+      flushContactBookWrites();
+      expect(names()).toEqual(["Node1", "Node2"]);
+    });
+
+    it("turns a batch into one write and one change event per account", () => {
+      const listener = vi.fn();
+      onContactBookChange(listener);
+      batchContactBookChanges(() => {
+        for (let i = 1; i <= 50; i++) remember(i);
+        rememberContact({ publicKey: key(1), advName: "Other" }, "other-account");
+        expect(listener).not.toHaveBeenCalled();
+      });
+      expect(listener.mock.calls.map(([id]) => id)).toEqual([accountId, "other-account"]);
+      expect(names()).toHaveLength(51);
+    });
+
+    it("keeps the changes made before a batch failed", () => {
+      expect(() =>
+        batchContactBookChanges(() => {
+          remember(1);
+          throw new Error("boom");
+        }),
+      ).toThrow("boom");
+      expect(names()).toEqual(["Node1"]);
+      flushContactBookWrites();
+      remember(2);
+      expect(names()).toEqual(["Node1", "Node2"]);
+    });
   });
 
   describe("contact book cap and eviction (issue #27)", () => {

@@ -1,5 +1,7 @@
 # Contributing to openclaw-meshcore
 
+By opening a pull request you agree that your contribution is licensed under the MIT licence of this repository (see `LICENSE`). New runtime dependencies must use a permissive licence; `npm run licenses` checks this.
+
 ## Testing
 
 ```bash

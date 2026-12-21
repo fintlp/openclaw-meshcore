@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Constants } from "@liamcottle/meshcore.js";
 import { startNodeAirtimeSampler } from "./node-airtime-sampler.js";
 import { resolveLoggerBackedRuntime } from "openclaw/plugin-sdk/extension-shared";
@@ -12,6 +13,7 @@ import { shouldSkipConnectAdvert, startAdvertScheduler } from "./advert-schedule
 import { createAccountStatusSink } from "./channel-api.js";
 import {
   contactHasMissingMetadata,
+  DEFAULT_CONTACT_BOOK_EXPIRY_DAYS,
   getContactBookEntries,
   getContactByPubkey,
   POSITION_RESYNC_AFTER_MS,
@@ -42,9 +44,24 @@ import {
   refreshMeshcoreDeviceContacts,
   type MeshcoreDeviceHandle,
 } from "./device-client.js";
-import { appendGroupLogEntry, pruneGroupLog, resolveGroupLogLimits } from "./group-log.js";
+import {
+  appendGroupAlert,
+  GroupAlertGate,
+  pruneGroupAlertFeed,
+  resolveGroupAlertPolicy,
+} from "./group-alerts.js";
+import {
+  appendGroupLogEntry,
+  GROUP_LOG_PRUNE_INTERVAL_MS,
+  MAX_LOGGED_REACTIONS_PER_HOUR,
+  pruneGroupLog,
+  ReactionLogGate,
+  resolveGroupLogLimits,
+} from "./group-log.js";
+import { cleanMeshName, cleanMeshText } from "./mesh-text.js";
+import type { MeshcoreReaction } from "./reaction.js";
 import { isOutboundEcho, rememberOutboundEcho } from "./echo-dedupe.js";
-import { readNodeStatusSnapshot, updateNodeStatusOps } from "./node-status.js";
+import { readNodeStatusSnapshot, updateNodeStationStats, updateNodeStatusOps } from "./node-status.js";
 import { handleMeshcoreInbound } from "./inbound.js";
 import { DEFAULT_DURABILITY_CONFIG, type DurabilityStore } from "./durability.js";
 import {
@@ -67,10 +84,23 @@ import { formatMeshcoreEndpoint } from "./transport.js";
 import { getMeshcoreRuntime } from "./runtime.js";
 import { sendMessageMeshcore } from "./send.js";
 import { SessionSendRateLimitExceededError } from "./session-rate-limit.js";
+import { resolveLinkWatchdogMs, startLinkWatchdog } from "./link-watchdog.js";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
 
 const CHANNEL_ID = "meshcore" as const;
+
+/** How often a long connection re-reads the node's contact list so old contacts can expire. */
+const CONTACT_EXPIRY_SYNC_MS = 24 * 60 * 60 * 1000;
+
+const MESSAGE_POLL_MS = 5_000;
+/**
+ * Poll intervals without any answer before the link counts as dead: 60 s. The
+ * node answers within milliseconds, so this is far beyond any normal delay.
+ * Counted in intervals, not in clock time, so a machine that was asleep or a
+ * busy process does not end a healthy link.
+ */
+const MAX_UNANSWERED_POLL_INTERVALS = 12;
 
 // Track the last staleness-based position re-sync per contact so a moving
 // peer triggers at most one getContacts call per POSITION_RESYNC_AFTER_MS window.
@@ -221,6 +251,14 @@ function channelIndexFromPacket(channel: number): number {
   return 0;
 }
 
+/**
+ * The host shows message ids to the agent and writes them to logs, so an id
+ * must never carry the sender's own words.
+ */
+function messageTextHash(text: string | undefined): string {
+  return createHash("sha256").update(String(text ?? "")).digest("hex").slice(0, 16);
+}
+
 function messageIdFromContactMessage(
   message: { senderTimestamp?: number; text?: string },
   selectedFullKey?: string,
@@ -229,7 +267,7 @@ function messageIdFromContactMessage(
   // identity. Non-unique frames never reach dedupe or a consumer.
   const identity = selectedFullKey ?? "invalid";
   const timestamp = Number(message.senderTimestamp ?? Date.now());
-  const hash = String(message.text ?? "").slice(0, 20);
+  const hash = messageTextHash(message.text);
   return "mc-dm-" + identity + "-" + timestamp + "-" + hash;
 }
 
@@ -240,7 +278,7 @@ function messageIdFromChannelMessage(message: {
 }): string {
   const channel = Number(message.channelIdx ?? 0);
   const timestamp = Number(message.senderTimestamp ?? Date.now());
-  const hash = String(message.text ?? "").slice(0, 20);
+  const hash = messageTextHash(message.text);
   return `mc-ch-${channel}-${timestamp}-${hash}`;
 }
 
@@ -380,7 +418,7 @@ export function formatInboundLogLine(params: {
   if (!params.logMessageContent) {
     return `${meta} (${params.message.text.length} chars)`;
   }
-  return `${meta}: ${params.message.text.slice(0, 80)}`;
+  return `${meta}: ${cleanMeshText(params.message.text).replace(/\s+/g, " ").slice(0, 80)}`;
 }
 
 const lastOpenChannelWarning = new Map<string, string>();
@@ -449,6 +487,11 @@ export function monitorMeshcoreProvider(
   });
   const logMessageContent = account.config.logInboundMessageContent === true;
 
+  // Set once the connection exists. A throw anywhere later in startup (after
+  // the link watchdog and the listeners are live) must release them and the
+  // node's client slot, or an orphaned watchdog could later end the next,
+  // healthy connection.
+  let cleanupOnStartupError: (() => void) | null = null;
   return (async () => {
     const handle = await connectMeshcoreDevice({
       accountId: account.accountId,
@@ -496,6 +539,12 @@ export function monitorMeshcoreProvider(
         if (err instanceof SessionSendRateLimitExceededError) {
           throw err;
         }
+        // Only agent replies carry a session key. Their failure must reach the
+        // host too: it logs the error and does not count the reply as
+        // delivered. Swallowing it here made a lost reply look like a sent one.
+        if (sessionKey !== undefined) {
+          throw err;
+        }
         // A failed reply (e.g. a pairing challenge to a prefix-only sender whose
         // full pubkey is not yet known) must not fail the inbound/pairing flow.
         const targetLabel = purpose === "pairing" ? target.slice(0, 13) : target;
@@ -505,8 +554,8 @@ export function monitorMeshcoreProvider(
         );
         if (purpose === "pairing") {
           // The host controller owns pending-record expiry and its
-          // onReplyError hook. Normal agent replies retain the old non-fatal
-          // behavior, but pairing delivery failures must reach that path.
+          // onReplyError hook, so pairing delivery failures must reach that
+          // path. Replies to native commands stay non-fatal.
           throw err;
         }
       }
@@ -521,21 +570,92 @@ export function monitorMeshcoreProvider(
     // Digest log writes are best effort: a full disk or a permission error is
     // logged and swallowed so it can never reach the gateway process.
     const groupLogLimits = resolveGroupLogLimits(account.config.groupLog);
+
+    // Keyword alerts (#166), off by default: a logged group text that matches
+    // a keyword is appended to the alert feed for an owner automation to
+    // forward. Nothing is sent from here. Errors stay here.
+    const groupAlertPolicy = resolveGroupAlertPolicy(account.config.groupAlerts);
+    const groupAlertGate = groupAlertPolicy.enabled ? new GroupAlertGate(groupAlertPolicy) : undefined;
+    let lastAlertFeedPrune = 0;
+    const pruneAlertFeed = () => {
+      try {
+        pruneGroupAlertFeed(account.accountId, groupLogLimits.retentionHours);
+      } catch (err) {
+        runtime.error?.(
+          `[${account.accountId}] meshcore group alert feed prune failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      lastAlertFeedPrune = Date.now();
+    };
+    if ((account.config.groupMonitorMode ?? "digest") === "digest") {
+      pruneAlertFeed();
+    }
+    const groupAlertHook = (
+      admitted: MeshcoreInboundMessage,
+      ts: string,
+      senderPubkeyPrefix: string | undefined,
+    ) => {
+      if (!groupAlertGate) {
+        return;
+      }
+      try {
+        if (Date.now() - lastAlertFeedPrune >= GROUP_LOG_PRUNE_INTERVAL_MS) {
+          pruneAlertFeed();
+        }
+        const channelIndex = parseMeshcoreChannelIndex(admitted.target) ?? -1;
+        const { decision, keywords } = groupAlertGate.decide(channelIndex, admitted.text);
+        if (decision.action !== "write") {
+          return;
+        }
+        appendGroupAlert(
+          {
+            ts,
+            channel: admitted.target,
+            ...(senderPubkeyPrefix ? { senderPubkeyPrefix } : {}),
+            ...(admitted.senderName ? { name: admitted.senderName } : {}),
+            keywords,
+            text: admitted.text,
+            ...(decision.suppressedBefore > 0 ? { suppressed: decision.suppressedBefore } : {}),
+          },
+          account.accountId,
+        );
+        runtime.log?.(
+          `[${account.accountId}] group alert written on ${admitted.target} (keywords: ${keywords.length})`,
+        );
+      } catch (err) {
+        runtime.error?.(
+          `[${account.accountId}] meshcore group alert write failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    };
+
     const groupDigestHook =
       (inbound: MeshcoreInboundMessage) => (admitted: MeshcoreInboundMessage) => {
         try {
+          const text = cleanMeshText(admitted.text);
+          if (!text) {
+            return;
+          }
+          const name = cleanMeshName(admitted.senderName ?? "");
+          const ts = new Date().toISOString();
+          const senderPubkeyPrefix = /^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
+            ? inbound.senderNodeId.slice(0, 12)
+            : undefined;
           appendGroupLogEntry(
             {
-              ts: new Date().toISOString(),
+              ts,
               channel: admitted.target,
-              ...(/^[0-9a-f]{12}$/i.test(inbound.senderNodeId)
-                ? { senderPubkeyPrefix: inbound.senderNodeId.slice(0, 12) }
-                : {}),
-              name: admitted.senderName,
-              text: admitted.text,
+              ...(senderPubkeyPrefix ? { senderPubkeyPrefix } : {}),
+              ...(name ? { name } : {}),
+              text,
             },
             account.accountId,
             groupLogLimits,
+          );
+          groupAlertHook(
+            { ...admitted, text, senderName: name || undefined },
+            ts,
+            senderPubkeyPrefix,
           );
         } catch (err) {
           runtime.error?.(
@@ -543,6 +663,43 @@ export function monitorMeshcoreProvider(
           );
         }
       };
+
+    // Emoji reactions on monitored channels (groupLog.reactions, default off).
+    // A log line and nothing else: no alert, no session event, no reply.
+    const reactionLogGate = new ReactionLogGate();
+    const groupReactionHook = (admitted: MeshcoreInboundMessage, reaction: MeshcoreReaction) => {
+      if (account.config.groupLog?.reactions !== true) {
+        return;
+      }
+      try {
+        const gate = reactionLogGate.decide();
+        if (gate !== "log") {
+          if (gate === "first-drop") {
+            runtime.log?.(
+              `[${account.accountId}] group log: more than ${MAX_LOGGED_REACTIONS_PER_HOUR} reactions in an hour, further ones are not logged`,
+            );
+          }
+          return;
+        }
+        const name = cleanMeshName(admitted.senderName ?? reaction.claimedName ?? "");
+        appendGroupLogEntry(
+          {
+            ts: new Date().toISOString(),
+            channel: admitted.target,
+            ...(name ? { name } : {}),
+            kind: "reaction",
+            ...(reaction.emoji ? { emoji: cleanMeshText(reaction.emoji) } : {}),
+            replyToHash: reaction.targetHash,
+          },
+          account.accountId,
+          groupLogLimits,
+        );
+      } catch (err) {
+        runtime.error?.(
+          `[${account.accountId}] meshcore group digest write failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    };
 
     const durCfg = { ...DEFAULT_DURABILITY_CONFIG, ...account.config.durability };
 
@@ -572,6 +729,8 @@ export function monitorMeshcoreProvider(
         abortSignal: dispatchOpts?.abortSignal,
         onAdmittedGroup:
           inbound.isGroup && groupMonitorMode === "digest" ? groupDigestHook(inbound) : undefined,
+        onAdmittedGroupReaction:
+          inbound.isGroup && groupMonitorMode === "digest" ? groupReactionHook : undefined,
       });
     };
 
@@ -603,10 +762,19 @@ export function monitorMeshcoreProvider(
     // whose contacts are pruned by contactBookMaxEntries.
     ensureIdentityBindingEvictionListener();
 
+    // The schema sets the root default; an account config that did not pass
+    // through it (or a named account without the key) falls back to the same
+    // default here.
+    const contactBookExpiryDays =
+      account.config.contactBookExpiryDays ?? DEFAULT_CONTACT_BOOK_EXPIRY_DAYS;
+
     const contactSync = createThrottledContactSync({
       getContacts: async () => handle.connection.getContacts(),
       rememberContact,
       accountId: account.accountId,
+      contactBookMaxEntries: account.config.contactBookMaxEntries,
+      contactBookExpiryDays,
+      selfPublicKey: handle.selfInfo?.publicKey,
       log: (message) => logger.info(message),
       debugLog: (message) => {
         if (core.logging.shouldLogVerbose()) {
@@ -632,8 +800,12 @@ export function monitorMeshcoreProvider(
         unsubscribe();
       }
       clearInterval(pollTimer);
-      void disconnectMeshcoreDevice(account.accountId);
+      if (contactExpiryTimer) {
+        clearInterval(contactExpiryTimer);
+      }
+      void disconnectMeshcoreDevice(account.accountId, handle);
     };
+    cleanupOnStartupError = doCleanup;
 
     // meshcore.js invokes every connection listener from its own setTimeout,
     // so a synchronous throw in one of them is an uncaught exception, and
@@ -840,6 +1012,47 @@ export function monitorMeshcoreProvider(
     unsubscribers.push(() => handle.connection.off(EVENT_CHANNEL_MSG_RECV, guardedOnChannelMsgRecv));
     unsubscribers.push(() => handle.connection.off("disconnected", guardedOnDisconnected));
 
+    // Link watchdog: the 5 s poll below is answered by the node over the same
+    // connection, so a healthy link is normally never silent for long. A connection
+    // that stays open while the node sends nothing (seen once on the
+    // Meshtastic side for 32 min, no socket error) ends the lifecycle after
+    // linkWatchdogSeconds, and the host reconnects. Stopped by doCleanup().
+    const endDeadLink = (reason: string, logLine: string) => {
+      if (settled || opts.abortSignal?.aborted) {
+        return;
+      }
+      // Cleanup and the reconnect first: a throwing log or status write
+      // must never leave the dead link in place.
+      doCleanup();
+      rejectMonitor?.(new Error(`MeshCore ${reason}`));
+      try {
+        console.log(`[${account.accountId}] meshcore: ${logLine}`);
+        const now = Date.now();
+        updateNodeStatusOps(
+          { connectionState: "disconnected", since: toIso(now) },
+          account.accountId,
+        );
+        opts.statusSink?.({
+          connected: false,
+          lastError: reason,
+          lastEventAt: now,
+        });
+      } catch {
+        // status reporting is best effort
+      }
+    };
+    const linkWatchdogMs = resolveLinkWatchdogMs(account.config.linkWatchdogSeconds);
+    const linkWatchdog = startLinkWatchdog({
+      timeoutMs: linkWatchdogMs,
+      onSilent: (silentMs) => {
+        const seconds = Math.round(silentMs / 1_000);
+        endDeadLink(
+          `link silent for ${seconds} s`,
+          `no data from the node for ${seconds} s although the connection is open; reconnecting (linkWatchdogSeconds ${linkWatchdogMs / 1_000})`,
+        );
+      },
+    });
+    unsubscribers.push(linkWatchdog.stop);
     // The gateway health monitor restarts channels whose transport looks idle
     // (stale-socket on a 30-min threshold). On a quiet mesh no DM/group frame
     // arrives for hours, but meshcore.js still receives frames constantly
@@ -848,6 +1061,7 @@ export function monitorMeshcoreProvider(
     // truth: the socket is alive, just silent (issue #3 — 90.5% of observed
     // restarts landed on exactly 2100.000s, a watchdog artifact, not a drop).
     const onRx = () => {
+      linkWatchdog.touch();
       opts.statusSink?.({ lastTransportActivityAt: Date.now() });
     };
     const guardedOnRx = guardListener("rx", onRx);
@@ -957,21 +1171,68 @@ export function monitorMeshcoreProvider(
     unsubscribers.push(() => handle.connection.off(Constants.PushCodes.SendConfirmed, guardedOnSendConfirmed));
 
     // Periodically drain any queued messages (firmware may emit MsgWaiting push).
+    // Never more than one poll at a time: meshcore.js waits for the answer
+    // without a timeout and does not tie an answer to its request, so further
+    // polls on a node that stopped answering would each keep listeners and a
+    // pending promise, and one answer would release all of them at once into a
+    // burst of new requests. A single lost answer would therefore stop message
+    // intake for good, while adverts and the stats queries keep the link
+    // watchdog content. A poll without an answer for
+    // MAX_UNANSWERED_POLL_INTERVALS ends the lifecycle instead, and the host
+    // reconnects.
+    let pollPending = false;
+    let unansweredIntervals = 0;
+    const onPollAnswer = guardListener("poll answer", () => {
+      unansweredIntervals = 0;
+    });
+    // Every message is an answer to one of the requests inside a poll, so a
+    // long queue does not count as silence.
+    handle.connection.on(EVENT_CONTACT_MSG_RECV, onPollAnswer);
+    handle.connection.on(EVENT_CHANNEL_MSG_RECV, onPollAnswer);
+    unsubscribers.push(() => handle.connection.off(EVENT_CONTACT_MSG_RECV, onPollAnswer));
+    unsubscribers.push(() => handle.connection.off(EVENT_CHANNEL_MSG_RECV, onPollAnswer));
     const pollTimer = setInterval(() => {
+      if (pollPending) {
+        unansweredIntervals += 1;
+        if (unansweredIntervals >= MAX_UNANSWERED_POLL_INTERVALS) {
+          const seconds = (unansweredIntervals * MESSAGE_POLL_MS) / 1_000;
+          endDeadLink(
+            `message poll unanswered for ${seconds} s`,
+            `the node did not answer the message poll for ${seconds} s; reconnecting`,
+          );
+        }
+        return;
+      }
+      pollPending = true;
+      unansweredIntervals = 0;
       void (async () => {
         try {
           await handle.connection.getWaitingMessages();
         } catch {
           // Best-effort polling.
+        } finally {
+          pollPending = false;
         }
       })();
-    }, 5_000);
+    }, MESSAGE_POLL_MS);
 
-    // Node radio stats feed the measured airtime ceiling (no airtime cost).
+    // Contacts expire after a sync of the node's contact list. Connects and
+    // adverts already trigger one; this covers a long quiet connection. Local
+    // companion frames only, nothing on air.
+    // Not needed when expiry is off (0).
+    const contactExpiryTimer =
+      contactBookExpiryDays > 0
+        ? setInterval(() => contactSync.schedule(), CONTACT_EXPIRY_SYNC_MS)
+        : undefined;
+
+    // Node radio stats feed the measured airtime ceiling (no airtime cost);
+    // every 5 min the node's core/radio/packet counters go into the status file
+    // (read only, local companion frames).
     const stopAirtimeSampler = startNodeAirtimeSampler({
       connection: handle.connection as unknown as Parameters<typeof startNodeAirtimeSampler>[0]["connection"],
       accountId: account.accountId,
       log: (line) => console.log(line),
+      onStationStats: (stats) => updateNodeStationStats(stats, account.accountId),
     });
     unsubscribers.push(stopAirtimeSampler);
 
@@ -989,6 +1250,8 @@ export function monitorMeshcoreProvider(
       rememberContact,
       accountId: account.accountId,
       contactBookMaxEntries: account.config.contactBookMaxEntries,
+      contactBookExpiryDays,
+      selfPublicKey: handle.selfInfo?.publicKey,
       log: (message) => logger.info(message),
       debugLog: (message) => {
         if (core.logging.shouldLogVerbose()) {
@@ -1261,5 +1524,8 @@ export function monitorMeshcoreProvider(
         reject(new Error("MeshCore device disconnected during startup"));
       }
     });
-  })();
+  })().catch((error: unknown) => {
+    cleanupOnStartupError?.();
+    throw error;
+  });
 }

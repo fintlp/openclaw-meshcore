@@ -66,6 +66,12 @@ export type MeshcoreAccountConfig = {
   sendRetry?: { enabled?: boolean; maxAttempts?: number; backoffMs?: number };
   /** When true, inbound info logs include up to 80 characters of message text (default: metadata only). */
   logInboundMessageContent?: boolean;
+  /**
+   * Seconds without any data from the node before the connection is rebuilt
+   * (default 300, 0 = off, minimum 60). Uses the existing local 5 s poll;
+   * nothing is sent on air.
+   */
+  linkWatchdogSeconds?: number;
   /** Deprecated and ignored (#128): companion firmware rejects SignedPlain sends; DMs always go out as Plain. */
   outboundSignedPlain?: boolean;
   /** Override the node's advertised latitude, decimal degrees (-90..90). Both advertLat and advertLon must be set to apply. */
@@ -74,6 +80,8 @@ export type MeshcoreAccountConfig = {
   advertLon?: number;
   /** Group/broadcast monitoring mode. "digest" appends admitted group messages to a JSONL log without waking sessions (default). "session" routes them to agent sessions as before. */
   groupMonitorMode?: "digest" | "session";
+  /** Footer credit line on reports, the widget and maps (default true). */
+  reportFooter?: boolean;
   /** Airtime budget: charges every sent packet its real LoRa time on air (from the node's SelfInfo radio settings) and caps the bot at dutyCyclePercent of a rolling window. Default on, 9% of one hour (EU868 allows 10% for all node traffic). Charges persist across restarts. With it on, sendRateLimit.maxSends defaults to the full-size packets that fit in its window. */
   airtimeBudget?: {
     enabled?: boolean;
@@ -97,6 +105,18 @@ export type MeshcoreAccountConfig = {
     retentionHours?: number;
     /** Keep the file at most this many bytes by dropping the oldest entries (default 5242880). */
     maxBytes?: number;
+    /** Also log emoji reactions on monitored channels (default false). */
+    reactions?: boolean;
+  };
+  /** Keyword alerts on monitored channels (default off): logged group texts that match a keyword go to the alert feed. */
+  groupAlerts?: {
+    enabled?: boolean;
+    /** Words or phrases, matched case-insensitively in the message text only, as whole words where the script has word boundaries. */
+    keywords?: string[];
+    /** MeshCore channel indices (0-7) to watch; empty or missing means every monitored channel. */
+    channels?: number[];
+    /** At most this many alerts per rolling hour (default 6); further matches are counted, not written. */
+    maxPerHour?: number;
   };
   /** Send a self-advert immediately after connecting (default: false). */
   advertOnConnect?: boolean;
@@ -108,8 +128,12 @@ export type MeshcoreAccountConfig = {
   commandRepliesEnabled?: boolean;
   /** Optional compatibility exception: only these canonical full keys may receive a budgeted native !ping reply. */
   commandPingAllowFrom?: Array<string | number>;
+  /** Opt-in: answer a DM "!stats" from any uniquely identified sender with one short station-stats line (default false). */
+  publicStats?: boolean;
   /** Maximum number of entries in the persisted advert contact book (default 500, 0=unbounded). */
   contactBookMaxEntries?: number;
+  /** Days without hearing a contact after which it is removed from the contact book (default 30, 0=never). */
+  contactBookExpiryDays?: number;
   /** Inbound durability: at-least-once delivery across gateway restarts (#48). */
   durability?: Partial<import("./durability.js").DurabilityConfig>;
 };

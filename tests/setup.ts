@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach } from "vitest";
 import { clearAirtimeState } from "../src/airtime-budget.js";
+import { resetRecentDmsForTests } from "../src/recent-dm.js";
 import { clearTurnBudgetState } from "../src/turn-budget.js";
 
 const inheritedTmpdir = process.env.TMPDIR ?? tmpdir();
@@ -60,9 +61,11 @@ export const testRunRoot = runRoot;
 export const testStateDir = stateDir;
 export const testTmpDir = tmpDir;
 
-// The inbound turn budget is process-wide state; give every test a fresh one
-// so suites that dispatch many turns from one sender stay independent.
+// The inbound turn budget and the recent-message replay history are
+// process-wide state; give every test a fresh one so suites that dispatch many
+// turns from one sender stay independent.
 beforeEach(() => {
   clearTurnBudgetState();
   clearAirtimeState();
+  resetRecentDmsForTests();
 });

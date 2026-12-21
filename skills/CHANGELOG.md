@@ -2,12 +2,35 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
-## meshcore-connect 1.1.2 - unreleased
+## meshcore-connect 1.5.0 - 2026-12-20
+
+- Rewritten opening: the skill now shows what the plugin can do once it runs, not only how to connect. New example asks (daily summary, keyword alerts, stations heard, batteries, channel load, map and report) and a "What the user gets" overview: chat by radio, summaries, alerts, station stats, dashboard and report with charts, offline map, access tiers, and the safe defaults.
+- New description: "Put your OpenClaw agent on MeshCore. Chat by radio, daily mesh summaries, keyword alerts, station stats, maps."
+- "Suggest a use" lists the briefing, alerts, mesh questions and dashboard, report and map next to the existing uses.
+- Node map: send a screenshot (PNG) or PDF of the map. OpenClaw does not send .html files as chat attachments.
+- Says that the bundled meshcore-operate skill answers these questions once the plugin is installed.
+
+## meshcore-connect 1.4.0 - 2026-12-20
+
+- Node map: with plugin 2026.12.10 or newer, points to the offline station map in the bundled operate skill and the docs/DASHBOARDS.md guide.
+- Access tiers: before a use that lets other people in, points to the operate skill's recipe for a guest agent without tools (plugin 2026.12.10 and newer).
+- Says that hidden characters are removed from mesh text from plugin 2026.12.10, and that the agent's tool policy is still needed.
+- Version notes that said "after 2026.12.3" now name 2026.12.4. Publish together with plugin 2026.12.10.
+
+## meshcore-connect 1.3.0 - 2026-12-18
+
+- Day-2 help: from plugin 2026.12.9 the bundled meshcore-operate skill loads on its own when the owner asks about the MeshCore channel (use cases, station dashboard, status), still owner-only for changes and never for mesh-originated requests. Names the agent tool policy (docs/AGENT-SCOPING.md) as the real guard for mesh sessions. Publish together with plugin 2026.12.9.
+
+## meshcore-connect 1.2.0 - 2026-12-16
+
+- New section "Channel monitor and station stats" for plugin 2026.12.8 and newer: summaries and keyword alerts to the owner's own chat, /meshcore_log_clear, read-only station statistics, and where the bundled operate skill takes over. Publish together with plugin 2026.12.8.
+
+## meshcore-connect 1.1.2 - 2026-12-13
 
 - Task-first description: "Send and receive MeshCore LoRa messages from your OpenClaw agent".
 - The "Which mesh?" note names Meshtastic's TCP port 4403 only; 4433 is not a port stock Meshtastic firmware uses.
-- Flood guards rewritten for the airtime budget in plugin releases after 2026.12.3: 9% of a rolling hour on air, a DM packet limit derived from it (34 per 10 minutes on the EU narrow preset), and agent turns that follow the same limits. Loosening any of it is called a security change.
-- New "Changing settings later" section: explain, show the current value, back up, confirm risky changes, apply one change, verify, undo. Points at `/meshcore-operate` for the full settings table.
+- Flood guards rewritten for the airtime budget in plugin 2026.12.4 and newer: 9% of a rolling hour on air, a DM packet limit derived from it (34 per 10 minutes on the EU narrow preset), and agent turns that follow the same limits. Loosening any of it is called a security change.
+- New "Changing settings later" section: explain, show the current value, back up, confirm risky changes, apply one change, verify, undo. Points at /meshcore-operate for the full settings table.
 
 ## meshcore-connect 1.1.1 - 2026-12-07
 

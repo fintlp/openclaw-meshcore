@@ -142,6 +142,20 @@ protects gateway, automation, and similarly privileged tools; a chat allowlist
 or `CommandAuthorized: false` alone is not an adequate owner-tool boundary.
 Non-MeshCore owner semantics are unchanged.
 
+### Hidden characters in inbound text (since 2026.12.10)
+
+Every inbound text, DM or channel, live or replayed, is cleaned once at the
+entry of the inbound handler, before reaction and command parsing, the
+durability row and the agent turn: C0/C1 controls (except tab and line feed),
+bidi controls, zero-width characters, Unicode tag characters and stray
+variation selectors are removed. They can hide instructions that a model reads
+but a person never sees, or reverse the order a person reads. Visible text in
+every script, line breaks and emoji stay as they are; a text that holds nothing
+else is dropped. The display name in a pairing request is cleaned the same way.
+This is not a filter for hostile wording: a plainly written injection still
+arrives, so the agent's tool policy (docs/AGENT-SCOPING.md) stays the real
+guard.
+
 ### Replay revalidation and upgrade dead-letters
 
 Durable DM rows carry `rawJson.dmIdentityEvidence` version 1 with
@@ -273,6 +287,7 @@ What is stored where (paths under `~/.openclaw`):
 | Direct messages the agent handled | OpenClaw session store, `agents/<agentId>/agent/openclaw-agent.sqlite`, archives in `agents/<agentId>/sessions/` | Yes, full text and the agent's replies | Host policy `session.maintenance`: DM sessions are archived after 30 days idle by default and archives are kept until disk-budget cleanup. Not controlled by this plugin. |
 | Pending inbound messages | `state/meshcore-durability-<accountId>.sqlite` (plus `-wal`/`-shm`) | Only until the turn completes, then blanked | Metadata 30 days / 50 000 events. File mode is not set by the plugin (your umask). |
 | Group log (digest mode, opt-in) | `state/meshcore-group-log.jsonl` | Yes, full channel text | `groupLog.retentionHours` (72) and `groupLog.maxBytes` (5 MiB). Mode 0600. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
+| Keyword alert feed (opt-in) | `state/meshcore-group-alerts.jsonl` (mode 0600) | Yes, the matching channel texts | Deleted at 256 KiB, when its oldest entry passes `groupLog.retentionHours`, and by `/meshcore_log_clear`. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
 | Gateway log | OpenClaw log files | No by default; up to 80 characters per message with `logInboundMessageContent: true` | Host log rotation |
 | Pairing requests and approved senders | `state/openclaw.sqlite` (host) | No | Until removed |
 | Contact book, node status | `state/meshcore-advert-contacts.json`, `state/meshcore-node-status.json` | No | Capped, see README |

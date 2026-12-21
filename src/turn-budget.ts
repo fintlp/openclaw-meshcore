@@ -14,7 +14,10 @@
  * Every admitted mesh message that would start an agent turn is charged here,
  * after admission and before routing and durability intake. Over budget, the
  * message is dropped: no agent turn, no reply, no airtime, and one log line
- * per sender and window. Replays of stored events are not charged; they were
+ * per sender and window (sender cap) or per account and window (account
+ * cap). Only senders that were admitted are tracked, at most
+ * MAX_TRACKED_SENDERS per account, so a spray of made-up sender ids cannot
+ * grow the state. Replays of stored events are not charged; they were
  * charged live. State is in memory and resets on restart.
  */
 
@@ -73,8 +76,10 @@ export function resolveTurnBudget(
 type AccountState = {
   turns: number[];
   senders: Map<string, number[]>;
-  /** Last time a drop was logged, per sender (log throttle). */
+  /** Last time a sender-cap drop was logged, per tracked sender (log throttle). */
   loggedAt: Map<string, number>;
+  /** Last time an account-cap drop was logged (log throttle, one per account). */
+  accountLoggedAt?: number;
 };
 
 const accounts = new Map<string, AccountState>();
@@ -161,11 +166,23 @@ export function chargeInboundTurn(params: {
     }
   }
   if (scope !== undefined) {
-    const throttle = (scope === "sender" ? budget.sender : budget.account)!.windowMs;
-    const last = state.loggedAt.get(params.senderKey);
-    const log = last === undefined || now - last >= throttle;
-    if (log) {
-      state.loggedAt.set(params.senderKey, now);
+    // The sender cap only applies to a sender already in state.senders, which
+    // is bounded, so its throttle entry is bounded too. An account-cap drop
+    // can come from any sender id, so it is throttled per account and never
+    // adds an entry for the sender.
+    let log: boolean;
+    if (scope === "sender") {
+      const last = state.loggedAt.get(params.senderKey);
+      log = last === undefined || now - last >= budget.sender!.windowMs;
+      if (log) {
+        state.loggedAt.set(params.senderKey, now);
+      }
+    } else {
+      const last = state.accountLoggedAt;
+      log = last === undefined || now - last >= budget.account!.windowMs;
+      if (log) {
+        state.accountLoggedAt = now;
+      }
     }
     return { allowed: false, scope, retryAfterMs: Math.max(1, retryAt - now), log };
   }
@@ -207,6 +224,11 @@ function evictStalest(state: AccountState, cutoff: number): void {
 /** @internal Test-only: number of senders tracked for an account. */
 export function trackedSenderCountForTests(accountId: string): number {
   return accounts.get(accountId)?.senders.size ?? 0;
+}
+
+/** @internal Test-only: number of log-throttle entries kept for an account. */
+export function loggedSenderCountForTests(accountId: string): number {
+  return accounts.get(accountId)?.loggedAt.size ?? 0;
 }
 
 /** @internal Test-only reset. */

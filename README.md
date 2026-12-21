@@ -12,7 +12,11 @@
 - **Emergency / backup channel.** When the internet dies, the mesh doesn't. A node in the attic keeps your agent reachable when everything else is dark.
 - **Repeater-site and unattended-node monitor.** Put a node somewhere remote and ask it how it's doing: battery and radio state where the node answers, plus the mesh traffic it has heard.
 - **Field-expedition comms hub.** A gateway at base camp, handhelds in the field. Everyone DMs the hub; the hub answers in DM: weather, schedules, "where is everybody."
-- **Node map on demand.** Ask "show me the mesh" on WhatsApp or Telegram and get a link that opens a map of every station your gateway has heard, coloured by type. Zero airtime: the agent reads its state files and geojson.io draws the map in your browser.
+- **A daily briefing of your mesh.** "What happened on the mesh today?" gets a real answer. Your agent summarizes the channels you choose to log, every hour or every evening, translates what came in other languages, and sends it to your WhatsApp, Telegram or other chat (or by email, if your agent has a mail tool). Logging is off until you turn it on, and it keeps other people's messages for 72 hours at most.
+- **Keyword alerts.** A message to your own chat as soon as someone writes "help", "emergency" or any word you pick on a logged channel. At most 6 alerts an hour, so it never turns into noise.
+- **Station and network statistics.** Ask in plain words: who advertised today, which repeaters are around, how many hops to a station, how noisy is the channel, how much did we transmit, how is the battery. The answers come from your node and its contact book, with zero airtime. Opt in, and other mesh users can DM `!stats` for a one-line station summary.
+- **Node map on demand.** Ask "show me the mesh" on WhatsApp or Telegram and get a map of every station your gateway knows: your gateway in the centre, distance rings and bearings, colour by last heard. It is drawn offline (no map tiles, no network), and the agent sends it as an image or PDF. Zero airtime. An interactive geojson.io link is there too, on request. See [docs/DASHBOARDS.md](docs/DASHBOARDS.md).
+- **Dashboard and station reports with charts.** A live dashboard in the Control UI and the OpenClaw apps, or a station report sent as an image or PDF to any chat or email: stations heard, channel use, the bot's airtime budget and channel traffic per hour. Read-only, no positions or keys. See [docs/DASHBOARDS.md](docs/DASHBOARDS.md).
 - **Festival / mesh-community bot.** A pairing-gated assistant on your event's mesh. New contacts get a pairing challenge, you approve the ones you know, and the bot never spams the public channel: it can't, see below.
 
 One thing shapes all of these: **the agent listens on group channels but never speaks on them.** Receive-only is enforced in the code, not in the AI's instructions, and everything two-way happens in DMs. That is deliberate, and it is what makes this plugin a good mesh citizen: the full story is in the safety section below, and honestly, it is worth the read.
@@ -103,10 +107,12 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
 - [docs/USE-CASES.md](docs/USE-CASES.md): the recipe catalog: seven ways to use a mesh-reachable agent, with the config for each.
 - [docs/USAGE.md](docs/USAGE.md): day-2 operation from within OpenClaw: pairing lifecycle, agent-visible node data, group digest monitoring, position admin.
 - [docs/NODE-SETUP.md](docs/NODE-SETUP.md): node preparation and operational behavior (the one-client rule, contact management, GPS adverts).
-- [bundled-skills/meshcore-operate](bundled-skills/meshcore-operate/SKILL.md): operator skill shipped with the plugin. Run `/meshcore-operate` from an owner channel for status, pairing, updates and troubleshooting. Telegram shows it as `/meshcore_operate`, because Telegram command names allow only letters, digits and underscores. Slash command only; it never enters a model prompt.
+- [bundled-skills/meshcore-operate](bundled-skills/meshcore-operate/SKILL.md): operator skill shipped with the plugin. Run `/meshcore-operate` from an owner channel for status, pairing, updates and troubleshooting. Telegram shows it as `/meshcore_operate`, because Telegram command names allow only letters, digits and underscores. It also loads on its own when you ask an owner channel about the mesh, and refuses requests that come in over the mesh.
+  If `/meshcore-operate` is missing after install: `openclaw doctor --fix` run before `channels.meshcore` was configured switches the skill off, and it stays off after you configure the channel (host behaviour). Turn it back on with `openclaw config set skills.entries.meshcore-operate.enabled true --strict-json`, then restart the gateway.
 - [skills/meshcore-connect](skills/meshcore-connect/SKILL.md): the onboarding skill on ClawHub (`@fintlp/meshcore-connect`), published separately ([skills/CHANGELOG.md](skills/CHANGELOG.md)).
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md): verified firmware/software matrix and interop quirks.
 - [docs/GROUP-LOG.md](docs/GROUP-LOG.md): the group digest log: format, retention and size limits, and how to have your agent summarize it.
+- [docs/DASHBOARDS.md](docs/DASHBOARDS.md): the live dashboard, station reports and the offline station map, with commands, options and the footer setting.
 - [docs/AGENT-SCOPING.md](docs/AGENT-SCOPING.md): what a mesh-reachable agent can do, and how to bound it.
 - [docs/MIGRATION.md](docs/MIGRATION.md): required operator steps for the PR 2 DM approval, replay, command, owner-route, and pairing-budget changes.
 - [docs/PUBLISHING.md](docs/PUBLISHING.md): releasing this plugin to ClawHub: metadata contract, the entrypoint trap, and the release flow.
@@ -114,6 +120,20 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
 **Sibling:** running Meshtastic hardware instead of MeshCore? Same agent, other mesh: [openclaw-meshtastic](https://github.com/fintlp/openclaw-meshtastic) (`openclaw plugins install clawhub:@fintlp/openclaw-meshtastic`).
 
 The full config reference lives below in this README.
+
+## Versions to run, and why
+
+Keep the node firmware, OpenClaw and this plugin up to date. Each minimum below exists because something breaks or gets weaker without it. Checked against the MeshCore companion firmware source in December 2026.
+
+| Component | Minimum | Why | What happens below it |
+|---|---|---|---|
+| Node companion firmware | 1.16 | The oldest firmware this plugin was verified with (TCP companion protocol, DMs, contact sync). | Untested; the protocol details the plugin relies on may differ. |
+| Node companion firmware | 1.19.0 (recommended, current stable in December 2026) | Rejects a DM whose text is not valid UTF-8. A MeshCore DM carries only a 2-byte MAC, so a random forgery passes about k times in 65,536 (k = contacts sharing the sender's 1-byte hash); 1.19.0 drops most of those. | Forged DMs are more likely to reach the plugin. The plugin's pairing, contact checks and replay protection still apply. |
+| OpenClaw host | 2026.10.5 | The SDK APIs the plugin uses (async session envelope, channel prompt hooks, setup contract) exist from this version on. | The plugin does not install. |
+| OpenClaw host 2026.12.x | plugin 2026.12.1 | Older plugins break `openclaw doctor --fix` on 12.x hosts. | `doctor --fix` fails with ENOENT. |
+| This plugin | latest release | Security fixes ship only in the latest release (see SECURITY.md). | Known issues stay open. |
+
+MeshCore DMs are always encrypted by the node with the contact's shared secret; there is no channel-key fallback, so the plugin needs no firmware gate for DMs.
 
 ## Compatibility & maintenance policy
 
@@ -302,6 +322,7 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `outboundSignedPlain` | boolean | `false` | Deprecated and ignored. Companion firmware rejects SignedPlain (`txtType 2`) sends with ERR_CODE_UNSUPPORTED_CMD, so DMs always go out as Plain. `true` only logs a warning. |
 | `commandRepliesEnabled` | boolean | `true` | Feature toggle for plugin-native command replies. It never grants identity, owner, host-command, or native-command authorization. |
 | `commandPingAllowFrom` | array of strings/numbers | `[]` | Sole native-command compatibility exception: canonical full keys eligible for budgeted `!ping` replies after unique identity resolution and normal DM admission. |
+| `publicStats` | boolean | `false` | Opt-in public station stats: a DM that says exactly `!stats` gets one short line from the plugin (stations that advertised in 24 h, node uptime, own TX airtime, battery), without an agent turn or pairing challenge. See "Opt-in public station stats" below. |
 | `airtimeBudget` | object | on, 9% of 1 h | Caps the bot's LoRa time on air: `enabled`, `dutyCyclePercent` (default 9, EU868 allows 10% for all node traffic), `windowMs` (default 3600000, min 60000). Time on air from the node's SelfInfo radio settings (EU narrow until reported). Persisted across restarts. A message over budget is refused whole with a retry hint. `nodeCeilingPercent` (default 10): measured ceiling from the node's radio stats. `floodWeight` (default 2): charge multiplier for a DM without a known direct path. `dutyCyclePercent` and `nodeCeilingPercent` accept up to 100 and `floodWeight` goes down to 1 to loosen the limits (other regions, licensed operation): a security change, see "Loosening the limits" above |
 | `sendRateLimit` | object | derived from `airtimeBudget` (34 / 10 min on EU narrow, 20 with it off) | Normal DM packet limit (an explicit `maxSends` replaces the derived value) plus the size-aware pairing partition `min(3 × challengePackets, maxSends − 1)` (9 packets for the stock reply). Pairing ceilings remain when the general limiter is disabled. |
 | `sessionSendRateLimit` | object | 10 packets + 1270 UTF-8 bytes / 10 min / producing session | Low-level guard after target identity resolution and before any radio frame (`enabled`, `maxSends`, `maxBytes`, `windowMs`). Named accounts inherit the root; partial overrides deep-merge. No-key sends are account-only; auto-replies retain their route key on 2026.10.5. |
@@ -310,14 +331,18 @@ Add `--accept-capabilities` when OpenClaw refuses the update with "requires capa
 | `sendRetry` | object | see below | DM delivery-report auto-retry (default **off**). |
 | `durability` | object | see below | Inbound at-least-once delivery across gateway restarts (default **on**). |
 | `logInboundMessageContent` | boolean | `false` | When `true`, inbound log lines include up to 80 chars of text. |
+| `linkWatchdogSeconds` | integer | `300` | Rebuilds the connection when no data at all comes from the node for this many seconds while the socket stays open. The node answers the plugin's local 5 s poll, so a healthy link never stays silent that long. Nothing is sent on air. `0` turns it off, otherwise 60 to 3600. Separate from this setting, a poll that gets no answer for 60 s also rebuilds the connection. |
 | `advertLat` | number (-90..90) | - | Override the node's advertised latitude. Requires `advertLon` and a difference >1e-5° from current position. |
 | `advertLon` | number (-180..180) | - | Override the node's advertised longitude. Requires `advertLat` and a difference >1e-5° from current position. |
 | `groupMonitorMode` | `"digest" \| "session"` | `"digest"` | How admitted group/broadcast messages (see `groupPolicy`) are handled. `"digest"` appends them to `state/meshcore-group-log.jsonl` without waking an agent session (the default); `"session"` routes each to an agent session like a DM. Groups remain receive-only in both modes. |
-| `groupLog` | object | `{ retentionHours: 72, maxBytes: 5242880 }` | Digest log limits. `retentionHours` (1 to 8760) drops older entries; `maxBytes` (64 KiB to 100 MiB) drops the oldest entries when the file grows past it. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
+| `groupAlerts` | object | `{ enabled: false, keywords: [], maxPerHour: 6 }` | Keyword alerts: logged group texts that contain a keyword (whole word, any case, text only) are appended to `state/meshcore-group-alerts.jsonl` for an owner automation. Up to 50 keywords of 2 to 64 characters, optional `channels` (0 to 7), `maxPerHour` 1 to 60. Nothing on air, no agent turn. Stored messages are deleted with the owner command `/meshcore_log_clear`. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
+| `groupLog` | object | `{ retentionHours: 72, maxBytes: 5242880, reactions: false }` | Digest log limits. `reactions` also logs emoji reactions. `retentionHours` (1 to 8760) drops older entries; `maxBytes` (64 KiB to 100 MiB) drops the oldest entries when the file grows past it. See [docs/GROUP-LOG.md](docs/GROUP-LOG.md). |
 | `advertOnConnect` | boolean | `false` | Send one self-advert immediately after the node connects. |
 | `advertIntervalHours` | number ≥ 0 | `0` | Hours between scheduled self-adverts while connected. `0` disables scheduled adverts. Values > 0 are clamped to a minimum of 1 hour. |
 | `advertScope` | `"zero-hop" \| "flood"` | `"zero-hop"` | Self-advert scope. `"zero-hop"` reaches only direct-range neighbours; `"flood"` propagates mesh-wide and consumes shared airtime on every relay. |
-| `contactBookMaxEntries` | integer ≥ 0 | `500` | Cap on the persisted advert contact book. When full, the oldest advert-sourced entry is evicted; entries from the node's contact sync are never evicted. `0` means no cap. |
+| `contactBookMaxEntries` | integer ≥ 0 | `500` | Cap on the persisted advert contact book. When full, the oldest advert-sourced entry is evicted; entries from the node's contact sync are not evicted by the cap, only by `contactBookExpiryDays`. `0` means no cap. |
+| `contactBookExpiryDays` | integer 0 to 3650 | `30` | Contacts not heard for this many days are removed from the contact book. Contacts still in the node's own contact list are kept. Pairing approvals, allowlists and the contact's identity-binding history (SignedPlain prefixes) are kept; a removed contact comes back with its next advert. A stored time in the future counts as now. `0` means never. |
+| `reportFooter` | boolean | `true` | Station reports, the dashboard widget and station maps end with one small line, "Generated with openclaw-meshcore v<version> for OpenClaw by fintlp", linking the GitHub repository. `false` leaves it out. The line holds no data about your mesh. |
 | `name` | string | - | Display name of the account. |
 | `defaultTo` | string | - | Default outbound target. |
 | `accounts` | object | - | Named node connections. Each account inherits the top-level settings and can override them for itself. `durability`, `sessionSendRateLimit`, `inboundTurnBudget`, `airtimeBudget` and `groupLog` merge field by field; any other object set on an account, such as `sendRateLimit`, `sendPacing` or `sendRetry`, replaces the top-level one as a whole. |
@@ -423,6 +448,28 @@ The plugin recognizes the native commands `!ping`, `!status`, `!neighbours`, `!r
 
 A recognized blocked native command ends quietly before pairing, durable intake, a radio reply, or an agent/model turn. Native command marker rows are not replayed after a restart.
 
+### Opt-in public station stats (`!stats`)
+
+Off by default. With `"publicStats": true`, a DM whose whole text is `!stats` (case and surrounding spaces ignored) gets one short line from the plugin itself, for example:
+
+```text
+stats adv24h:12 up:2d5h txair:1.0% bat:4.05V
+```
+
+Stations that advertised in the last 24 hours (a count from the contact book by each station's own advert time, the gateway node and future times excluded), node uptime, the node's own transmit airtime share of the last hour, and battery voltage. Fields without a current value are left out. The reply never contains names, keys, positions or the contact list.
+
+Companion firmware answers a remote telemetry request with battery voltage at most and has no remote status reply, so this gives community members the usual station numbers without a login.
+
+Containment:
+
+- No agent turn, no model, no pairing challenge, no durable row, never replayed after a restart. Groups never get an answer.
+- The sender needs a validated unique full-key identity, like any admitted DM.
+- The DM policy still decides who may get an answer: `pairing` and `open` answer unknown senders, `allowlist` answers only allowlisted senders and `disabled` answers nobody.
+- One reply per sender per 10 minutes and 3 replies per account per 10 minutes. Requests over these limits are dropped silently. The reply also goes through the normal account send limit and airtime budget.
+- `commandRepliesEnabled: false` turns it off as well.
+
+It is a security-relevant choice: it lets any node in the node's contact list (or any sender, with auto-add on) learn these four numbers without pairing. Leave it off if that is not wanted.
+
 ### Sole compatibility exception: explicit full-key `!ping`
 
 An operator can opt a verified peer into native `!ping` **and nothing else**:
@@ -447,7 +494,7 @@ Every `commandPingAllowFrom` entry must be canonical `!` + 64 hex. A reply is po
 5. **Node contact requirement (firmware).** Current MeshCore node firmware **silently drops DMs from senders that are not in the node's own contact list**, no ACK, no queue, no companion signaling, no error anywhere. Add expected contacts on the node itself (MeshCore app, with the gateway channel temporarily disabled: one companion client at a time) or enable auto-add on the node. First thing to check when "nothing arrives".
 6. **Identity grades never grant authority.** Every admitted DM has exactly six valid wire prefix bytes and one unique full-key mapping in the receiving account's live synchronized contacts. `prefix-only` and `extended` are diagnostics only; a detected `mismatch` is refused. No grade, chat approval, or wildcard grants host or native command authority.
 7. **Unverified mesh owner routes are refused before a host turn.** `commands.ownerAllowFrom` bare IDs/prefixes, `!`-prefixed IDs/prefixes, and explicit `meshcore:` entries are matched only against current validated full-key facts. A match refuses the whole route, including ordinary chat, because OpenClaw owner-only tools depend on `senderIsOwner` rather than `CommandAuthorized` alone. This deliberately protects gateway, automation, and similarly privileged tools. Non-mesh owner semantics are unchanged.
-8. **Mesh DM sessions inherit the agent's toolset unless you scope it.** Bind mesh traffic to a **dedicated agent with an isolated workspace and narrow tools**, with safety-critical denials in the agent baseline. For multi-account installations, use `session.dmScope: "per-account-channel-peer"`. OpenClaw's top-level `tools.toolsBySender` can provide defense-in-depth filtering, but it is separate from the removed MeshCore group setting and cannot authenticate a peer. There is no SDK plugin-native direct per-DM tool-policy callback today ([openclaw/openclaw#176348](https://github.com/openclaw/openclaw/issues/176348)). See docs/AGENT-SCOPING.md for operator recipes.
+8. **Mesh DM sessions inherit the agent's toolset unless you scope it.** Bind mesh traffic to a **dedicated agent with an isolated workspace and narrow tools**, with safety-critical denials in the agent baseline. For multi-account installations, use `session.dmScope: "per-account-channel-peer"`. OpenClaw's top-level `tools.toolsBySender` can provide defense-in-depth filtering, but it is separate from the removed MeshCore group setting and cannot authenticate a peer. There is no SDK plugin-native direct per-DM tool-policy callback today ([openclaw/openclaw#176348](https://github.com/openclaw/openclaw/issues/176348)). See docs/AGENT-SCOPING.md for operator recipes, or ask your agent to "set up access tiers": approved contacts then chat with a guest agent without tools, and only your own nodes reach your main agent.
 9. **Group tools are group-wide and route-sensitive.** Group-local `toolsBySender` is rejected because MeshCore group frames have no radio-author identity. Configure `groups["channel:N"].tools` instead and keep protected groups on `groupScope: "per-group"`; main-scoped protected turns are refused, with replay dead-letter reason `group-scope-main`. Group commands cannot bypass mention gating.
 
 ### Pairing: request and airtime containment
@@ -535,3 +582,5 @@ Live verification against a dedicated test node (companion server on TCP 5000):
 ## License
 
 MIT: see `LICENSE`.
+
+Every runtime dependency the plugin installs uses a permissive licence (all MIT today). CI checks this on every pull request with `npm run licenses`, which reads the licence of each runtime package in `npm-shrinkwrap.json` and fails when a package brings a licence that is not on the allowed list (MIT, ISC, BSD, Apache-2.0 and similar) or has none.

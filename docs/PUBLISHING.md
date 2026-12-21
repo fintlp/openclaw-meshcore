@@ -85,6 +85,60 @@ clawhub package publish . --changelog "$(awk '/^## <VERSION>/{f=1;next} /^## /{f
 - Inspector reports land in `reports/`: gitignored, do not commit.
 - Versioning is date-based: `2026.10.x` (bump `package.json#version` per release).
 
+## Security pre-check with ClawScan (before every publish)
+
+ClawHub scans every submitted version with ClawScan and shows the verdict on the plugin page. A finding cannot be fixed on a published version, only by a new release, so run the same scan locally first. Added on 2026-12-13, after openclaw-meshtastic 2026.12.4 was marked suspicious for a security check that failed open.
+
+ClawScan (`@openclaw/clawscan`, from github.com/openclaw/clawscan) has a `clawhub` profile that matches ClawHub's production setup. For a plugin it runs the A.I.G MCP code audit (`aig-mcp`) over the plugin without `node_modules`, then the same evidence-only judge. It needs Docker running and an OpenAI API key, and each run costs some API usage. The scan uses an LLM: a clean local result lowers the risk of a finding, it does not guarantee a clean ClawHub verdict.
+
+Setup, once per machine. Store the key in the macOS Keychain; it never goes into a file, a repo or a chat. Copy the key with the copy button on the OpenAI page, then read it from the clipboard: the interactive `-w` prompt of `security` accepts only 128 characters and silently cuts longer OpenAI keys (the API then answers 401). Clear the clipboard afterwards.
+
+```bash
+npm install -g @openclaw/clawscan
+security add-generic-password -U -a "$USER" -s clawscan-openai -w "$(pbpaste)"
+pbcopy < /dev/null
+```
+
+Check the key before a scan: `curl -s -o /dev/null -w '%{http_code}' https://api.openai.com/v1/models -H "Authorization: Bearer $(security find-generic-password -a "$USER" -s clawscan-openai -w)"` must print 200. The scanner runtime image is about 4 GB; if the first scan fails with "docker: unexpected EOF", pull it once with `docker pull ghcr.io/openclaw/clawscan-runtime:latest`.
+
+Scan the packed package, not the source tree: ClawHub scans the published artifact (dist, manifest, README, bundled skills). From the clean release worktree, after `npm ci` and `npm run build`:
+
+```bash
+mkdir -p /tmp/clawscan-pre
+npm pack --pack-destination /tmp/clawscan-pre
+cd /tmp/clawscan-pre
+tar xzf fintlp-openclaw-meshcore-*.tgz
+OPENAI_API_KEY="$(security find-generic-password -a "$USER" -s clawscan-openai -w)" clawscan /tmp/clawscan-pre/package --profile clawhub --output /tmp/clawscan-pre/report.json
+```
+
+What to expect: the scan takes about 25 to 30 minutes per package and ends with a summary. Publish only when it shows `issues_found: 0`, `gate: pass`, `clean: 1` and `errors: 0`. The judge's verdict in the report must be `benign` (`jq '.judge.result.verdict' /tmp/clawscan-pre/report.json`). A run that ends with "scan incomplete" or "judge not started" has checked nothing: read the scanner error in the report (an invalid key shows as 401, a broken image pull as "docker: unexpected EOF"), fix it and scan again. After a clean scan, confirm that the package you publish is the one you scanned: build from the merge commit in a clean checkout and compare `dist/`, README, manifest, shrinkwrap and bundled skills with the scanned `package/` folder (`diff -r`).
+
+Read the verdict and every finding before publishing. Fix real findings in the release PR and scan again. If a finding is a false positive, note why in the release PR; publish only with maintainer review.
+
+After publishing, fetch ClawHub's own report for the record:
+
+```bash
+clawhub scan download @fintlp/openclaw-meshcore --kind plugin --version <VERSION> -o /tmp/clawscan-pre/clawhub-report.zip
+clawhub package moderation-status @fintlp/openclaw-meshcore
+```
+
+### Screening record
+
+| Version | Local ClawScan (clawhub profile) | ClawHub scan |
+|---|---|---|
+| 2026.12.4 | not run (the step did not exist yet) | MT suspicious: unknown gateway firmware failed open (fixed in 2026.12.5); MC clean |
+| 2026.12.5 | both clean, verdict benign | both clean |
+| 2026.12.6 | both clean, verdict benign | both clean |
+| 2026.12.7 | both clean, verdict benign | MT suspicious: turn budget kept made-up sender ids after account-cap drops (fixed in 2026.12.8); MC not published |
+| 2026.12.8 | both clean, verdict benign | MT clean; MC suspicious: inbound replay check lets a DM through when the durability store fails (fail-open since 2026.10.15, fixed in 2026.12.9) |
+| 2026.12.9 | both clean, verdict benign (run 1 on the pre-fix commits also clean; the release waited for a watchdog cleanup fix and was scanned again) | both clean |
+| 2026.12.10 | both clean, verdict benign | both clean |
+| 2026.12.11 | both clean, verdict benign (run 1 marked MT suspicious: HTTP fromradio reply read without a size limit; fixed before release and scanned again) | both clean |
+| 2026.12.12 | both clean, verdict benign (run 1 marked MT suspicious: sensor alert note carried the mesh-supplied node name and sensor text into the main session; fixed before release, the note now holds only node id and channel, and scanned again) | both clean |
+| 2026.12.13 | both clean, verdict benign | both clean |
+
+Add a row for every release.
+
 ## Release rules (issue #62; verified 2026-11-18)
 
 `dist/` is gitignored and `prepack` rebuilds it, the README ships in the package, and `clawhub package publish` reads the GitHub source on `main`. So:

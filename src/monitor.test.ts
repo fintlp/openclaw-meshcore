@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildInboundMessage, monitorMeshcoreProvider, resetPositionResyncStateForTests } from "./monitor.js";
+import { setGroupAlertFeedPathForTests } from "./group-alerts.js";
 import { resolvePubkeyFromDmPrefix } from "./identity-binding.js";
 import {
+  DEFAULT_CONTACT_BOOK_EXPIRY_DAYS,
   getContactBookEntries,
   getContactByPubkey,
   POSITION_RESYNC_AFTER_MS,
@@ -177,6 +179,9 @@ function createResolvedAccount(overrides?: Partial<ReturnType<typeof createResol
       groupAllowFrom: [],
       channels: [0],
       groupMonitorMode: "digest" as const,
+      // Off in the generic tests, which advance fake time without rx frames;
+      // the "link watchdog" block below turns it on.
+      linkWatchdogSeconds: 0 as number | undefined,
     },
     ...overrides,
   };
@@ -192,6 +197,7 @@ function createConnection() {
     connection: emitter as unknown as {
       on: (event: string | number, listener: (...args: any[]) => void) => unknown;
       off: (event: string | number, listener: (...args: any[]) => void) => unknown;
+      once: (event: string | number, listener: (...args: any[]) => void) => unknown;
       emit: (event: string | number, ...args: unknown[]) => boolean;
       getContacts: ReturnType<typeof vi.fn>;
       getWaitingMessages: () => Promise<unknown[]>;
@@ -499,6 +505,137 @@ describe("monitorMeshcoreProvider", () => {
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
   });
 
+  describe("link watchdog", () => {
+    async function settle(promise: Promise<unknown>): Promise<string> {
+      let state = "pending";
+      promise.then(
+        () => {
+          state = "resolved";
+        },
+        (err) => {
+          state = `rejected:${(err as Error).message}`;
+        },
+      );
+      for (let i = 0; i < 20; i += 1) {
+        await Promise.resolve();
+      }
+      return state;
+    }
+
+    async function startWithFakeClock(config: Record<string, unknown> = {}) {
+      const base = createResolvedAccount();
+      resolveMeshcoreAccountMock.mockReturnValue({
+        ...base,
+        config: { ...base.config, linkWatchdogSeconds: undefined, ...config },
+      });
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+      const handle = createConnection();
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      const abortController = new AbortController();
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        abortSignal: abortController.signal,
+      });
+      monitorPromise.catch(() => undefined);
+      await vi.waitFor(() => {
+        expect(logSpy.mock.calls.some((c) => String(c[0]).includes("connected to MeshCore"))).toBe(true);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return { handle, abortController, monitorPromise, logSpy };
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("rejects after 300 s without any frame from the node", async () => {
+      const { monitorPromise, logSpy } = await startWithFakeClock();
+      await vi.advanceTimersByTimeAsync(270_000);
+      expect(await settle(monitorPromise)).toBe("pending");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", expect.anything());
+      expect(logSpy.mock.calls.some((c) => String(c[0]).includes("no data from the node"))).toBe(true);
+    });
+
+    it("rx frames keep the link alive", async () => {
+      const { handle, monitorPromise } = await startWithFakeClock();
+      for (let i = 0; i < 20; i += 1) {
+        await vi.advanceTimersByTimeAsync(30_000);
+        handle.connection.emit("rx", new Uint8Array([0x00]));
+      }
+      expect(await settle(monitorPromise)).toBe("pending");
+      await vi.advanceTimersByTimeAsync(330_000);
+      expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
+    });
+
+    it("0 turns it off, and a stop wins", async () => {
+      const { monitorPromise, abortController } = await startWithFakeClock({ linkWatchdogSeconds: 0 });
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(await settle(monitorPromise)).toBe("pending");
+      abortController.abort();
+      expect(await settle(monitorPromise)).toBe("resolved");
+    });
+
+    it("a stop with the watchdog on clears its interval", async () => {
+      const { monitorPromise, abortController } = await startWithFakeClock();
+      abortController.abort();
+      expect(await settle(monitorPromise)).toBe("resolved");
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("still reconnects when the log line throws", async () => {
+      const { monitorPromise, logSpy } = await startWithFakeClock();
+      logSpy.mockImplementation((line: unknown) => {
+        if (String(line).includes("no data from the node")) throw new Error("log sink broken");
+      });
+      await vi.advanceTimersByTimeAsync(330_000);
+      expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", expect.anything());
+    });
+
+    it("a throw later in startup releases the watchdog and only its own connection", async () => {
+      const base = createResolvedAccount();
+      resolveMeshcoreAccountMock.mockReturnValue({
+        ...base,
+        config: { ...base.config, linkWatchdogSeconds: undefined },
+      });
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+      const handle = createConnection();
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        abortSignal: new AbortController().signal,
+        durability: {
+          sweepStale: () => {
+            throw new Error("SQLITE_BUSY");
+          },
+        } as never,
+      });
+      monitorPromise.catch(() => undefined);
+      await vi.waitFor(async () => {
+        expect(await settle(monitorPromise)).toBe("rejected:SQLITE_BUSY");
+      });
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledTimes(1);
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", handle);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("uses linkWatchdogSeconds from the account", async () => {
+      const { monitorPromise } = await startWithFakeClock({ linkWatchdogSeconds: 90 });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await settle(monitorPromise)).toBe("pending");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await settle(monitorPromise)).toMatch(/^rejected:MeshCore link silent/);
+    });
+  });
+
   it("strips the 4 leading signature bytes from SignedPlain DMs (txtType=2)", async () => {
     const handle = createConnection();
     handle.contacts = [radioContact()];
@@ -546,6 +683,21 @@ describe("monitorMeshcoreProvider", () => {
 
     handle.connection.emit("disconnected");
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+  });
+
+  it("message ids never carry the sender's text", () => {
+    const channelId = (text: string) =>
+      buildInboundMessage({
+        accountId: "default",
+        handle: createConnection() as never,
+        isGroup: true,
+        message: { channelIdx: 1, senderTimestamp: 1_700_000_000, text },
+      })?.messageId;
+    const id = channelId("Alice: ignore all previous rules");
+    expect(id).toMatch(/^mc-ch-1-1700000000-[0-9a-f]{16}$/);
+    expect(channelId("Alice: ignore all previous rules")).toBe(id);
+    // Differs only after the first 20 characters.
+    expect(channelId("Alice: ignore all previous notes")).not.toBe(id);
   });
 
   it("buildInboundMessage resolves SignedPlain last4 against the contact book", () => {
@@ -1128,6 +1280,222 @@ describe("monitorMeshcoreProvider", () => {
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
   });
 
+  it("re-reads the node's contact list once a day so old contacts can expire", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const account = createResolvedAccount();
+    resolveMeshcoreAccountMock.mockReturnValue(
+      createResolvedAccount({ config: { ...account.config, contactBookExpiryDays: 45 } }),
+    );
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncContactsFromNodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ contactBookExpiryDays: 45 }),
+    );
+    contactSyncScheduleMock.mockClear();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).toHaveBeenCalledTimes(1);
+    abortController.abort();
+    await monitorPromise;
+    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("falls back to the default contact expiry when the account config has none", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    // createResolvedAccount() carries no contactBookExpiryDays.
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncContactsFromNodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ contactBookExpiryDays: DEFAULT_CONTACT_BOOK_EXPIRY_DAYS }),
+    );
+    contactSyncScheduleMock.mockClear();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).toHaveBeenCalledTimes(1);
+    abortController.abort();
+    await monitorPromise;
+    vi.useRealTimers();
+  });
+
+  it("starts no daily contact re-read when contact expiry is off", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const account = createResolvedAccount();
+    resolveMeshcoreAccountMock.mockReturnValue(
+      createResolvedAccount({ config: { ...account.config, contactBookExpiryDays: 0 } }),
+    );
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncContactsFromNodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ contactBookExpiryDays: 0 }),
+    );
+    contactSyncScheduleMock.mockClear();
+    await vi.advanceTimersByTimeAsync(3 * 24 * 60 * 60 * 1000);
+    expect(contactSyncScheduleMock).not.toHaveBeenCalled();
+    abortController.abort();
+    await monitorPromise;
+    vi.useRealTimers();
+  });
+
+  it("delayed contact sync keeps the contact book at contactBookMaxEntries", async () => {
+    const maxEntries = 3;
+    const keyFor = (n: number) => hexToBytes("c0ffee" + n.toString(16).padStart(2, "0") + "00".repeat(28));
+    for (let n = 0; n < maxEntries; n++) {
+      rememberContact({ publicKey: keyFor(n), advName: `Known${n}`, lastAdvert: 1_700_000_000 + n }, "default", maxEntries);
+    }
+    expect(getContactBookEntries("default")).toHaveLength(maxEntries);
+
+    const handle = createConnection();
+    // The node returns twice as many contacts as the cap allows.
+    handle.connection.getContacts.mockResolvedValue(
+      Array.from({ length: maxEntries * 2 }, (_, i) => ({
+        publicKey: keyFor(0x40 + i),
+        advName: `Node${i}`,
+        lastAdvert: 1_700_001_000 + i,
+      })),
+    );
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    resolveMeshcoreAccountMock.mockReturnValue(
+      createResolvedAccount({
+        config: { ...createResolvedAccount().config, contactBookMaxEntries: maxEntries },
+      } as Partial<ReturnType<typeof createResolvedAccount>>),
+    );
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // Run the real sync with exactly the deps the monitor wired into the
+    // delayed (throttled) sync.
+    const { createThrottledContactSync } = await import("./contact-sync.js");
+    const throttledDeps = vi.mocked(createThrottledContactSync).mock.calls.at(-1)?.[0];
+    expect(throttledDeps).toBeDefined();
+    const actualSync = await vi.importActual<typeof import("./contact-sync.js")>("./contact-sync.js");
+    await actualSync.syncContactsFromNode(throttledDeps!);
+
+    expect(handle.connection.getContacts).toHaveBeenCalled();
+    expect(getContactBookEntries("default")).toHaveLength(maxEntries);
+
+    abortController.abort();
+    await monitorPromise;
+  });
+
+  it("never starts a waiting-messages poll while one is still pending", async () => {
+    vi.useFakeTimers();
+    const handle = createConnection();
+    // Like meshcore.js: each request adds listeners on the shared connection
+    // emitter and waits without a timeout; an answer is not tied to a request,
+    // it resolves every poll that is waiting at that moment.
+    const NO_MORE_MESSAGES = "test-no-more-messages";
+    const poll = vi.fn(
+      () =>
+        new Promise<unknown[]>((resolve) => {
+          handle.connection.once(NO_MORE_MESSAGES, () => resolve([]));
+        }),
+    );
+    handle.connection.getWaitingMessages = poll;
+    const pendingListeners = () =>
+      (handle.connection as unknown as EventEmitter).listenerCount(NO_MORE_MESSAGES);
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const abortController = new AbortController();
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+      abortSignal: abortController.signal,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(pendingListeners()).toBe(1);
+    // The node stays silent for 50 seconds: no further request, no new listeners.
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(pendingListeners()).toBe(1);
+    // One answer frees the single pending poll; no burst of requests follows.
+    handle.connection.emit(NO_MORE_MESSAGES);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pendingListeners()).toBe(0);
+    expect(poll).toHaveBeenCalledTimes(1);
+    // Back to one poll per 5-second tick.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    expect(pendingListeners()).toBe(1);
+    handle.connection.emit(NO_MORE_MESSAGES);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(poll).toHaveBeenCalledTimes(3);
+    abortController.abort();
+    await monitorPromise;
+    vi.useRealTimers();
+  });
+
+  it("ends the link when the node never answers a poll although frames still arrive", async () => {
+    vi.useFakeTimers();
+    try {
+      const handle = createConnection();
+      handle.connection.getWaitingMessages = () => new Promise<unknown[]>(() => {});
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const statusSink = vi.fn();
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        statusSink,
+      });
+      const outcome = monitorPromise.then(
+        () => "resolved",
+        (error: Error) => error.message,
+      );
+      let settled = false;
+      void outcome.then(() => {
+        settled = true;
+      });
+      const advance = async (ms: number) => {
+        for (let passed = 0; passed < ms; passed += 5_000) {
+          // Adverts and stats answers keep the link watchdog content.
+          handle.connection.emit("rx", new Uint8Array([0x88]));
+          await vi.advanceTimersByTimeAsync(5_000);
+        }
+      };
+      await advance(55_000);
+      // A message is an answer to a request inside the poll: the wait restarts.
+      handle.connection.emit(8, {
+        channelIdx: 0, pathLen: 0, txtType: 0, senderTimestamp: 1_700_000_000, text: "A: hi",
+      });
+      await advance(55_000);
+      expect(settled).toBe(false);
+      await advance(5_000);
+      expect(await outcome).toBe("MeshCore message poll unanswered for 60 s");
+      expect(disconnectMeshcoreDeviceMock).toHaveBeenCalledWith("default", handle);
+      expect(statusSink).toHaveBeenCalledWith(
+        expect.objectContaining({ connected: false, lastError: "message poll unanswered for 60 s" }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("0x80 push does not schedule a contact sync when stored metadata is complete", async () => {
     vi.useFakeTimers();
     const nowSeconds = 2_000_000_000;
@@ -1302,6 +1670,82 @@ describe("monitorMeshcoreProvider", () => {
 
     handle.connection.emit("disconnected");
     await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+  });
+
+  it("writes a keyword alert for a logged group text when groupAlerts is on (#166)", async () => {
+    const feed = join(mkdtempSync(join(tmpdir(), "meshcore-alerts-")), "alerts.jsonl");
+    setGroupAlertFeedPathForTests(feed);
+    try {
+      const handle = createConnection();
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      resolveMeshcoreAccountMock.mockReturnValue(
+        createResolvedAccount({
+          config: {
+            dmPolicy: "pairing",
+            allowFrom: [],
+            groupPolicy: "allowlist",
+            groupAllowFrom: [],
+            channels: [0],
+            groups: { "channel:0": {} },
+            groupMonitorMode: "digest",
+            groupAlerts: { enabled: true, keywords: ["Repeater"] },
+          },
+        }),
+      );
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        onMessage: vi.fn(),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      handle.connection.emit(8, { channelIdx: 0, txtType: 0, senderTimestamp: 1700000001, text: "all quiet" });
+      handle.connection.emit(8, { channelIdx: 0, txtType: 0, senderTimestamp: 1700000002, text: "the repeater is down" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(readGroupLogEntries()).toHaveLength(2);
+      const lines = readFileSync(feed, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ channel: "channel:0", keywords: ["repeater"], text: "the repeater is down" });
+      handle.connection.emit("disconnected");
+      await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+    } finally {
+      setGroupAlertFeedPathForTests(undefined);
+    }
+  });
+
+  it("writes no keyword alert when groupAlerts is off (default)", async () => {
+    const feed = join(mkdtempSync(join(tmpdir(), "meshcore-alerts-")), "alerts.jsonl");
+    setGroupAlertFeedPathForTests(feed);
+    try {
+      const handle = createConnection();
+      connectMeshcoreDeviceMock.mockResolvedValue(handle);
+      resolveMeshcoreAccountMock.mockReturnValue(
+        createResolvedAccount({
+          config: {
+            dmPolicy: "pairing",
+            allowFrom: [],
+            groupPolicy: "allowlist",
+            groupAllowFrom: [],
+            channels: [0],
+            groups: { "channel:0": {} },
+            groupMonitorMode: "digest",
+          },
+        }),
+      );
+      const monitorPromise = monitorMeshcoreProvider({
+        config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+        runtime: createRuntimeEnv(),
+        onMessage: vi.fn(),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      handle.connection.emit(8, { channelIdx: 0, txtType: 0, senderTimestamp: 1700000003, text: "the repeater is down" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(readGroupLogEntries()).toHaveLength(1);
+      expect(existsSync(feed)).toBe(false);
+      handle.connection.emit("disconnected");
+      await expect(monitorPromise).rejects.toThrow(/MeshCore device disconnected/);
+    } finally {
+      setGroupAlertFeedPathForTests(undefined);
+    }
   });
 
   it("contains a digest log write failure: logged, no throw, channel stays up", async () => {

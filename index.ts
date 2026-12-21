@@ -1,4 +1,6 @@
 import { defineBundledChannelEntry } from "openclaw/plugin-sdk/channel-entry-contract";
+import { registerDashboardMethod } from "./src/dashboard-method.js";
+import { registerLogCommands } from "./src/log-commands.js";
 
 export default defineBundledChannelEntry({
   id: "meshcore",
@@ -12,5 +14,9 @@ export default defineBundledChannelEntry({
   runtime: {
     specifier: "./runtime-api.js",
     exportName: "setMeshcoreRuntime",
+  },
+  registerFull(api) {
+    registerLogCommands(api);
+    registerDashboardMethod(api);
   },
 });

@@ -114,6 +114,12 @@ export type DurabilityStore = {
   /** Unconditional WAL truncate checkpoint (blanked bytes must not linger in the WAL). */
   checkpoint(): void;
   metrics(accountId: string): DurabilityMetrics;
+  /**
+   * True once a store call has failed (sticky). Set by the fail-open
+   * wrapper; the inbound replay check then falls back to the in-memory
+   * recent-DM history. Optional: a bare store never reports degraded.
+   */
+  isDegraded?(): boolean;
   /** Raw message payload for a claimed replay event. */
   rawJsonOf(id: number): string | null;
   close(): void;
@@ -628,6 +634,29 @@ export async function openDurabilityStore(params: {
   }
 }
 
+/** What the fail-open wrapper answers when a store call fails. */
+const FAIL_OPEN_DEFAULTS: Record<string, () => unknown> = {
+  intake: () => ({ id: -1, duplicate: false }),
+  isDuplicate: () => false,
+  findDuplicate: () => null,
+  checkpoint: () => undefined,
+  // A failed claim on a persisted row must not authorize a live dispatch:
+  // the row remains replayable, so "claimed" here can duplicate the turn.
+  claim: () => "busy",
+  claimNext: () => null,
+  markDispatched: () => undefined,
+  releaseClaim: () => undefined,
+  deadLetter: () => undefined,
+  sweepStale: () => [],
+  startupSweep: () => undefined,
+  pendingCount: () => 0,
+  cursor: () => ({ lastEventId: 0, updatedAt: 0 }),
+  prune: () => ({ removed: 0 }),
+  metrics: () => ({ pending: 0, dead: 0, oldestPendingAt: null, duplicates: 0, degraded: true }),
+  rawJsonOf: () => null,
+  close: () => undefined,
+};
+
 /**
  * Fail-open wrapper: intake/read failures continue without durability; a
  * failed claim on a persisted row returns busy so it remains retryable rather
@@ -647,29 +676,8 @@ function makeFailOpen(store: DurabilityStore, log: (msg: string) => void): Durab
       );
     }
   };
-  const defaults: Record<string, () => unknown> = {
-    intake: () => ({ id: -1, duplicate: false }),
-    isDuplicate: () => false,
-    findDuplicate: () => null,
-    checkpoint: () => undefined,
-    // A failed claim on a persisted row must not authorize a live dispatch:
-    // the row remains replayable, so "claimed" here can duplicate the turn.
-    claim: () => "busy",
-    claimNext: () => null,
-    markDispatched: () => undefined,
-    releaseClaim: () => undefined,
-    deadLetter: () => undefined,
-    sweepStale: () => [],
-    startupSweep: () => undefined,
-    pendingCount: () => 0,
-    cursor: () => ({ lastEventId: 0, updatedAt: 0 }),
-    prune: () => ({ removed: 0 }),
-    metrics: () => ({ pending: 0, dead: 0, oldestPendingAt: null, duplicates: 0, degraded: true }),
-    rawJsonOf: () => null,
-    close: () => undefined,
-  };
   const wrapped = {} as Record<string, (...args: unknown[]) => unknown>;
-  for (const key of Object.keys(defaults)) {
+  for (const key of Object.keys(FAIL_OPEN_DEFAULTS)) {
     const fn = (store as unknown as Record<string, (...args: unknown[]) => unknown>)[key];
     wrapped[key] = (...args: unknown[]) => {
       try {
@@ -680,10 +688,11 @@ function makeFailOpen(store: DurabilityStore, log: (msg: string) => void): Durab
         return result;
       } catch (err) {
         note(key, err);
-        return defaults[key]();
+        return FAIL_OPEN_DEFAULTS[key]();
       }
     };
   }
+  wrapped.isDegraded = () => degraded;
   return wrapped as unknown as DurabilityStore;
 }
 

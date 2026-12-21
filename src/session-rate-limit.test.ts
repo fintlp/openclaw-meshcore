@@ -134,7 +134,8 @@ describe("MeshCore low-level per-session flood guard (#46)", () => {
     expect(on).not.toHaveBeenCalled();
     expect(registerHook).not.toHaveBeenCalled();
     expect(telegram).toEqual({ allowProviderPreview: true });
-  });
+    // The first register call loads the host SDK, which can pass 5 s on a busy machine.
+  }, 30_000);
 
   it("refuses a real same-session Promise.all burst before any radio frame with typed errors and safe logs", async () => {
     const cfg = config();

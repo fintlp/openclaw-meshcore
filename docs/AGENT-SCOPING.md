@@ -38,20 +38,20 @@ The boundaries of that promise, all three worth stating when it matters: a messa
 
 Admission is not authorization: `dmPolicy` decides who gets in, tool policy decides what they can make the agent do. The layers available **today**, weakest-to-strongest operational effort:
 
-- **Per-DM-sender denies via the gateway's global `tools.toolsBySender` (works now, recommended).** The core sender-policy layer applies to mesh DM turns: keys are `channel:meshcore:<nodeId>` where the node id is the sender id this plugin stamps (also shown in the pairing flow and sessions list). Example: every mesh contact loses shell and filesystem tools, your own handheld keeps them:
+- **Per-DM-sender denies via the gateway's global `tools.toolsBySender` (works now, recommended).** The core sender-policy layer applies to mesh DM turns: keys are `channel:meshcore:<nodeId>` where the node id is the sender id this plugin stamps (also shown in the pairing flow and sessions list). Example: every listed mesh contact loses shell, file-write and cross-channel tools, your own handheld keeps them. A contact without an entry keeps them too, so for "everyone except me" use the tiers below:
 
 ```json5
 {
   tools: {
     toolsBySender: {
-      "channel:meshcore:AB12CD34EF56": {}, // your handheld: no extra restriction
-      "channel:meshcore:DEADBEEF0102": { deny: ["exec", "process", "write", "edit", "apply_patch", "gateway"] },
+      "channel:meshcore:!a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {}, // your handheld: no extra restriction
+      "channel:meshcore:!b1c2d3e4b1c2d3e4b1c2d3e4b1c2d3e4b1c2d3e4b1c2d3e4b1c2d3e4b1c2d3e4": { deny: ["group:runtime", "group:fs", "ls", "group:sessions", "sessions_create", "group:messaging", "group:automation", "group:nodes", "group:ui", "group:web"] },
     },
   },
 }
 ```
 
-Match order is channel+id, id, e164, username, name, then wildcard: put specific node ids first. Caveat, stated plainly: this filters what a sender may *invoke*; it does not *authenticate* them (mesh DM identity stays convenience-grade, see the trust model above). It is defense-in-depth, not a lock.
+The key needs the full node id: `!` and 64 lower-case hex characters. A shortened id, or one without the `!`, matches nobody and the denial silently does nothing. Match order is channel+id, id, e164, username, name, then wildcard: put specific node ids first. Caveat, stated plainly: this filters what a sender may *invoke*; it does not *authenticate* them (mesh DM identity stays convenience-grade, see the trust model above). It is defense-in-depth, not a lock.
 
 - **A dedicated restricted agent for the mesh (strongest isolation).** `multiAgent` bindings route mesh DMs to their own agent entry (separate workspace, model policy, and tool allow/deny) so a mesh-originated session never shares blast radius with your primary agent:
 
@@ -64,7 +64,7 @@ Match order is channel+id, id, e164, username, name, then wildcard: put specific
       main: { workspace: "~/.openclaw/workspace" },
       mesh: {
         workspace: "~/.openclaw/workspace-mesh",
-        tools: { deny: ["exec", "process", "write", "edit", "apply_patch", "gateway", "sessions_spawn"] },
+        tools: { profile: "minimal" }, // replies only: no shell, no file writes, no sends to other channels or sessions
       },
     },
   },
@@ -106,7 +106,26 @@ What does not exist yet (issue #9): **plugin-native** per-DM tool config, a `cha
 
 ### The audit checks this for you
 
-`openclaw security audit` reports a plugin finding when mesh traffic can reach an agent whose tool policy leaves any of `exec`, `process`, `code_execution`, `write`, `edit` or `apply_patch` available: `info` for DMs (MeshCore DMs are bound to the sender's public key), and `warn` for every channel in `groupMonitorMode: "session"` without a `groups.<id>.tools` baseline that blocks them, because group senders are never authenticated. The host's own check only covers `"open"` policies. The plugin check is best-effort: it reads profiles, allow, alsoAllow and deny lists, but not sandboxing or exec approvals.
+`openclaw security audit` reports two plugin findings per route: `info` for DMs (MeshCore DMs are bound to the sender's public key), and `warn` for every channel in `groupMonitorMode: "session"` without a `groups.<id>.tools` baseline that blocks the tools, because group senders are never authenticated.
+
+- `dm_agent_tools` / `group_agent_tools`: the agent still has shell or file-write tools (`exec`, `process`, `code_execution`, `write`, `edit`, `apply_patch`).
+- `dm_agent_reach` / `group_agent_reach`: the agent can act outside the mesh: `message` (send on your other channels); `sessions_send`, `sessions_spawn`, `conversations_send`, `conversations_turn` (push text into other sessions, your main session included); `sessions`, `sessions_list`, `sessions_history`, `sessions_search`, `sessions_create`, `conversations_list`, `subagents` (list and read other sessions: with `tools.sessions.visibility: "all"` that is every chat the gateway holds); `read`, `ls` (files); `nodes`, `computer` or `browser`. The `messaging` profile carries the message and session tools, so it is not a safe choice for a mesh agent.
+
+Senders bound to their own agent by an exact peer binding (`match.peer`) are checked as well, each with a `.peer.<id>` finding. The host's own check only covers `"open"` policies. The plugin check is best-effort: it reads profiles, allow, alsoAllow and deny lists from `agents.entries` (and the older `agents.list`), but not `tools.toolsBySender`, sandboxing or exec approvals.
+
+If a mesh agent needs more than the `minimal` profile, deny everything that reaches beyond the mesh:
+
+```json5
+tools: { deny: ["group:runtime", "group:fs", "ls", "group:sessions", "sessions_create", "group:messaging", "group:automation", "group:nodes", "group:ui", "group:web"] },
+```
+
+`gateway` and `cron` are in `group:automation`; the host already refuses them to senders who are not the owner, the deny makes it explicit. `group:fs` includes `read`, so a mesh message cannot have a private file read out, and `group:web` is in the list because a fetched URL can carry data out. Checked against the OpenClaw 2026.12.3 tool builder for a non-owner mesh sender on the coding profile: what is left is the goal tools only.
+
+An agent that serves other people (contacts, test nodes, anyone who is not you) is safest with no tools at all: `tools: { deny: ["*"] }`. It still answers; replies are not a tool.
+
+## Two tiers: guests and your own nodes
+
+To let friends chat while your own handheld reaches your main agent, bind the channel to a guest agent without tools and add one exact `peer` binding per own node. The operate skill has the steps: `bundled-skills/meshcore-operate/access-tiers.md`, or ask your agent "set up access tiers".
 
 ## Layer 3: operational hygiene
 

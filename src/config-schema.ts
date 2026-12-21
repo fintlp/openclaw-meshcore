@@ -137,14 +137,26 @@ const MeshcoreAccountSchemaBase = z
     advertLat: z.number().min(-90).max(90).optional(),
     advertLon: z.number().min(-180).max(180).optional(),
     groupMonitorMode: z.enum(["digest", "session"]).optional().default("digest"),
+    reportFooter: z.boolean().optional(),
     groupLog: z
       .object({
         retentionHours: z.number().int().min(1).max(8760).optional(),
         maxBytes: z.number().int().min(65_536).max(104_857_600).optional(),
+        reactions: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    groupAlerts: z
+      .object({
+        enabled: z.boolean().optional(),
+        keywords: z.array(z.string().trim().min(2).max(64)).max(50).optional(),
+        channels: z.array(z.number().int().min(0).max(7)).optional(),
+        maxPerHour: z.number().int().min(1).max(60).optional(),
       })
       .strict()
       .optional(),
     logInboundMessageContent: z.boolean().optional(),
+    linkWatchdogSeconds: z.union([z.literal(0), z.number().int().min(60).max(3_600)]).optional(),
     outboundSignedPlain: z.boolean().optional().default(false),
     advertOnConnect: z.boolean().optional().default(false),
     advertIntervalHours: z.number().min(0).optional().default(0).transform((value) => {
@@ -155,7 +167,9 @@ const MeshcoreAccountSchemaBase = z
     advertScope: z.enum(["zero-hop", "flood"]).optional().default("zero-hop"),
     commandRepliesEnabled: z.boolean().optional().default(true),
     commandPingAllowFrom: z.array(z.union([z.string(), z.number()])).optional(),
+    publicStats: z.boolean().optional().default(false),
     contactBookMaxEntries: z.number().int().min(0).optional().default(500),
+    contactBookExpiryDays: z.number().int().min(0).max(3650).optional().default(30),
     durability: z
       .object({
         enabled: z.boolean().optional(),
@@ -192,7 +206,9 @@ const MeshcoreNamedAccountSchemaBase = MeshcoreAccountSchemaBase.extend({
   advertOnConnect: base.advertOnConnect.unwrap(),
   advertScope: base.advertScope.unwrap(),
   commandRepliesEnabled: base.commandRepliesEnabled.unwrap(),
+  publicStats: base.publicStats.unwrap(),
   contactBookMaxEntries: base.contactBookMaxEntries.unwrap(),
+  contactBookExpiryDays: base.contactBookExpiryDays.unwrap(),
   advertIntervalHours: z.number().min(0).optional().transform((value) => {
     // Same clamp as the root, without the default.
     if (value === undefined || value === 0) return value;

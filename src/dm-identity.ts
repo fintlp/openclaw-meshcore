@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { cleanMeshName } from "./mesh-text.js";
 
 const WIRE_PREFIX_BYTES = 6;
 const FULL_KEY_BYTES = 32;
@@ -99,8 +100,8 @@ function fullKeyBytes(value: unknown): Uint8Array | undefined {
 function displayName(contact: DmIdentityContact): string | undefined {
   for (const candidate of [contact.advName, contact.name]) {
     if (typeof candidate !== "string") continue;
-    const trimmed = candidate.trim();
-    if (trimmed.length > 0) return trimmed;
+    const name = cleanMeshName(candidate);
+    if (name.length > 0) return name;
   }
   return undefined;
 }
@@ -332,7 +333,7 @@ export type DmCommandAuthorization = {
 
 const NATIVE_COMMANDS = new Set(["!ping", "!status", "!neighbours", "!rstatus", "!trace"]);
 
-function validatedUniqueFullKey(identity: DmIdentityDecision): string | undefined {
+export function validatedUniqueFullKey(identity: DmIdentityDecision): string | undefined {
   if (identity.status !== "unique") return undefined;
   const fullKey = normalizeFullKeyHex(identity.fullKey);
   // decideDmIdentity always emits lowercase fullKey and the matching nodeId.

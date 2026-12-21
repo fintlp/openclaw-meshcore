@@ -462,6 +462,19 @@
     "logInboundMessageContent": {
       "type": "boolean"
     },
+    "linkWatchdogSeconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "const": 0
+        },
+        {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 3600
+        }
+      ]
+    },
     "outboundSignedPlain": {
       "default": false,
       "type": "boolean"
@@ -483,6 +496,9 @@
         "digest",
         "session"
       ]
+    },
+    "reportFooter": {
+      "type": "boolean"
     },
     "airtimeBudget": {
       "type": "object",
@@ -549,6 +565,40 @@
           "type": "integer",
           "minimum": 65536,
           "maximum": 104857600
+        },
+        "reactions": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "groupAlerts": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "keywords": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 64
+          }
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          }
+        },
+        "maxPerHour": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
         }
       },
       "additionalProperties": false
@@ -587,10 +637,20 @@
         ]
       }
     },
+    "publicStats": {
+      "default": false,
+      "type": "boolean"
+    },
     "contactBookMaxEntries": {
       "default": 500,
       "type": "integer",
       "minimum": 0
+    },
+    "contactBookExpiryDays": {
+      "default": 30,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
     },
     "accounts": {
       "type": "object",
@@ -1047,6 +1107,19 @@
           "logInboundMessageContent": {
             "type": "boolean"
           },
+          "linkWatchdogSeconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "integer",
+                "minimum": 60,
+                "maximum": 3600
+              }
+            ]
+          },
           "outboundSignedPlain": {
             "default": false,
             "type": "boolean"
@@ -1068,6 +1141,9 @@
               "digest",
               "session"
             ]
+          },
+          "reportFooter": {
+            "type": "boolean"
           },
           "airtimeBudget": {
             "type": "object",
@@ -1134,6 +1210,40 @@
                 "type": "integer",
                 "minimum": 65536,
                 "maximum": 104857600
+              },
+              "reactions": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "groupAlerts": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "keywords": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64
+                }
+              },
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                }
+              },
+              "maxPerHour": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
               }
             },
             "additionalProperties": false
@@ -1674,6 +1784,19 @@
         "logInboundMessageContent": {
           "type": "boolean"
         },
+        "linkWatchdogSeconds": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 3600
+            }
+          ]
+        },
         "outboundSignedPlain": {
           "type": "boolean"
         },
@@ -1693,6 +1816,9 @@
             "digest",
             "session"
           ]
+        },
+        "reportFooter": {
+          "type": "boolean"
         },
         "airtimeBudget": {
           "type": "object",
@@ -1759,6 +1885,40 @@
               "type": "integer",
               "minimum": 65536,
               "maximum": 104857600
+            },
+            "reactions": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "groupAlerts": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "keywords": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 64
+              }
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 7
+              }
+            },
+            "maxPerHour": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
             }
           },
           "additionalProperties": false
@@ -1779,9 +1939,17 @@
             ]
           }
         },
+        "publicStats": {
+          "type": "boolean"
+        },
         "contactBookMaxEntries": {
           "type": "integer",
           "minimum": 0
+        },
+        "contactBookExpiryDays": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3650
         },
         "advertOnConnect": {
           "type": "boolean"

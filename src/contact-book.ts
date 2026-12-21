@@ -6,6 +6,7 @@ import {
   MESHCORE_PUBKEY_LENGTH,
   MESHCORE_PUBKEY_PREFIX_LENGTH,
 } from "./protocol.js";
+import { cleanMeshName } from "./mesh-text.js";
 import { pluginStateDir } from "./state-dir.js";
 
 /**
@@ -188,7 +189,7 @@ function migrateV1Row(row: { publicKeyHex?: string; name?: string }): ContactBoo
     // direct, until a contact sync confirms it.
     outPathLen: -1,
     outPath: new Uint8Array(64),
-    advName: typeof row.name === "string" ? row.name : "",
+    advName: typeof row.name === "string" ? cleanMeshName(row.name) : "",
     lastAdvert: 0,
     advLat: 0,
     advLon: 0,
@@ -219,12 +220,23 @@ function rowToEntry(row: PersistedContactV2): ContactBookEntry | undefined {
     return undefined;
   }
   try {
+    const nowSeconds = Math.floor(Date.now() / 1000);
     const lastAdvert = Number(row.lastAdvert ?? 0);
     const source: ContactSource = row.source === "advert" ? "advert" : "contact-sync";
-    const discoveredAt =
+    // discoveredAt and lastHeardAt are gateway-clock ages for contact expiry.
+    // Neither may lie in the future: the lastAdvert fallback is the sender's
+    // clock, and a wrong gateway clock could have stamped a later time.
+    // Either would keep the row from ever expiring.
+    const discoveredAt = Math.min(
       typeof row.discoveredAt === "number" && Number.isFinite(row.discoveredAt) && row.discoveredAt > 0
         ? row.discoveredAt
-        : (lastAdvert > 0 ? lastAdvert : Math.floor(Date.now() / 1000));
+        : (lastAdvert > 0 ? lastAdvert : nowSeconds),
+      nowSeconds,
+    );
+    const storedLastHeardAt = Number(row.lastHeardAt ?? 0);
+    const lastHeardAt = Number.isFinite(storedLastHeardAt)
+      ? Math.min(storedLastHeardAt, nowSeconds)
+      : 0;
     const identityBasis: ContactIdentityBasis =
       row.identityBasis === "firmware-advert-verified" ? "firmware-advert-verified" : "unknown";
     return {
@@ -235,12 +247,12 @@ function rowToEntry(row: PersistedContactV2): ContactBookEntry | undefined {
       // unknown (-1), not direct (0).
       outPathLen: Number(row.outPathLen ?? -1),
       outPath: parseOutPathHex(row.outPathHex),
-      advName: String(row.advName ?? ""),
+      advName: cleanMeshName(String(row.advName ?? "")),
       lastAdvert,
       advLat: Number(row.advLat ?? 0),
       advLon: Number(row.advLon ?? 0),
       lastMod: Number(row.lastMod ?? 0),
-      lastHeardAt: Number(row.lastHeardAt ?? 0),
+      lastHeardAt,
       source,
       discoveredAt,
       identityBasis,
@@ -326,10 +338,20 @@ function ensureLoaded(): void {
   loadContacts();
 }
 
-type ContactBookChangeListener = (accountId?: string) => void;
+/**
+ * Details of one contact-book change. capEvictedKeys lists the public keys
+ * (lowercase hex) removed by contactBookMaxEntries. Contacts removed by
+ * contactBookExpiryDays are not listed: their other state (identity-binding
+ * history) is kept, so it is still there when the contact comes back.
+ */
+export type ContactBookChange = {
+  capEvictedKeys: readonly string[];
+};
+
+type ContactBookChangeListener = (accountId?: string, change?: ContactBookChange) => void;
 const changeListeners: ContactBookChangeListener[] = [];
 
-/** @internal Register a callback invoked after each contact-book write. */
+/** @internal Register a callback invoked after each contact-book change (once per batch). */
 export function onContactBookChange(listener: ContactBookChangeListener): () => void {
   changeListeners.push(listener);
   return () => {
@@ -340,10 +362,10 @@ export function onContactBookChange(listener: ContactBookChangeListener): () => 
   };
 }
 
-function emitContactBookChange(accountId?: string): void {
+function emitContactBookChange(accountId?: string, change?: ContactBookChange): void {
   for (const listener of changeListeners) {
     try {
-      listener(accountId);
+      listener(accountId, change);
     } catch {
       // best-effort: a failed listener must not break persistence
     }
@@ -359,9 +381,10 @@ function atomicWriteJson(path: string, data: unknown): void {
   renameSync(tmpPath, path);
 }
 
-function evictStalestAdvertContact(map: Map<string, ContactBookEntry>, maxEntries: number): void {
+/** Returns the keys (lowercase hex) it removed. */
+function evictStalestAdvertContact(map: Map<string, ContactBookEntry>, maxEntries: number): string[] {
   if (maxEntries <= 0 || map.size <= maxEntries) {
-    return;
+    return [];
   }
   const evictionPool: ContactBookEntry[] = [];
   for (const entry of map.values()) {
@@ -371,7 +394,7 @@ function evictStalestAdvertContact(map: Map<string, ContactBookEntry>, maxEntrie
   }
   if (evictionPool.length === 0) {
     // All remaining entries are contact-sync sourced; never evict them.
-    return;
+    return [];
   }
   evictionPool.sort((a, b) => {
     if (a.lastAdvert !== b.lastAdvert) {
@@ -380,12 +403,15 @@ function evictStalestAdvertContact(map: Map<string, ContactBookEntry>, maxEntrie
     return a.discoveredAt - b.discoveredAt;
   });
   const evictCount = Math.min(evictionPool.length, map.size - maxEntries);
+  const evicted: string[] = [];
   for (let i = 0; i < evictCount; i++) {
     const hex = publicKeyHexFromBytes(evictionPool[i].publicKey);
     if (hex) {
       map.delete(hex);
+      evicted.push(hex);
     }
   }
+  return evicted;
 }
 
 function writeContactsToDisk(): void {
@@ -444,9 +470,92 @@ function writeContactsToDisk(): void {
   }
 }
 
-function persistContacts(accountId?: string): void {
+/**
+ * Minimum time between two writes of the contact book file. Every write
+ * rewrites the whole file, so a busy mesh must not cause one per advert. A
+ * change after a quiet period is written at once; changes inside the window
+ * are written together when it ends, or on disconnect
+ * (flushContactBookWrites). The in-memory book is always current.
+ */
+export const CONTACT_BOOK_WRITE_INTERVAL_MS = 10_000;
+let writeWindow: ReturnType<typeof setTimeout> | null = null;
+let writePending = false;
+
+function openWriteWindow(): void {
+  writeWindow = setTimeout(() => {
+    writeWindow = null;
+    if (writePending) {
+      writePending = false;
+      writeContactsToDisk();
+      openWriteWindow();
+    }
+  }, CONTACT_BOOK_WRITE_INTERVAL_MS);
+  // A pending write must not keep a finished CLI process alive.
+  writeWindow.unref?.();
+}
+
+function scheduleContactsWrite(): void {
+  if (writeWindow) {
+    writePending = true;
+    return;
+  }
   writeContactsToDisk();
-  emitContactBookChange(accountId);
+  openWriteWindow();
+}
+
+/** Write pending contact-book changes now. No-op when nothing is pending. */
+export function flushContactBookWrites(): void {
+  if (writeWindow) {
+    clearTimeout(writeWindow);
+    writeWindow = null;
+  }
+  if (writePending) {
+    writePending = false;
+    writeContactsToDisk();
+  }
+}
+
+let batchDepth = 0;
+const batchedAccountIds = new Set<string>();
+const batchedCapEvictions = new Map<string, string[]>();
+
+/**
+ * Run a synchronous group of rememberContact calls as one change: one file
+ * write and one change event per account at the end, instead of one each. A
+ * node sync of 350 contacts otherwise blocks the event loop for most of a
+ * second.
+ */
+export function batchContactBookChanges(run: () => void): void {
+  batchDepth += 1;
+  try {
+    run();
+  } finally {
+    batchDepth -= 1;
+    if (batchDepth === 0 && batchedAccountIds.size > 0) {
+      const accountIds = [...batchedAccountIds];
+      batchedAccountIds.clear();
+      const capEvictions = new Map(batchedCapEvictions);
+      batchedCapEvictions.clear();
+      scheduleContactsWrite();
+      for (const accountId of accountIds) {
+        emitContactBookChange(accountId, { capEvictedKeys: capEvictions.get(accountId) ?? [] });
+      }
+    }
+  }
+}
+
+function persistContacts(accountId: string, capEvictedKeys: readonly string[] = []): void {
+  if (batchDepth > 0) {
+    batchedAccountIds.add(accountId);
+    if (capEvictedKeys.length > 0) {
+      const pending = batchedCapEvictions.get(accountId) ?? [];
+      pending.push(...capEvictedKeys);
+      batchedCapEvictions.set(accountId, pending);
+    }
+    return;
+  }
+  scheduleContactsWrite();
+  emitContactBookChange(accountId, { capEvictedKeys });
 }
 
 export function rememberContact(
@@ -495,10 +604,7 @@ export function rememberContact(
       : entry.outPath
         ? normalizeOutPath(entry.outPath)
         : existing?.outPath ?? new Uint8Array(64),
-    advName:
-      entry.advName !== undefined && entry.advName !== ""
-        ? entry.advName
-        : existing?.advName ?? "",
+    advName: cleanMeshName(entry.advName ?? "") || (existing?.advName ?? ""),
     lastAdvert: stale
       ? existing!.lastAdvert
       : (entry.lastAdvert ?? existing?.lastAdvert ?? 0),
@@ -522,8 +628,69 @@ export function rememberContact(
   };
 
   map.set(hex, merged);
-  evictStalestAdvertContact(map, maxEntries ?? 0);
-  persistContacts(accountId);
+  const capEvictedKeys = evictStalestAdvertContact(map, maxEntries ?? 0);
+  persistContacts(accountId, capEvictedKeys);
+}
+
+export const DEFAULT_CONTACT_BOOK_EXPIRY_DAYS = 30;
+
+/**
+ * Remove contacts that were not heard for expiryDays (0 = never). Returns the
+ * number of removed contacts.
+ *
+ * Call this only right after a successful sync of the node's own contact list:
+ * the sync refreshes lastHeardAt of every contact on the node, so what expires
+ * here is neither heard recently nor on the node. Contacts on the node must
+ * stay, because their rows are the conflict check for shared DM key prefixes.
+ *
+ * The age uses lastHeardAt and discoveredAt (gateway clock), not lastAdvert,
+ * which is the sender's clock and can be wrong or made up. A time in the future
+ * is first set back to now, so it cannot keep a row forever. keepPublicKey is
+ * the own node, which is never in its own contact list.
+ *
+ * Legacy rows from before per-account books (not adopted by any account yet)
+ * expire with the same cutoff: they still answer DM prefix lookups.
+ *
+ * Expired contacts are not reported as cap evictions (ContactBookChange), so
+ * their identity-binding history stays.
+ */
+export function expireContacts(
+  accountId: string,
+  expiryDays: number,
+  keepPublicKey?: Uint8Array,
+): number {
+  if (!(expiryDays > 0)) {
+    return 0;
+  }
+  ensureLoaded();
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const cutoff = nowSeconds - expiryDays * 86_400;
+  const keepHex = keepPublicKey ? publicKeyHexFromBytes(keepPublicKey) : undefined;
+  let changed = false;
+  let removed = 0;
+  const expireFrom = (map: Map<string, ContactBookEntry>) => {
+    for (const [hex, entry] of map) {
+      if (entry.lastHeardAt > nowSeconds) {
+        entry.lastHeardAt = nowSeconds;
+        changed = true;
+      }
+      if (entry.discoveredAt > nowSeconds) {
+        entry.discoveredAt = nowSeconds;
+        changed = true;
+      }
+      if (hex !== keepHex && Math.max(entry.lastHeardAt, entry.discoveredAt) < cutoff) {
+        map.delete(hex);
+        removed += 1;
+        changed = true;
+      }
+    }
+  };
+  expireFrom(getAccountMap(accountId));
+  expireFrom(legacyContacts);
+  if (changed) {
+    persistContacts(accountId);
+  }
+  return removed;
 }
 
 /**
@@ -649,4 +816,30 @@ export function resetContactBookForTests(): void {
   legacyContacts.clear();
   cacheLoaded = false;
   changeListeners.length = 0;
+  if (writeWindow) {
+    clearTimeout(writeWindow);
+    writeWindow = null;
+  }
+  writePending = false;
+  batchDepth = 0;
+  batchedAccountIds.clear();
+  batchedCapEvictions.clear();
+}
+
+/**
+ * When a station last advertised, in epoch seconds, for "heard recently"
+ * counts and ages. 0 = unknown.
+ *
+ * lastHeardAt is NOT a heard signal: every contact sync re-stamps it for every
+ * contact on the node (it is the expiry clock). lastAdvert is the station's
+ * own advert time, so a station with an unset or wrong clock is left out
+ * (undercount, never overcount). A time up to 5 minutes ahead is taken as
+ * now; further ahead is treated as unknown.
+ */
+export const ADVERT_FUTURE_SLACK_S = 300;
+
+export function advertAge(entry: { lastAdvert: number }, nowSeconds: number): number {
+  const t = entry.lastAdvert;
+  if (!Number.isFinite(t) || t <= 0 || t > nowSeconds + ADVERT_FUTURE_SLACK_S) return 0;
+  return Math.min(t, nowSeconds);
 }

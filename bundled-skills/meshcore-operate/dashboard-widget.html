@@ -1,0 +1,205 @@
+<!-- MeshCore station dashboard widget (template). Pin with show_widget:
+     name "meshcore-dashboard", pin true, capabilities.tools ["meshcore.dashboard.snapshot"].
+     Reads the plugin's read-only feed every 60 s. Node names come from the mesh:
+     they are untrusted text and are only ever set with textContent. -->
+<style>
+  .mt { --series: #0f766e; --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; font-family: var(--font-body, system-ui); color: var(--text, #16181b); }
+  @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .mt { --series: #2dd4bf; } }
+  :root[data-theme="dark"] .mt { --series: #2dd4bf; }
+  .mt header { display: flex; gap: 8px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; border-bottom: 2px solid var(--text-strong, currentColor); padding-bottom: 6px; }
+  .mt .kick, .mt dt, .mt figcaption, .mt th { font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; color: var(--muted, #5d6166); }
+  .mt h3 { margin: 2px 0 0; color: var(--text-strong, inherit); font-size: 16px; }
+  .mt .muted { color: var(--muted, #5d6166); font: 11.5px var(--mono); margin-top: 4px; }
+  .mt .ro { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 10px 0; border-top: 1px solid var(--border, #d5d5cf); border-left: 1px solid var(--border, #d5d5cf); }
+  .mt .ro div { padding: 7px 10px 8px; border-right: 1px solid var(--border, #d5d5cf); border-bottom: 1px solid var(--border, #d5d5cf); }
+  .mt dd { margin: 3px 0 0; font: 600 20px/1.1 var(--mono); color: var(--text-strong, inherit); font-variant-numeric: tabular-nums; }
+  .mt dd small { font-size: 11px; font-weight: 400; color: var(--muted, #5d6166); display: block; margin-top: 3px; }
+  .mt .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .mt figure { margin: 0; }
+  .mt figcaption { margin-bottom: 4px; }
+  .mt svg text { fill: var(--muted, #5d6166); font: 10px var(--mono); }
+  .mt svg .bar { fill: var(--series); }
+  .mt svg .hit { fill: transparent; }
+  .mt svg .hit:hover + .bar, .mt svg .bar:hover { opacity: .75; }
+  .mt svg .axis { stroke: var(--text-strong, currentColor); stroke-width: 1; }
+  .mt svg .tick { stroke: var(--border, #d5d5cf); stroke-dasharray: 2 3; }
+  .mt .tw { overflow-x: auto; margin-top: 12px; border-top: 2px solid var(--text-strong, currentColor); }
+  .mt table { width: 100%; border-collapse: collapse; font: 12px/1.35 var(--mono); font-variant-numeric: tabular-nums; }
+  .mt th, .mt td { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--border, #d5d5cf); white-space: nowrap; }
+  .mt th { font-weight: 600; }
+  .mt .num { text-align: right; }
+  .mt td.name { font-family: var(--font-body, system-ui); white-space: normal; min-width: 9em; }
+  .mt .err { color: var(--danger, #c00); font-size: 12px; min-height: 1em; }
+  .mt select, .mt button { font: 12px var(--mono); }
+  .mt footer { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border, #d5d5cf); font: 11px var(--mono); color: var(--muted, #5d6166); }
+  .mt footer a { color: inherit; }
+  .mt footer:empty { display: none; }
+</style>
+<div class="mt">
+  <header>
+    <div><div class="kick">Live station dashboard</div><h3>MeshCore stations</h3></div>
+    <div>
+      <select id="acct" aria-label="Account"></select>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+  </header>
+  <div class="muted" id="stamp">Loading…</div>
+  <div class="err" id="err" role="status"></div>
+  <dl class="ro" id="tiles"></dl>
+  <div class="charts">
+    <figure><figcaption id="capHour">Group messages per hour</figcaption><svg id="perHour" width="100%" height="120" role="img"></svg></figure>
+    <figure><figcaption>Stations that advertised in 24 h, by hops on the stored path</figcaption><svg id="hops" width="100%" height="120" role="img"></svg></figure>
+  </div>
+  <div class="tw"><table aria-label="Stations by last advert">
+    <thead><tr><th>Contact</th><th>Type</th><th class="num">Last advert</th><th class="num">Hops</th></tr></thead>
+    <tbody id="nodes"></tbody>
+  </table></div>
+  <footer id="credit"></footer>
+</div>
+<script>
+(() => {
+  const BINDING = "meshcore.dashboard.snapshot";
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  let last = null;
+  let selected = "";
+
+  const el = (tag, text, attrs) => {
+    const n = tag.includes(":") ? document.createElementNS(NS, tag.split(":")[1]) : document.createElement(tag);
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
+    return n;
+  };
+  const ago = (s) => {
+    if (!s) return "-";
+    const d = Math.max(0, Date.now() / 1000 - s);
+    return d < 3600 ? Math.round(d / 60) + " min" : d < 86400 ? Math.round(d / 3600) + " h" : Math.round(d / 86400) + " d";
+  };
+  const fmt = (v, unit) => (v === undefined || v === null ? "-" : v + (unit || ""));
+
+  function bars(svg, labels, values, tipFor) {
+    svg.replaceChildren();
+    const w = svg.clientWidth || 300, h = 120, pad = { l: 26, b: 16, t: 6 };
+    const max = Math.max(1, ...values);
+    const bw = (w - pad.l) / Math.max(1, values.length);
+    const base = h - pad.b;
+    const y = (v) => base - (v / max) * (base - pad.t);
+    const mid = base - (base - pad.t) / 2;
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.append(el("svg:line", null, { class: "tick", x1: pad.l, x2: w, y1: pad.t, y2: pad.t }));
+    svg.append(el("svg:line", null, { class: "tick", x1: pad.l, x2: w, y1: mid, y2: mid }));
+    svg.append(el("svg:text", max, { x: pad.l - 5, y: pad.t + 4, "text-anchor": "end" }));
+    svg.append(el("svg:text", 0, { x: pad.l - 5, y: base, "text-anchor": "end" }));
+    values.forEach((v, i) => {
+      const x = pad.l + i * bw;
+      const g = el("svg:g");
+      const hit = el("svg:rect", null, { class: "hit", x, y: pad.t, width: bw, height: base - pad.t });
+      const barW = Math.max(1, Math.min(36, bw - (bw > 6 ? 2 : 1)));
+      const top = y(v);
+      const bar = el("svg:rect", null, { class: "bar", x: x + (bw - barW) / 2, y: top, width: barW, height: Math.max(0, base - top) });
+      const tip = el("svg:title", tipFor(i, v));
+      hit.append(tip.cloneNode(true));
+      bar.append(tip);
+      g.append(hit, bar);
+      svg.append(g);
+      if (labels[i]) {
+        const cx = x + bw / 2;
+        const last = i === values.length - 1 && values.length > 8;
+        svg.append(el("svg:line", null, { class: "axis", x1: cx, x2: cx, y1: base, y2: base + 3 }));
+        svg.append(el("svg:text", labels[i], { x: last ? w : cx, y: h - 3, "text-anchor": last ? "end" : "middle" }));
+      }
+    });
+    svg.append(el("svg:line", null, { class: "axis", x1: pad.l, x2: w, y1: base, y2: base }));
+  }
+
+  function render() {
+    if (!last) return;
+    const accounts = last.accounts || [];
+    const sel = $("acct");
+    sel.replaceChildren(...accounts.map((a) => el("option", a.name || a.accountId, { value: a.accountId })));
+    sel.hidden = accounts.length < 2;
+    const a = accounts.find((x) => x.accountId === selected) || accounts[0];
+    $("stamp").textContent = "Updated " + new Date(last.generatedAt).toLocaleTimeString() + (a && a.selfId ? " · own node " + a.selfId : "");
+    if (!a) { $("tiles").replaceChildren(el("div", "No enabled MeshCore account.")); return; }
+    sel.value = a.accountId;
+    const s = a.stations, air = a.airtime, own = a.own || {};
+    const botPct = air.botBudgetMs ? Math.round((air.botUsedMs / air.botBudgetMs) * 100) : 0;
+    const tiles = [
+      [own.connectionState || "-", "link to the node", own.since ? "since " + new Date(own.since).toLocaleString() : ""],
+      [s.heard1h, "advertised 1 h"],
+      [s.heard24h, "advertised 24 h", `${s.total} known`],
+      [fmt(air.nodeTxPercent, " %"), "own node TX, 1 h"],
+      [air.budgetEnabled ? botPct + " %" : "off", "bot airtime budget"],
+      [own.batteryMv ? (own.batteryMv / 1000).toFixed(2) + " V" : "-", "own node battery"],
+    ];
+    if (own.noiseFloor !== undefined) tiles.push([own.noiseFloor + " dBm", "noise floor"]);
+    if (own.reconnectCount !== undefined) tiles.push([own.reconnectCount, "link restarts"]);
+    $("tiles").replaceChildren(...tiles.map(([v, l, sub]) => {
+      const t = el("div"), dd = el("dd", v);
+      if (sub) dd.append(el("small", sub));
+      t.append(el("dt", l), dd);
+      return t;
+    }));
+
+    const gl = a.groupLog;
+    const n = gl.perHour.length;
+    const hourLabels = gl.perHour.map((_, i) => (n - 1 - i) % 12 === 0 ? (i === n - 1 ? "now" : "-" + (n - 1 - i) + "h") : "");
+    $("capHour").textContent = gl.mode === "digest"
+      ? `Group messages per hour, last ${n} h (log keeps ${gl.retentionHours} h)`
+      : "Group messages per hour: the group log is off (groupMonitorMode is not digest)";
+    bars($("perHour"), hourLabels, gl.perHour, (i, v) => `${n - 1 - i === 0 ? "this hour" : (n - 1 - i) + " h ago"}: ${v} message${v === 1 ? "" : "s"}`);
+
+    const order = ["0", "1", "2", "3", "4", "5", "6", "7", "flood"];
+    const keys = order.filter((k) => s.byHops24h[k]);
+    bars($("hops"), keys.map((k) => (k === "0" ? "direct" : k)), keys.map((k) => s.byHops24h[k]), (i, v) => `${keys[i] === "0" ? "direct" : keys[i]}: ${v} contact${v === 1 ? "" : "s"}`);
+
+    $("nodes").replaceChildren(...a.nodes.filter((x) => !x.self).slice(0, 15).map((x) => {
+      const tr = el("tr");
+      tr.append(
+        el("td", x.name, { class: "name" }),
+        el("td", x.role || "-"),
+        el("td", ago(x.lastHeard), { class: "num" }),
+        el("td", x.hopsAway === undefined ? "flood" : x.hopsAway, { class: "num" }),
+      );
+      return tr;
+    }));
+    credit(last.credit);
+  }
+
+  // Footer credit from the feed (absent when reportFooter is false). Only an
+  // https link to the plugin's own GitHub repository is ever made clickable.
+  function credit(c) {
+    const f = $("credit");
+    f.replaceChildren();
+    if (!c || typeof c.plugin !== "string") return;
+    const name = c.plugin + (c.version ? " v" + c.version : "");
+    const ok = typeof c.url === "string" && /^https:\/\/github\.com\/fintlp\/[A-Za-z0-9._-]+$/.test(c.url);
+    f.append("Generated with ", ok ? el("a", name, { href: c.url, target: "_blank", rel: "noopener noreferrer" }) : name, " for OpenClaw by fintlp");
+  }
+
+  // Only the newest request may render; the next refresh is scheduled after
+  // it settles, so slow answers never pile up or arrive out of order.
+  let seq = 0;
+  let timer = null;
+  async function load() {
+    const mine = ++seq;
+    clearTimeout(timer);
+    try {
+      const data = await openclaw.data.read(BINDING, { hours: 72 });
+      if (mine !== seq) return;
+      last = data;
+      $("err").textContent = "";
+      render();
+    } catch (e) {
+      if (mine !== seq) return;
+      $("err").textContent = "Could not read the MeshCore feed: " + (e && e.message ? e.message : String(e));
+    } finally {
+      if (mine === seq) timer = setTimeout(load, 60000);
+    }
+  }
+
+  $("acct").addEventListener("change", (e) => { selected = e.target.value; render(); });
+  $("refresh").addEventListener("click", () => load());
+  load();
+})();
+</script>

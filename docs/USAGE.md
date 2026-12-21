@@ -45,10 +45,21 @@ move: issue #21), your agent reads them like any file:
 - `meshcore-node-status.json`: the node's SelfInfo snapshot: name, pubkey,
   radio parameters (freq/BW/SF/CR), TX power, advertised position,
   connection state, reconnect count, and the most recent self-advert
-  (`lastAdvertAt`, `advertScope`). Refreshed on every connect.
+  (`lastAdvertAt`, `advertScope`). Refreshed on every connect. While
+  connected, `stats` holds the node's own counters from the companion
+  GetStats request, refreshed about every 5 minutes (local frames, no
+  airtime): `core` (`batteryMv`, `uptimeSecs`, `errors`, `queueLen`),
+  `radio` (`noiseFloor` and `lastRssi` in dBm, `lastSnr` in dB,
+  `txAirSecs`/`rxAirSecs` since boot) and `packets` (`recv`, `sent`,
+  `sentFlood`, `sentDirect`, `recvFlood`, `recvDirect`, `recvErrors` when
+  the firmware reports it), each group only when the firmware answers it,
+  plus `capturedAt`. The counters restart at zero when the node reboots.
+  It is the latest reading only, not a history.
 - `meshcore-advert-contacts.json`: the contact book: every known peer's
   full pubkey, advert name, last-seen timestamp, and advertised GPS
-  position. Persisted across restarts.
+  position. Persisted across restarts. Contacts not heard for
+  `contactBookExpiryDays` (default 30, `0` = never) are removed, unless
+  they are still in the node's own contact list.
 - `meshcore-discovery.json` (default account) or
   `meshcore-discovery.<accountId>.json` (named accounts): the
   agent-readable discovery surface: a summary of every known contact for
@@ -159,7 +170,7 @@ What happens:
 
 - **DM from an admitted contact:** the agent sees a note on its next turn, through the host's system events. Nothing is sent. Example: `MeshCore reaction: 👍 from !aabbccdd1122 on msg hash b45pc4ek. A reaction, not a message: no reply is expected.`
 - **DM from a sender who is not admitted:** dropped. No pairing challenge.
-- **Group:** dropped. The agent never posts to MeshCore groups, so no group reaction can target its messages. Reactions also stay out of the digest log.
+- **Group:** never passed on to an agent, since it never posts to MeshCore groups. Left out of the digest log too, unless `groupLog.reactions` is `true`; then it is written there and goes nowhere else.
 - Only a short, pure-emoji payload counts (at most 32 bytes). Text that merely starts with an emoji is an ordinary message.
 
 ## Group monitoring (digest mode)
