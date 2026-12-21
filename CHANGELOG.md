@@ -10,8 +10,8 @@ canonical source for that text.
 
 Fixed
 
-- openclaw message send works again for this channel. Since 2026.12.9 the command failed with "must be registered by the declaring plugin", because the OpenClaw command line loads a plugin in a mode in which this plugin did not register its dashboard method. The gateway itself and the agent's replies were not affected.
-- openclaw message send now goes through the running gateway and its connection to the node. Before, the command opened its own connection. A node serves one client, so that could cut off the gateway. The command now needs a running gateway.
+- openclaw message send loads this plugin again. Since 2026.12.9 the command could fail with "must be registered by the declaring plugin", because the OpenClaw command line loads a plugin in a mode in which this plugin did not register its dashboard method. It failed on OpenClaw 2026.10.5 and 2026.12.3. OpenClaw 2026.12.12 hands a normal send to a gateway that runs on the same machine, so there it failed only with --dry-run, without a running gateway, or with a gateway address set in the environment. The gateway itself and the agent's replies were not affected.
+- openclaw message send now always goes through the running gateway and its connection to the node. Where the command loaded the plugin itself, it opened its own connection before. A node serves one client, so that could cut off the gateway. The command now needs a running gateway.
 
 Changed
 
