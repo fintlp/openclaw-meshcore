@@ -6,6 +6,11 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Added
+- Station map centre: the map is centred on the gateway's own position. If the gateway reports none, `station-map.py` uses a centre saved with `--set-center LAT,LON` (local file, mode 0600, never sent on air), and without one it falls back to the middle of all contacts, says so, and prints a hint so the agent asks the owner for a centre. `--center LAT,LON` centres one map, `--clear-center` deletes the saved centre. Docs: DASHBOARDS.md, operate skill. Same script as openclaw-meshtastic.
+
 ## 2026.12.11 - 2026-12-21
 
 Docs release, in step with openclaw-meshtastic 2026.12.11. No code change: the plugin runs exactly as 2026.12.10. Reports and the station map are now sent as an image or a PDF, because OpenClaw does not send .html files as chat attachments. The minimum OpenClaw version stays 2026.10.5.
