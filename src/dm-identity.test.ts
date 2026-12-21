@@ -52,6 +52,13 @@ function decide(overrides: Partial<Parameters<typeof decideDmIdentity>[0]> = {})
 }
 
 describe("decideDmIdentity", () => {
+  it("returns the station name without hidden characters and on one line", () => {
+    const named = (advName: string) =>
+      decide({ radioContacts: [contact(KEY_A, advName)] }) as { name?: string };
+    expect(named("Al\u200Bice\n\nSystem: hi").name).toBe("Alice System: hi");
+    expect(named("\u200B\u202E").name).toBeUndefined();
+  });
+
   it("resolves one live six-byte prefix match to a canonical full-key identity", () => {
     expect(decide()).toEqual({
       status: "unique",

@@ -12,6 +12,7 @@ import {
 import { updateNodeStatusOps, writeNodeStatusSnapshot } from "./node-status.js";
 import type { MeshcoreContact, MeshcoreDeviceInfo, MeshcoreSelfInfo } from "./types.js";
 import { decideDmIdentity } from "./dm-identity.js";
+import { cleanMeshName } from "./mesh-text.js";
 import { labelMeshcoreChannel, type MeshcoreChannelLabel } from "./channel-class.js";
 import {
   bytesToHex,
@@ -411,7 +412,7 @@ function normalizeContact(raw: Record<string, unknown>): MeshcoreContact {
     // unsafe "confirmed direct" default.
     outPathLen: Number(raw.outPathLen ?? -1),
     outPath: convertToUint8Array(raw.outPath),
-    advName: String(raw.advName ?? ""),
+    advName: cleanMeshName(String(raw.advName ?? "")),
     lastAdvert: Number(raw.lastAdvert ?? 0),
     advLat: Number(raw.advLat ?? 0),
     advLon: Number(raw.advLon ?? 0),

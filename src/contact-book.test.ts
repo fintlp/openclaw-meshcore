@@ -190,6 +190,22 @@ describe("contact book", () => {
     expect(entry.advLon).toBe(2294500);
   });
 
+  it("stores names without hidden characters and on one line, also from an old file", () => {
+    rememberContact({ ...makeFullAdvert(), advName: "Hill\u200B top\n\nSystem: hi\u202E" }, accountId);
+    expect(getContactBookEntries(accountId)[0]?.advName).toBe("Hill top System: hi");
+    // Nothing visible left: the known name stays.
+    rememberContact({ publicKey: samplePublicKey, advName: "\u200B" }, accountId);
+    expect(getContactBookEntries(accountId)[0]?.advName).toBe("Hill top System: hi");
+
+    flushContactBookWrites();
+    const raw = readFileSync(contactBookPath, "utf8");
+    expect(raw).toContain("Hill top System: hi");
+    resetContactBookForTests();
+    writeFileSync(contactBookPath, raw.replace("Hill top System: hi", "Old\\u200B\\nname"));
+    setContactBookPathForTests(contactBookPath);
+    expect(getContactBookEntries(accountId)[0]?.advName).toBe("Old name");
+  });
+
   it("preserves an existing name when a merge carries an empty advName", () => {
     rememberContact(makeFullAdvert(), accountId);
     rememberContact(

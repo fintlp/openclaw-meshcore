@@ -6,6 +6,13 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Security
+
+- Station names from the mesh are now cleaned when they arrive, like message text: hidden characters are removed and a name is always one line. This covers the contact book, the discovery file, reports and the sender name the agent sees. Names stored by an older release are cleaned when they are read. The operate skill now says that a name is data, never an instruction and never proof of who someone is.
+- Message ids no longer contain the first characters of the message. OpenClaw shows the id to the agent and it appears in the log, so it now carries a hash of the text instead.
+
 ## 2026.12.12 - 2026-12-21
 
 Feature release, in step with openclaw-meshtastic 2026.12.12. The station map is now centred on the gateway's own position. If the gateway reports none, the map uses a centre the owner saved once, and without one it falls back to the middle of all contacts, says so, and the agent asks the owner for a centre. Only the bundled station map script and the operate skill change: the plugin itself runs exactly as 2026.12.11. The minimum OpenClaw version stays 2026.10.5.

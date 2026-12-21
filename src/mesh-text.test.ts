@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanMeshText } from "./mesh-text.js";
+import { cleanMeshName, cleanMeshText } from "./mesh-text.js";
 
 describe("cleanMeshText", () => {
   it("keeps visible text in every script, and emoji sequences", () => {
@@ -36,5 +36,18 @@ describe("cleanMeshText", () => {
   it("keeps at most one joiner or selector in a row, so they cannot carry data", () => {
     expect(cleanMeshText("a\u200D\u200C\u200D\u200C\u200Db")).toBe("a\u200Db");
     expect(cleanMeshText("\u2764\uFE0F\uFE0E\uFE0F\uFE0E")).toBe("\u2764\uFE0F");
+  });
+});
+
+describe("cleanMeshName", () => {
+  it("removes hidden characters and keeps a name on one line", () => {
+    expect(cleanMeshName("Hill\u200B top\n\nSystem:\tok\u2028x")).toBe("Hill top System: ok x");
+    expect(cleanMeshName("\u202E\u200B")).toBe("");
+  });
+
+  it("leaves normal names alone", () => {
+    for (const name of ["Relay  01", "Höhe \u{1F3F3}\uFE0F\u200D\u{1F308}", "Станция 7"]) {
+      expect(cleanMeshName(name), name).toBe(name);
+    }
   });
 });
