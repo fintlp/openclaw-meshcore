@@ -66,6 +66,14 @@ describe("station history file", () => {
     expect(existsSync(path)).toBe(false);
   });
 
+  it("keeps to one line per hour after a line with a time in the future", () => {
+    const collect = () => ({ gauges: { heard24h: 1 } });
+    recordStationHistory("default", 30, collect, T0 + 100 * 24 * HOUR); // the clock was wrong
+    expect(recordStationHistory("default", 30, collect, T0)).toBe(true);
+    expect(recordStationHistory("default", 30, collect, T0 + 5 * 60_000)).toBe(false);
+    expect(recordStationHistory("default", 30, collect, T0 + HOUR)).toBe(true);
+  });
+
   it("drops old and broken lines, and survives a torn last line", () => {
     recordStationHistory("default", 30, () => ({ gauges: { heard24h: 1 } }), T0);
     recordStationHistory("default", 30, () => ({ gauges: { heard24h: 2 } }), T0 + 40 * 24 * HOUR);

@@ -143,8 +143,9 @@ export function recordStationHistory(
   collect: (nowMs: number) => StationHistorySample | undefined,
   nowMs = Date.now(),
 ): boolean {
-  const last = readStationHistory(accountId).at(-1);
-  if (last && Math.floor(Date.parse(last.ts) / HOUR_MS) === Math.floor(nowMs / HOUR_MS)) {
+  // Look at all lines, not only the last: one written while the clock was wrong can lie in the future.
+  const hour = Math.floor(nowMs / HOUR_MS);
+  if (readStationHistory(accountId).some((row) => Math.floor(Date.parse(row.ts) / HOUR_MS) === hour)) {
     return false;
   }
   const sample = collect(nowMs);
