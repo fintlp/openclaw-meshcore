@@ -178,8 +178,8 @@ What happens:
 Groups are receive-only forever: the send path refuses group targets, in
 code, regardless of policy. What you *can* do is listen:
 
-- `groupPolicy: "disabled"` (default): group traffic is dropped with a log
-  line.
+- `groupPolicy: "disabled"` (default): group traffic is dropped on arrival,
+  with one log line per message that never contains the text.
 - `groupPolicy: "allowlist"` + `groups: { "channel:0": {} }` +
   `groupMonitorMode: "digest"` (default): admitted group messages are
   appended to `meshcore-group-log.jsonl` **without waking an agent per
