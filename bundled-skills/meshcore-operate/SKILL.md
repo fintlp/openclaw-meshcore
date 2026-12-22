@@ -40,6 +40,7 @@ When the owner asks "what can we do?", "what is this good for?" or similar, answ
 | Keyword alerts | "Tell me when someone writes 'help'" | Group log and keywords [confirm] plus an automation: recipe sections 1 to 4 |
 | Station history and trends | "How many stations do we hear per day?", "Since when is the noise worse?" | `stationHistoryDays` [confirm] (see Mesh questions). It starts empty when switched on |
 | Radio warnings | "Tell me when reception gets worse", "Tell me when the repeater goes quiet", "Only warn me about my own nodes" | `radioAlerts` and `stationHistoryDays` [confirm] plus an automation: `{baseDir}/radio-warnings-recipe.md` |
+| Status panel on the wall | "Can I have a display with the mesh status?" | A Raspberry Pi with a touch display, see "Status panel" |
 | Be visible on the mesh | "Make our node show up for others" | `advertOnConnect` or `advertIntervalHours` [confirm, airtime] |
 | Being a good neighbour: public station stats | "Can others ask our station for stats?" | `publicStats: true` [confirm, security]: a DM `!stats` gets one line (stations that advertised in 24 h, uptime, own airtime, battery), no agent turn, rate limited. Answers any sender with a unique identity that the DM policy does not drop (pairing and open answer unknown senders, allowlist only listed ones). Off by default; `commandRepliesEnabled: false` also turns it off. Companion firmware has no such reply of its own |
 | Safety check of the setup | "Is my mesh setup safe?" | Nothing: `openclaw security audit`, pairing list, identity checks |
@@ -251,6 +252,15 @@ Any other graphic you draw for the owner (charts, status images) uses the same l
 - Numbers, labels and axes in a monospace font; small upper-case labels; thin rules instead of boxes with shadows; square bars, no rounded corners or gradients.
 - Large enough to read on a phone: at least 12 px text at the size it is shown.
 - End with one small muted line: "Generated with openclaw-meshcore v<version> for OpenClaw by fintlp". Take plugin and version from the `credit` field of `openclaw gateway call meshcore.dashboard.snapshot`. If that field is missing, `reportFooter` is false: leave the line out (and pass `--no-footer` to station-map.py).
+
+## Status panel (display on the wall)
+
+A ready-made project shows status, history and warnings of MeshCore and Meshtastic on a Raspberry Pi with a touch display: https://github.com/fintlp/mesh-monitor-station (guide: docs/STATUS-PANEL.md in the plugin repository). Tell the owner:
+
+- The setup assistant on the display asks how to read each node. For a node that this plugin uses the answer is always "Through OpenClaw", never "Directly": a node serves one connection at a time, and "Directly" would push the gateway off.
+- The display shows a code. The owner types the shown command on the gateway computer. Do not run it yourself and do not ask for the code: it pairs a new device with this computer [confirm].
+- History and warnings on the panel need `stationHistoryDays` and `radioAlerts`, see `{baseDir}/radio-warnings-recipe.md`.
+- If the panel shows OLD DATA, check on the gateway computer that the sending service runs. LINK DOWN means the plugin lost the node: see Troubleshooting.
 
 ## Never without the owner's explicit decision
 

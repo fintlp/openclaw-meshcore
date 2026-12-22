@@ -114,6 +114,7 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md): verified firmware/software matrix and interop quirks.
 - [docs/GROUP-LOG.md](docs/GROUP-LOG.md): the group digest log: format, retention and size limits, and how to have your agent summarize it.
 - [docs/DASHBOARDS.md](docs/DASHBOARDS.md): the live dashboard, station reports and the offline station map, with commands, options and the footer setting.
+- [docs/STATUS-PANEL.md](docs/STATUS-PANEL.md): a touch display on the wall with status, history and warnings (Raspberry Pi).
 - [docs/AGENT-SCOPING.md](docs/AGENT-SCOPING.md): what a mesh-reachable agent can do, and how to bound it.
 - [docs/MIGRATION.md](docs/MIGRATION.md): required operator steps for the PR 2 DM approval, replay, command, owner-route, and pairing-budget changes.
 - [docs/PUBLISHING.md](docs/PUBLISHING.md): releasing this plugin to ClawHub: metadata contract, the entrypoint trap, and the release flow.

@@ -86,7 +86,7 @@ A line holds numbers, node ids from your own list and your own labels. It never 
 
 While the warnings are on, the [live dashboard and the station report](DASHBOARDS.md) show the open ones, the latest past ones and the noise floor over time. A dashboard that is already pinned keeps its old code: ask your agent to pin it again after an update.
 
-For a panel of your own, such as a small screen on the wall, read the same data (read-only, scope `operator.read`):
+For a small screen on the wall there is a ready-made project, see [STATUS-PANEL.md](STATUS-PANEL.md). For a panel of your own, read the same data (read-only, scope `operator.read`):
 
 ```bash
 openclaw gateway call meshcore.dashboard.snapshot --params '{"hours": 24}'
