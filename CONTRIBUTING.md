@@ -30,6 +30,17 @@ production: keep them green, and extend them instead of deleting:
   `mkdtemp` lands inside live state.
 
 
+## Radio tests
+
+`radio-tests/` holds the tests on real radios. They have two parts:
+
+- The offline part (`radio-tests/**/*.test.ts`) runs with `npm test` and in CI. The radio is simulated.
+- The on-air part needs a running gateway, its radio and a test node of your own. It runs only on the machine with the gateway, never in CI. See [radio-tests/RUNBOOK.md](radio-tests/RUNBOOK.md).
+
+If your change adds something that only shows on a real radio, add a case to `radio-tests/meshcore/cases.ts` and a line to the table in the runbook. On a gateway host with unattended runs installed, new cases run by themselves after the next plugin update, once the copy of the repository there is updated.
+
+`radio-tests/core/` and `radio-tests/install-auto.sh` are shared with openclaw-meshtastic. Change them in both, on branches with the same name.
+
 ## Adding or changing a channel config field
 
 The MeshCore channel config is defined in **two** places that must stay in sync:

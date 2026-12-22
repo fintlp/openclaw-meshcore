@@ -12,7 +12,7 @@ describe("shared code check", () => {
 
   beforeEach(() => {
     copy = mkdtempSync(join(tmpdir(), "mesh-shared-code-"));
-    for (const folder of ["src", "scripts", "bundled-skills"]) {
+    for (const folder of ["src", "scripts", "bundled-skills", "radio-tests"]) {
       cpSync(join(root, folder), join(copy, folder), { recursive: true });
     }
   });
