@@ -631,7 +631,7 @@
         },
         "quietHours": {
           "type": "integer",
-          "minimum": 1,
+          "minimum": 0,
           "maximum": 720
         },
         "watchNodes": {
@@ -647,6 +647,11 @@
               "label": {
                 "type": "string",
                 "maxLength": 32
+              },
+              "quietHours": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 720
               }
             },
             "required": [
@@ -1342,7 +1347,7 @@
               },
               "quietHours": {
                 "type": "integer",
-                "minimum": 1,
+                "minimum": 0,
                 "maximum": 720
               },
               "watchNodes": {
@@ -1358,6 +1363,11 @@
                     "label": {
                       "type": "string",
                       "maxLength": 32
+                    },
+                    "quietHours": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 720
                     }
                   },
                   "required": [
@@ -2077,7 +2087,7 @@
             },
             "quietHours": {
               "type": "integer",
-              "minimum": 1,
+              "minimum": 0,
               "maximum": 720
             },
             "watchNodes": {
@@ -2093,6 +2103,11 @@
                   "label": {
                     "type": "string",
                     "maxLength": 32
+                  },
+                  "quietHours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 720
                   }
                 },
                 "required": [

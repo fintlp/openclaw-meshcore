@@ -103,7 +103,7 @@ export const meshcoreChannelConfigUiHints = {
   },
   radioAlerts: {
     label: "MeshCore Radio Warnings",
-    help: "Default off. When enabled, the plugin warns when the noise floor rises (noiseRiseDb, default 6, or noiseLimitDbm, default -95), reception drops (receptionDropPercent, default 50), a node in watchNodes is not heard for quietHours (default 72; a repeater advertises to the whole mesh about every 47 hours), or a battery is low. batteryLowMv (default 3500) covers the own node only. Each warning is one line in state/meshcore-radio-alerts.jsonl, which an OpenClaw automation can forward to the owner's chat; the plugin itself sends nothing, on air or elsewhere, and starts no agent turn. Noise and reception need stationHistoryDays of 14 or more. reminderDays (default 7, 0=never) repeats an open warning.",
+    help: "Default off. When enabled, the plugin warns when the noise floor rises (noiseRiseDb, default 6, or noiseLimitDbm, default -95), reception drops (receptionDropPercent, default 50), a node in watchNodes is not heard for quietHours (default 72; a repeater advertises to the whole mesh about every 47 hours), or a battery is low. batteryLowMv (default 3500) covers the own node only. Each entry in watchNodes can set its own quietHours (0 = no such warning for that node). Nodes that are not listed never cause a warning. Each warning is one line in state/meshcore-radio-alerts.jsonl, which an OpenClaw automation can forward to the owner's chat; the plugin itself sends nothing, on air or elsewhere, and starts no agent turn. Noise and reception need stationHistoryDays of 14 or more. reminderDays (default 7, 0=never) repeats an open warning.",
   },
   advertOnConnect: {
     label: "Advert on Connect",

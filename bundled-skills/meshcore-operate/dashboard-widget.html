@@ -14,6 +14,17 @@
   .mt .ro div { padding: 7px 10px 8px; border-right: 1px solid var(--border, #d5d5cf); border-bottom: 1px solid var(--border, #d5d5cf); }
   .mt dd { margin: 3px 0 0; font: 600 20px/1.1 var(--mono); color: var(--text-strong, inherit); font-variant-numeric: tabular-nums; }
   .mt dd small { font-size: 11px; font-weight: 400; color: var(--muted, #5d6166); display: block; margin-top: 3px; }
+  .mt { --warn: #b42318; }
+  @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .mt { --warn: #ff8a7a; } }
+  :root[data-theme="dark"] .mt { --warn: #ff8a7a; }
+  .mt .warn { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--border, #d5d5cf); border-left: 4px solid var(--series); }
+  .mt .warn[hidden] { display: none; }
+  .mt .warn.open { border-left-color: var(--warn); }
+  .mt .warn.open .now li { color: var(--warn); font-weight: 600; }
+  .mt .warn ul { margin: 4px 0 6px; padding: 0; list-style: none; font-size: 13px; }
+  .mt .warn li small { color: var(--muted, #5d6166); font-weight: 400; margin-left: 6px; }
+  .mt .warn .past { font-size: 12px; }
+  .mt svg .line { fill: none; stroke: var(--series); stroke-width: 1.5; }
   .mt .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
   .mt figure { margin: 0; }
   .mt figcaption { margin-bottom: 4px; }
@@ -45,8 +56,15 @@
   </header>
   <div class="muted" id="stamp">Loading…</div>
   <div class="err" id="err" role="status"></div>
+  <section class="warn" id="warn" aria-label="Radio warnings" hidden>
+    <div class="kick">Radio warnings</div>
+    <ul class="now" id="open"></ul>
+    <div class="muted" id="checks"></div>
+    <ul class="past" id="past"></ul>
+  </section>
   <dl class="ro" id="tiles"></dl>
   <div class="charts">
+    <figure id="noiseFig" hidden><figcaption>Noise floor, dBm, last 72 h</figcaption><svg id="noise" width="100%" height="120" role="img"></svg></figure>
     <figure><figcaption id="capHour">Group messages per hour</figcaption><svg id="perHour" width="100%" height="120" role="img"></svg></figure>
     <figure><figcaption>Stations that advertised in 24 h, by hops on the stored path</figcaption><svg id="hops" width="100%" height="120" role="img"></svg></figure>
   </div>
@@ -112,6 +130,46 @@
     svg.append(el("svg:line", null, { class: "axis", x1: pad.l, x2: w, y1: base, y2: base }));
   }
 
+  // Radio warnings, only while radioAlerts is on. Old numbers are marked as such.
+  function warnings(w) {
+    const box = $("warn");
+    box.hidden = !w || !w.enabled;
+    if (box.hidden) return;
+    const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+    const line = (x, note) => { const li = el("li", x.text); li.append(el("small", note)); return li; };
+    box.classList.toggle("open", w.open.length > 0);
+    $("open").replaceChildren(...(w.open.length ? w.open.map((x) => line(x, "since " + when(x.since))) : [el("li", "No open warning.")]));
+    const names = { off: "off", waiting: "waiting for history", "low-traffic": "too little traffic to judge", ok: "ok", warning: "warning" };
+    const stale = !w.checkedAt || Date.now() - Date.parse(w.checkedAt) > 1800000;
+    $("checks").textContent = `Noise: ${names[w.checks.noise] || "-"} · reception: ${names[w.checks.reception] || "-"}` +
+      (w.nodes.length ? ` · watched nodes: ${w.nodes.length}` : "") +
+      (stale ? ` · last check: ${w.checkedAt ? when(w.checkedAt) : "not yet"}` : "");
+    $("past").replaceChildren(...w.past.slice(0, 5).map((x) => line(x, "over, " + when(x.since) + " to " + when(x.until))));
+  }
+
+  // Noise floor over the feed's window; gaps of more than 3 hours stay open.
+  function noise(rows) {
+    const points = (rows || []).map((r) => ({ t: Date.parse(r.ts), v: r.gauges.noiseFloorDbm })).filter((p) => Number.isFinite(p.v) && p.v < 0);
+    $("noiseFig").hidden = points.length < 2;
+    if (points.length < 2) return;
+    const svg = $("noise");
+    svg.replaceChildren();
+    const w = svg.clientWidth || 300, h = 120, pad = { l: 32, b: 16, t: 6 };
+    const end = Date.parse(last.generatedAt), start = end - 72 * 3600000;
+    const low = Math.floor(Math.min(...points.map((p) => p.v)) / 10) * 10;
+    const high = Math.max(low + 10, Math.ceil(Math.max(...points.map((p) => p.v)) / 10) * 10);
+    const x = (t) => pad.l + ((t - start) / (end - start)) * (w - pad.l);
+    const y = (v) => h - pad.b - ((v - low) / (high - low)) * (h - pad.b - pad.t);
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    for (const v of [high, low]) {
+      svg.append(el("svg:line", null, { class: "tick", x1: pad.l, x2: w, y1: y(v), y2: y(v) }));
+      svg.append(el("svg:text", v, { x: pad.l - 5, y: y(v) + 3, "text-anchor": "end" }));
+    }
+    const d = points.map((p, i) => (i && p.t - points[i - 1].t <= 3 * 3600000 ? "L" : "M") + x(p.t).toFixed(1) + " " + y(p.v).toFixed(1)).join("");
+    svg.append(el("svg:path", null, { class: "line", d }));
+    svg.append(el("svg:text", "-72h", { x: pad.l, y: h - 3 }), el("svg:text", "now", { x: w, y: h - 3, "text-anchor": "end" }));
+  }
+
   function render() {
     if (!last) return;
     const accounts = last.accounts || [];
@@ -120,6 +178,8 @@
     sel.hidden = accounts.length < 2;
     const a = accounts.find((x) => x.accountId === selected) || accounts[0];
     $("stamp").textContent = "Updated " + new Date(last.generatedAt).toLocaleTimeString() + (a && a.selfId ? " · own node " + a.selfId : "");
+    warnings(a && a.warnings);
+    noise(a && a.history && a.history.rows);
     if (!a) { $("tiles").replaceChildren(el("div", "No enabled MeshCore account.")); return; }
     sel.value = a.accountId;
     const s = a.stations, air = a.airtime, own = a.own || {};

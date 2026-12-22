@@ -10,6 +10,7 @@ import {
   getRadioAlertStatePath,
   RADIO_ALERTS_FEED_MAX_BYTES,
   RADIO_ALERTS_TICK_MS,
+  radioWarningsView,
   readRadioAlertState,
   setRadioAlertsDirForTests,
   startRadioAlerts,
@@ -28,7 +29,7 @@ const policy: RadioAlertPolicy = {
   receptionDropPercent: 50,
   quietHours: 24,
   reminderDays: 7,
-  battery: { low: 20, ok: 30, confirm: 1, format: (v) => `${v} %` },
+  battery: { low: 20, okFor: (low) => low + 10, confirm: 1, unit: "%", format: (v) => `${v} %` },
 };
 const NONE: RadioReadings = { nodes: [] };
 
@@ -227,6 +228,86 @@ describe("battery", () => {
     expect(watch(5, (h) => ({ ownBattery: { value: Math.floor(h * 6) % 2 ? 5 : 80, at: h }, nodes: [] }), { battery }).events).toEqual([]);
     expect(short(watch(5, (h) => ({ ownBattery: { value: 5, at: h }, nodes: [] }), { battery }).events)).toEqual(["battery raised"]);
     expect(watch(5, () => NONE).events).toEqual([]);
+  });
+});
+
+describe("limits per node", () => {
+  const low = (over: Partial<RadioReadings["nodes"][number]>) => (h: number): RadioReadings => ({
+    nodes: [{ id: "aabbccdd", battery: { value: 15, at: h }, ...over }],
+  });
+
+  it("uses the node's own limits, and 0 switches one warning off for that node only", () => {
+    expect(short(watch(30, low({})).events)).toEqual(["battery raised", "quiet raised"]);
+    expect(short(watch(30, low({ batteryLow: 0 })).events)).toEqual(["quiet raised"]);
+    expect(short(watch(30, low({ quietHours: 0 })).events)).toEqual(["battery raised"]);
+    expect(watch(30, low({ quietHours: 48, batteryLow: 10 })).events).toEqual([]);
+    expect(short(watch(60, low({ quietHours: 48, batteryLow: 10 })).events)).toEqual(["quiet raised"]);
+    expect(short(watch(5, low({ quietHours: 2, batteryLow: 0 }), { quietHours: 0 }).events)).toEqual(["quiet raised"]);
+  });
+
+  it("drops an open warning when its check is switched off", () => {
+    const { events, state } = watch(40, (h) => low(h < 30 ? {} : { quietHours: 0, batteryLow: 0 })(h));
+    expect(short(events)).toEqual(["battery raised", "quiet raised"]);
+    expect([state.active, state.past, state.lowBattery]).toEqual([{}, [], {}]);
+  });
+});
+
+describe("view for the dashboard", () => {
+  it("shows open and past warnings with the worst value, and the state of each check", () => {
+    const readings = (h: number): RadioReadings => ({
+      ownBattery: { value: h < 2 ? 18 : h < 4 ? 12 : h < 6 ? 25 : 80, at: h },
+      nodes: [{ id: "aabbccdd", label: "Hilltop", quietHours: 6 }],
+    });
+    const { state } = watch(8, readings);
+    const view = radioWarningsView(state, readings(8), policy);
+    expect(view).toMatchObject({
+      enabled: true,
+      checkedAt: new Date(T0 + 8 * HOUR).toISOString(),
+      checks: { noise: "waiting", reception: "waiting" },
+      nodes: [{ id: "aabbccdd", name: "Hilltop", silentHours: 8, quietHours: 6 }],
+    });
+    expect(view.open).toEqual([
+      expect.objectContaining({ kind: "quiet", node: { id: "aabbccdd", name: "Hilltop" }, value: 8, limit: 6, unit: "h" }),
+    ]);
+    expect(view.open[0]!.text).toBe("Hilltop (aabbccdd) not heard for 8 hours");
+    expect(view.past).toHaveLength(1);
+    expect(view.past[0]).toMatchObject({ kind: "battery", value: 12, limit: 20, unit: "%", since: new Date(T0).toISOString() });
+    expect(view.past[0]!.text).toBe("Battery of the gateway's radio at 12 %, limit 20 %");
+    expect(view.past[0]!.until).toBe(new Date(T0 + 6 * HOUR).toISOString());
+  });
+
+  it("tells ok, too little traffic and off apart", () => {
+    const at = (good: number, over: Partial<RadioAlertPolicy> = {}) => {
+      const now = T0 + 20 * 24 * HOUR;
+      const rows = history(20, (_day, hour) => ({ noise: -110, good: hour % 6 === 0 ? good : 0 }));
+      return evaluateRadioAlerts({ state: emptyRadioAlertState(), rows, readings: NONE, policy: { ...policy, ...over }, now }).state.checks;
+    };
+    expect(at(20)).toEqual({ noise: "ok", reception: "ok" });
+    expect(at(1)).toEqual({ noise: "ok", reception: "low-traffic" });
+    expect(at(20, { noiseRiseDb: 0, noiseLimitDbm: 0, receptionDropPercent: 0 })).toEqual({ noise: "off", reception: "off" });
+  });
+
+  it("keeps a bounded list of past warnings", () => {
+    const { state } = watch(600, (h) => ({ ownBattery: { value: Math.floor(h) % 4 < 2 ? 10 : 90, at: h }, nodes: [] }));
+    expect(state.past.length).toBeGreaterThan(20);
+    expect(state.past.length).toBeLessThanOrEqual(100);
+    expect(radioWarningsView(state, NONE, policy).past).toHaveLength(20);
+    expect(state.past[0]!.until).toBeGreaterThan(state.past[1]!.until);
+  });
+
+  it("is empty while the feature is off", () => {
+    expect(radioWarningsView(undefined, NONE, policy)).toEqual({
+      enabled: false,
+      checks: { noise: "off", reception: "off" },
+      nodes: [],
+      open: [],
+      past: [],
+    });
+  });
+
+  it("keeps the lines short", () => {
+    const { state } = watch(3, () => ({ nodes: [{ id: "aabbccdd1122", label: "x".repeat(32), quietHours: 1 }] }));
+    expect(radioWarningsView(state, NONE, policy).open[0]!.text.length).toBeLessThanOrEqual(90);
   });
 });
 

@@ -33,6 +33,11 @@ const status = (batteryMv: number, capturedAt = "2026-01-10T12:25:00.000Z") =>
   );
 
 describe("readings from the contact book and the node status", () => {
+  it("hands over the limit of a single node", () => {
+    const nodes = [{ id: "aabbccdd1122", quietHours: 96 }];
+    expect(collectRadioReadings(ACCT, { watchNodes: nodes }, NOW_MS).nodes[0]).toMatchObject({ quietHours: 96 });
+  });
+
   it("takes the advert time of watched nodes, and never a name from the mesh", () => {
     const publicKey = hexToBytes(`aabbccdd1122${"00".repeat(26)}`);
     const advert = (lastAdvert: number) =>
@@ -68,7 +73,10 @@ describe("radioAlerts settings", () => {
   it("is off by default and accepts sensible values only", () => {
     expect(MeshcoreConfigSchema.parse({ host: "192.0.2.10" }).radioAlerts).toBeUndefined();
     expect(parse({ enabled: true, watchNodes, quietHours: 12, noiseLimitDbm: 0, batteryLowMv: 0 })).toBe(true);
-    for (const bad of [{ watchNodes: ["aabbccdd1122"] }, { watchNodes: [{ id: "Garage" }] }, { quietHours: 0 }, { noiseLimitDbm: 10 }, { typo: 1 }]) {
+    expect(parse({ enabled: true, quietHours: 0, watchNodes: [{ id: "aabbccdd1122", quietHours: 96 }] })).toBe(true);
+    // a remote battery is not known without a request on air, so there is no such setting
+    expect(parse({ watchNodes: [{ id: "aabbccdd1122", batteryLowMv: 3500 }] })).toBe(false);
+    for (const bad of [{ watchNodes: ["aabbccdd1122"] }, { watchNodes: [{ id: "Garage" }] }, { quietHours: -1 }, { noiseLimitDbm: 10 }, { typo: 1 }]) {
       expect(parse(bad)).toBe(false);
     }
   });

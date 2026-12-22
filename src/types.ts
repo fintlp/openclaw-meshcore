@@ -132,7 +132,12 @@ export type MeshcoreAccountConfig = {
     /** Warn when a watched node was not heard for this many hours (default 72). */
     quietHours?: number;
     /** The owner's own nodes to watch. The label is shown in warnings. */
-    watchNodes?: Array<{ id: string; label?: string }>;
+    watchNodes?: Array<{
+      id: string;
+      label?: string;
+      /** For this node instead of the value above; 0 = no such warning for it. */
+      quietHours?: number;
+    }>;
     /** Remind about an open warning after this many days (default 7, 0 = never). */
     reminderDays?: number;
   };

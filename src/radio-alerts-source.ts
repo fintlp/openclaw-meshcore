@@ -20,7 +20,7 @@ export function resolveRadioAlertPolicy(config: MeshcoreRadioAlertsConfig = {}):
     quietHours: config.quietHours ?? 72,
     reminderDays: config.reminderDays ?? 7,
     // The voltage sags for a moment while the node transmits, so one low reading is not enough.
-    battery: { low, ok: low + 150, confirm: 3, format: (value) => `${(value / 1000).toFixed(2)} V` },
+    battery: { low, okFor: (limit) => limit + 150, confirm: 3, unit: "mV", format: (value) => `${(value / 1000).toFixed(2)} V` },
   };
 }
 
@@ -40,7 +40,7 @@ export function collectRadioReadings(
   const watch = config?.watchNodes ?? [];
   const contacts = watch.length > 0 ? getContactBookEntries(accountId) : [];
   const nodes = new Map<string, RadioReadings["nodes"][number]>();
-  for (const { id, label } of watch) {
+  for (const { id, label, quietHours } of watch) {
     const key = id.trim().replace(/^!/, "").toLowerCase();
     // Every advert carries a new time from the station's own clock. Only the change
     // counts, so a station with a wrong clock works too. Adverts are signed.
@@ -52,6 +52,7 @@ export function collectRadioReadings(
       id: shortId,
       label: cleanRadioAlertLabel(label),
       heardMark: adverts.length > 0 ? Math.max(...adverts) || undefined : undefined,
+      quietHours,
     });
   }
   return { ownBattery: ownBattery(accountId, nowMs), nodes: [...nodes.values()] };

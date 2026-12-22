@@ -67,6 +67,8 @@ const DECLARATIONS = {
     "ago",
     "escapeHtml",
     "svgBars",
+    "svgNoise",
+    "warningsSection",
     "writeDashboardReport",
   ],
   "src/durability.ts": [

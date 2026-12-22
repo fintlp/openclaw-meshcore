@@ -15,9 +15,10 @@ Needs a plugin version with `radioAlerts` (see CHANGELOG) and OpenClaw 2026.10.5
 
 1. **Where:** which chat, and the target in it (`openclaw channels list` shows what is configured).
 2. **Nodes:** Which nodes to watch, if any: a repeater or room server the owner depends on. Offer the ones from the contact book, by name and id (first 12 characters of the key). Only a node that advertises on its own can be watched; a handheld or companion usually does not, and would be reported as quiet although it works.
-3. **Labels:** a short name per watched node, in the owner's own words. Never copy the name a node gives itself: it comes from the mesh, and the label is shown in every warning.
+3. **How long a node may be silent:** the general 72 hours, or a value of its own per node.
+4. **Labels:** a short name per watched node, in the owner's own words. Never copy the name a node gives itself: it comes from the mesh, and the label is shown in every warning.
 
-Tell the owner what is checked:
+Tell the owner that nodes that are not on the list never cause a warning, and what is checked:
 
 | Warning | When | Setting (default) |
 |---|---|---|
@@ -37,6 +38,14 @@ openclaw config get channels.meshcore.stationHistoryDays
 openclaw config set channels.meshcore.stationHistoryDays 90 --strict-json
 openclaw config set channels.meshcore.radioAlerts '{"enabled":true,"watchNodes":[{"id":"aabbccdd1122","label":"Garage"}]}' --strict-json
 ```
+
+A limit for a single node goes into its entry; without it the general value counts, and 0 switches the warning off for that node:
+
+```json
+{"id":"aabbccdd1122","label":"Garage","quietHours":168}
+```
+
+There is no battery setting for a watched node: a MeshCore node sends its battery level only when it is asked on air. Say so when the owner asks for it, and do not poll nodes from an automation.
 
 Leave `stationHistoryDays` alone when it is already 14 or more. Setting `radioAlerts` replaces the whole object, so include every key. 0 switches a single check off (`noiseRiseDb`, `noiseLimitDbm`, `receptionDropPercent`, `batteryLowMv`).
 
@@ -96,11 +105,11 @@ The message should arrive within a minute. Check with `openclaw automations list
 - **Quiet node:** it can be off, out of range, or its battery is empty. Several nodes at once point to the gateway's own radio.
 - **Battery:** the owner charges it. A low reading on a node without a battery means the check should be off (0).
 
-What is open now: `$HOME/.openclaw/state/meshcore-radio-alerts-state.json`, field `active`. Read it, never edit it.
+What is open now, what was wrong before and what is watched: `openclaw gateway call meshcore.dashboard.snapshot`, field `warnings`. The dashboard widget and the station report show it too; pin the widget again if it was pinned before this feature (`{baseDir}/monitor-recipe.md` section 10).
 
 What is not covered: when the gateway or its connection to the radio is down, nothing is checked. `openclaw channels status` shows that.
 
 ## 6. Change or remove
 
-- Values: set `radioAlerts` again (step 2).
+- Values, or adding and removing nodes: read the current value first (`openclaw config get channels.meshcore.radioAlerts`), change only what the owner asked for, and set the whole object again (step 2).
 - Off: `openclaw config set channels.meshcore.radioAlerts.enabled false --strict-json`, then `openclaw automations remove <job-id>`.

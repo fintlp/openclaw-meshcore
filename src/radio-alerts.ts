@@ -25,7 +25,7 @@ export type RadioAlertsConfig = {
   noiseLimitDbm?: number;
   receptionDropPercent?: number;
   quietHours?: number;
-  watchNodes?: Array<{ id: string; label?: string }>;
+  watchNodes?: Array<{ id: string; label?: string; quietHours?: number }>;
   reminderDays?: number;
 };
 
@@ -38,10 +38,11 @@ export type RadioAlertPolicy = {
   battery: {
     /** Warn at or below this value; 0 is off. */
     low: number;
-    /** The warning ends at or above this value. */
-    ok: number;
+    /** A warning for this limit ends at or above the value returned here. */
+    okFor: (low: number) => number;
     /** Low readings in a row before a warning. */
     confirm: number;
+    unit: "%" | "mV";
     format: (value: number) => string;
   };
 };
@@ -57,10 +58,23 @@ export type RadioReadings = {
     /** Changes whenever the node is heard again. Missing while the node is not in the node list. */
     heardMark?: number;
     battery?: BatteryReading;
+    /** The owner's limits for this node; without them the account's limits count. 0 is off. */
+    quietHours?: number;
+    batteryLow?: number;
   }>;
 };
 
-type ActiveAlert = { since: number; notifiedAt: number; value?: number; baseline?: number };
+/** What a panel shows: one short line, and the number behind it with its limit. */
+type Brief = { text: string; value: number; limit: number; unit: string };
+
+type ActiveAlert = { since: number; notifiedAt: number; value?: number; baseline?: number; brief: Brief; worst: Brief };
+
+/** Noise and silence are worse when higher, reception and battery when lower. */
+const worseOf = (a: Brief, b: Brief): Brief => ((a.unit === "dBm" || a.unit === "h" ? b.value > a.value : b.value < a.value) ? b : a);
+
+type PastAlert = Brief & { key: string; since: number; until: number };
+
+export type RadioCheckState = "off" | "waiting" | "low-traffic" | "ok" | "warning";
 
 export type RadioAlertState = {
   version: 1;
@@ -70,6 +84,9 @@ export type RadioAlertState = {
   ended: Record<string, number>;
   lowBattery: Record<string, { at: number; count: number }>;
   nodes: Record<string, { mark?: number; silentMs: number }>;
+  /** Warnings that are over, newest first. */
+  past: PastAlert[];
+  checks: { noise: RadioCheckState; reception: RadioCheckState };
 };
 
 export type RadioAlertEvent = {
@@ -97,12 +114,14 @@ const MAX_COUNTER_GAP_MS = 6 * HOUR_MS;
 /** A change that stays this long is the new normal, for example after the antenna was moved. */
 const NEW_NORMAL_MS = 30 * DAY_MS;
 const RE_RAISE_PAUSE_MS = DAY_MS;
+const MAX_PAST = 100;
+const MAX_PAST_SHOWN = 20;
 /** Below this a history needs days until it can tell a rise from the normal level. */
 export const RADIO_ALERTS_MIN_HISTORY_DAYS = 14;
 export const RADIO_ALERTS_FEED_MAX_BYTES = 64 * 1024;
 
 export function emptyRadioAlertState(): RadioAlertState {
-  return { version: 1, active: {}, ended: {}, lowBattery: {}, nodes: {} };
+  return { version: 1, active: {}, ended: {}, lowBattery: {}, nodes: {}, past: [], checks: { noise: "waiting", reception: "waiting" } };
 }
 
 function median(values: number[]): number {
@@ -170,6 +189,9 @@ type Check = {
   good: boolean;
   text: string;
   endedText: string;
+  brief: Brief;
+  /** Too little traffic to tell a fault from chance. */
+  lowTraffic?: boolean;
   worse?: boolean;
   nodeId?: string;
   keep?: Pick<ActiveAlert, "value" | "baseline">;
@@ -189,6 +211,7 @@ function checkNoise(rows: StationHistoryRow[], policy: RadioAlertPolicy, active:
   const { noiseRiseDb: rise, noiseLimitDbm: limit } = policy;
   const rose = rise > 0 && usual !== undefined && level - usual >= rise;
   const high = limit < 0 && level >= limit;
+  const limits = [...(limit < 0 ? [limit] : []), ...(rise > 0 && usual !== undefined ? [usual + rise] : [])];
   const compared = usual === undefined ? "" : `, usual level ${fmt(usual)} dBm`;
   return {
     kind: "noise",
@@ -202,6 +225,12 @@ function checkNoise(rows: StationHistoryRow[], policy: RadioAlertPolicy, active:
     endedText: newNormal
       ? `noise floor has been at about ${fmt(level)} dBm for 30 days. This now counts as the usual level.`
       : `noise floor is back to ${fmt(level)} dBm (middle value of the last 24 hours).`,
+    brief: {
+      text: `Noise floor ${fmt(level)} dBm${usual === undefined ? "" : `, usual ${fmt(usual)} dBm`}`,
+      value: level,
+      limit: Math.min(...limits, 0),
+      unit: "dBm",
+    },
     keep: { value: level, baseline: usual },
   };
 }
@@ -223,16 +252,24 @@ function checkReception(rows: StationHistoryRow[], policy: RadioAlertPolicy, act
     return undefined;
   }
   const newNormal = active !== undefined && now - active.since > NEW_NORMAL_MS;
+  const enough = usual * RECEPTION_WINDOW_H >= MIN_EXPECTED_PACKETS;
   const perDay = `${fmt(rate * 24)} undamaged packets per day (last ${RECEPTION_WINDOW_H} hours, usual ${fmt(usual * 24)})`;
   return {
     kind: "reception",
     // Traffic comes in bursts, so the window must also be poorer than every window of the two weeks before.
-    bad: usual * RECEPTION_WINDOW_H >= MIN_EXPECTED_PACKETS && rate <= usual * (1 - drop) && rate < Math.min(...before),
+    bad: enough && rate <= usual * (1 - drop) && rate < Math.min(...before),
     good: newNormal || rate >= usual * (1 - drop / 2),
     text: `the radio receives much less than usual: ${perDay}.`,
     endedText: newNormal
       ? `reception has been at about ${fmt(rate * 24)} undamaged packets per day for 30 days. This now counts as usual.`
       : `reception is back: ${perDay}.`,
+    brief: {
+      text: `Reception ${Math.round(rate * 24)} good packets a day, usual ${Math.round(usual * 24)}`,
+      value: Math.round(rate * 24),
+      limit: Math.round(usual * (1 - drop) * 24),
+      unit: "packets/day",
+    },
+    lowTraffic: !enough,
     keep: { baseline: usual },
   };
 }
@@ -270,16 +307,21 @@ export function evaluateRadioAlerts(input: {
     }
     if (!active) {
       if (check.bad && !(now - (state.ended[key] ?? -Infinity) < RE_RAISE_PAUSE_MS)) {
-        state.active[key] = { since: now, notifiedAt: now, ...check.keep };
+        state.active[key] = { since: now, notifiedAt: now, ...check.keep, brief: check.brief, worst: check.brief };
         emit("raised", `Warning: ${check.text}`);
       }
       return;
     }
     if (check.good) {
       delete state.active[key];
+      state.past = [{ key, since: active.since, until: now, ...active.worst }, ...state.past].slice(0, MAX_PAST);
       state.ended[key] = now;
       emit("ended", `All clear: ${check.endedText}`);
-    } else if (check.worse) {
+      return;
+    }
+    active.brief = check.brief;
+    active.worst = worseOf(active.worst, check.brief);
+    if (check.worse) {
       active.notifiedAt = now;
       active.value = check.keep?.value;
       emit("worse", `Getting worse: ${check.text}`);
@@ -290,12 +332,32 @@ export function evaluateRadioAlerts(input: {
     }
   };
 
-  apply("noise", checkNoise(rows, policy, state.active.noise, now));
-  apply("reception", checkReception(rows, policy, state.active.reception, now));
+  /** The owner switched this check off: an open warning goes without an all-clear. */
+  const dismiss = (key: string) => {
+    delete state.active[key];
+  };
 
-  const battery = (key: string, who: string, reading: BatteryReading | undefined, nodeId?: string) => {
-    const { low, ok, confirm, format } = policy.battery;
-    if (low <= 0 || !reading) {
+  const trend = (kind: "noise" | "reception", on: boolean, look: typeof checkNoise) => {
+    if (!on) {
+      dismiss(kind);
+      state.checks[kind] = "off";
+      return;
+    }
+    const check = look(rows, policy, state.active[kind], now);
+    apply(kind, check);
+    state.checks[kind] = state.active[kind] ? "warning" : !check ? "waiting" : check.lowTraffic ? "low-traffic" : "ok";
+  };
+  trend("noise", policy.noiseRiseDb > 0 || policy.noiseLimitDbm < 0, checkNoise);
+  trend("reception", policy.receptionDropPercent > 0, checkReception);
+
+  const battery = (key: string, who: string, reading: BatteryReading | undefined, low: number, nodeId?: string) => {
+    const { okFor, confirm, format, unit } = policy.battery;
+    if (low <= 0) {
+      dismiss(`battery:${key}`);
+      delete state.lowBattery[key];
+      return;
+    }
+    if (!reading) {
       return;
     }
     const seen = state.lowBattery[key];
@@ -307,14 +369,15 @@ export function evaluateRadioAlerts(input: {
     apply(`battery:${key}`, {
       kind: "battery",
       bad: (state.lowBattery[key]?.count ?? 0) >= confirm,
-      good: reading.value >= ok,
+      good: reading.value >= okFor(low),
       text: `battery of ${who} is low: ${format(reading.value)} (warning limit ${format(low)}).`,
       endedText: `battery of ${who} is fine again.`,
+      brief: { text: `Battery of ${who} at ${format(reading.value)}, limit ${format(low)}`, value: reading.value, limit: low, unit },
       nodeId,
     });
   };
 
-  battery("own", "the gateway's radio", readings.ownBattery);
+  battery("own", "the gateway's radio", readings.ownBattery, policy.battery.low);
 
   // Silence counts only while this gateway listens, so an outage here does not make every node look dead.
   const listened = state.lastTick === undefined ? 0 : Math.min(2 * RADIO_ALERTS_TICK_MS, Math.max(0, now - state.lastTick));
@@ -328,15 +391,23 @@ export function evaluateRadioAlerts(input: {
       ? { mark: node.heardMark, silentMs: 0 }
       : { ...seen, silentMs: seen.silentMs + listened };
     const { silentMs } = state.nodes[node.id]!;
-    apply(`quiet:${node.id}`, {
+    const quietHours = node.quietHours ?? policy.quietHours;
+    if (quietHours <= 0) dismiss(`quiet:${node.id}`);
+    else apply(`quiet:${node.id}`, {
       kind: "quiet",
-      bad: silentMs >= policy.quietHours * HOUR_MS,
-      good: silentMs < policy.quietHours * HOUR_MS,
+      bad: silentMs >= quietHours * HOUR_MS,
+      good: silentMs < quietHours * HOUR_MS,
       text: `node ${who} has not been heard for ${Math.floor(silentMs / HOUR_MS)} hours.`,
       endedText: `node ${who} is heard again.`,
+      brief: {
+        text: `${who} not heard for ${Math.floor(silentMs / HOUR_MS)} hours`,
+        value: Math.floor(silentMs / HOUR_MS),
+        limit: quietHours,
+        unit: "h",
+      },
       nodeId: node.id,
     });
-    battery(node.id, `node ${who}`, node.battery, node.id);
+    battery(node.id, `node ${who}`, node.battery, node.batteryLow ?? policy.battery.low, node.id);
   }
 
   // Forget nodes that are no longer on the owner's list, and old pauses.
@@ -348,6 +419,82 @@ export function evaluateRadioAlerts(input: {
   }
   for (const [key, at] of Object.entries(state.ended)) if (now - at >= RE_RAISE_PAUSE_MS) delete state.ended[key];
   return { state, events };
+}
+
+export type RadioWarning = Brief & {
+  id: string;
+  kind: RadioAlertEvent["kind"];
+  /** Only for a watched node. The name is the owner's own label. */
+  node?: { id: string; name?: string };
+  since: string;
+  /** Only on a warning that is over. */
+  until?: string;
+};
+
+export type RadioWarnings = {
+  enabled: boolean;
+  /** Time of the last check. Nothing is checked while the link to the radio is down. */
+  checkedAt?: string;
+  checks: RadioAlertState["checks"];
+  nodes: Array<{
+    id: string;
+    name?: string;
+    /** Hours of listening since the node was last heard. */
+    silentHours?: number;
+    quietHours: number;
+    battery?: number;
+    batteryLow?: number;
+    unit?: string;
+  }>;
+  open: RadioWarning[];
+  past: RadioWarning[];
+};
+
+/** What the dashboard feed shows. Pure and read-only. */
+export function radioWarningsView(
+  state: RadioAlertState | undefined,
+  readings: RadioReadings,
+  policy: RadioAlertPolicy,
+): RadioWarnings {
+  if (!state) {
+    return { enabled: false, checks: { noise: "off", reception: "off" }, nodes: [], open: [], past: [] };
+  }
+  const names = new Map(readings.nodes.map((node) => [node.id, node.label]));
+  const entry = (key: string, since: number, { text, value, limit, unit }: Brief, until?: number): RadioWarning => {
+    const [kind, id] = key.split(":") as [RadioAlertEvent["kind"], string | undefined];
+    const name = id && names.get(id);
+    return {
+      id: `${key}@${new Date(since).toISOString()}`,
+      kind,
+      ...(id && id !== "own" ? { node: { id, ...(name ? { name } : {}) } } : {}),
+      since: new Date(since).toISOString(),
+      ...(until === undefined ? {} : { until: new Date(until).toISOString() }),
+      value,
+      limit,
+      unit,
+      text,
+    };
+  };
+  return {
+    enabled: true,
+    ...(state.lastTick === undefined ? {} : { checkedAt: new Date(state.lastTick).toISOString() }),
+    checks: { ...state.checks },
+    nodes: readings.nodes.map((node) => {
+      const seen = state.nodes[node.id];
+      const low = node.batteryLow ?? policy.battery.low;
+      return {
+        id: node.id,
+        ...(node.label ? { name: node.label } : {}),
+        ...(seen ? { silentHours: Math.floor(seen.silentMs / HOUR_MS) } : {}),
+        quietHours: node.quietHours ?? policy.quietHours,
+        ...(node.battery ? { battery: node.battery.value, batteryLow: low, unit: policy.battery.unit } : {}),
+      };
+    }),
+    open: Object.entries(state.active)
+      .sort(([, a], [, b]) => b.since - a.since)
+      .map(([key, alert]) => entry(key, alert.since, alert.brief)),
+    past: state.past.slice(0, MAX_PAST_SHOWN).map((alert) => entry(alert.key, alert.since, alert, alert.until)),
+  };
 }
 
 /** The owner's own label, made safe for one line of chat text. */
@@ -381,8 +528,12 @@ export function readRadioAlertState(accountId?: string): RadioAlertState {
   try {
     const raw = JSON.parse(readFileSync(getRadioAlertStatePath(accountId), "utf8")) as Partial<RadioAlertState> | null;
     const maps = [raw?.active, raw?.ended, raw?.lowBattery, raw?.nodes];
-    if (raw?.version === 1 && maps.every((map) => map && typeof map === "object" && !Array.isArray(map))) {
-      return raw as RadioAlertState;
+    const isMap = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value);
+    if (raw?.version === 1 && [...maps, raw.checks].every(isMap) && Array.isArray(raw.past)) {
+      const state = raw as RadioAlertState;
+      // A damaged entry must not stop every later check.
+      for (const [key, alert] of Object.entries(state.active)) if (!alert?.brief || !alert.worst) delete state.active[key];
+      return state;
     }
   } catch {
     // none yet, or damaged: start again
@@ -438,6 +589,8 @@ export function startRadioAlerts(opts: {
         `(now ${opts.historyDays}); battery and quiet nodes work without it`,
     );
   }
+  // Without a history there is nothing to compare.
+  const policy = opts.historyDays > 0 ? opts.policy : { ...opts.policy, noiseRiseDb: 0, noiseLimitDbm: 0, receptionDropPercent: 0 };
   let state: RadioAlertState | undefined;
   let warned = false;
   const timer = setInterval(() => {
@@ -447,7 +600,7 @@ export function startRadioAlerts(opts: {
         state: (state ??= readRadioAlertState(opts.accountId)),
         rows: opts.historyDays > 0 ? readStationHistory(opts.accountId) : [],
         readings: opts.collect(now),
-        policy: opts.policy,
+        policy,
         now,
       });
       if (next.events.length > 0) {
