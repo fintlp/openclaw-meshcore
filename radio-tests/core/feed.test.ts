@@ -1,8 +1,9 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { delimiter, join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { gatewayCall, heardStampOutcome, largestSameMoment, parseCliJson, pluginErrors, privateFields, radioHealthOutcome, readFeedResult } from "./feed.js";
+import { openclawMessageSend } from "./gateway-cli.js";
 import { formatSummary, type RunReport } from "./report.js";
 
 const NOW = Date.UTC(2026, 0, 10);
@@ -16,6 +17,24 @@ describe("dashboard feed", () => {
     chmodSync(bin, 0o755);
     expect(JSON.parse((await gatewayCall(bin, "x.dashboard.snapshot", { hours: 1 })).stdout)).toEqual({ args: "gateway call x.dashboard.snapshot --params --json" });
     expect((await gatewayCall(`${bin}-missing`, "x", {})).code).toBeNull();
+  });
+
+  it("uses the installed OpenClaw, not the clone's own copy that npx puts first", async () => {
+    const root = mkdtempSync(join(tmpdir(), "radio-path-"));
+    const fake = (dir: string, name: string): string => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "openclaw"), `#!/bin/sh\necho ${name}\n`);
+      chmodSync(join(dir, "openclaw"), 0o755);
+      return dir;
+    };
+    const path = [fake(join(root, "clone", "node_modules", ".bin"), "clone"), fake(join(root, "bin"), "installed"), "/bin", "/usr/bin"].join(delimiter);
+    vi.stubEnv("PATH", path);
+    try {
+      expect((await gatewayCall("openclaw", "x", {})).stdout.trim()).toBe("installed");
+      expect((await openclawMessageSend({ bin: "openclaw", channel: "x", target: "1", message: "m" })).stdout.trim()).toBe("installed");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("finds the account, also behind a line of other output", () => {
