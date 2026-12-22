@@ -4,7 +4,7 @@
  * anything.
  */
 import { execFile } from "node:child_process";
-import type { CliResult } from "./gateway-cli.js";
+import { installedCliEnv, type CliResult } from "./gateway-cli.js";
 import type { Outcome } from "./runner.js";
 
 export type FeedAccount = {
@@ -21,7 +21,7 @@ export type FeedReader = () => Promise<FeedResult>;
 
 export function gatewayCall(bin: string, method: string, params: Record<string, unknown>, timeoutMs = 60_000): Promise<CliResult> {
   return new Promise((resolve) => {
-    execFile(bin, ["gateway", "call", method, "--params", JSON.stringify(params), "--json"], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(bin, ["gateway", "call", method, "--params", JSON.stringify(params), "--json"], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, env: installedCliEnv() }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as { code?: unknown }).code === "number" ? (err as unknown as { code: number }).code : null) : 0;
       resolve({ code, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") + (err && code === null ? `\n${err.message}` : "") });
     });
