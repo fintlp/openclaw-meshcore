@@ -17,6 +17,10 @@ Changed
 
 - CI: a new check loads the built plugin through the real OpenClaw command line and tries to send a message, on the oldest supported, the newest stable and the beta OpenClaw version. The earlier tests only covered the plugin's own modules, so they could not find a fault that shows up only in the command line.
 
+Docs
+
+- NODE-SETUP, QUICKSTART, USAGE and the operate skill no longer say that a reconnect every 35 minutes on an idle link is normal. That was fixed in 2026.10.11 (#3). NODE-SETUP now names the usual causes of a reconnect.
+
 ## 2026.12.13 - 2026-12-22
 
 Reliability and security release, in step with openclaw-meshtastic 2026.12.13. It closes several ways in which the radio link could go silent without a reconnect. Security-relevant: station names from the mesh are cleaned like message text, and message ids no longer contain message text. Recommended for everyone. The minimum OpenClaw version stays 2026.10.5.
