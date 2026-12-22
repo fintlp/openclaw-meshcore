@@ -257,7 +257,7 @@ Any other graphic you draw for the owner (charts, status images) uses the same l
 
 A ready-made project shows status, history and warnings of MeshCore and Meshtastic on a Raspberry Pi with a touch display: https://github.com/fintlp/mesh-monitor-station (guide: docs/STATUS-PANEL.md in the plugin repository). Tell the owner:
 
-- The setup assistant on the display asks how to read each node. For a node that this plugin uses the answer is always "Through OpenClaw", never "Directly": a node serves one connection at a time, and "Directly" would push the gateway off.
+- The setup assistant on the display asks how to read each node. For a node that this plugin uses the answer is always "Through OpenClaw", never "Network" or "USB cable": a node serves one connection at a time, so a second one would push the gateway off.
 - The display shows a code. The owner types the shown command on the gateway computer. Do not run it yourself and do not ask for the code: it pairs a new device with this computer [confirm].
 - History and warnings on the panel need `stationHistoryDays` and `radioAlerts`, see `{baseDir}/radio-warnings-recipe.md`.
 - If the panel shows OLD DATA, check on the gateway computer that the sending service runs. LINK DOWN means the plugin lost the node: see Troubleshooting.

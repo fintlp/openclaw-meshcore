@@ -16,7 +16,7 @@ How it works:
 
 The display cannot reach the gateway or your node. Names of strangers, node ids, positions, keys and message text are not sent. The only names on the display are the labels of your own `watchNodes` list.
 
-**Do not choose "Directly" for a node that this plugin uses.** A node serves one connection at a time, so the display and the gateway would push each other off.
+**Do not choose "Network" or "USB cable" for a node that this plugin uses.** A node serves one connection at a time, so the display and the gateway would push each other off.
 
 ## What to switch on
 
