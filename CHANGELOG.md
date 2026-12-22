@@ -11,6 +11,7 @@ canonical source for that text.
 Added
 
 - Station history, off by default. With `stationHistoryDays` above 0 the plugin saves one line of numbers per hour and keeps it for that many days, so the owner can ask how the mesh changed over days or weeks: stations heard, noise floor, channel load, received and damaged packets, restarts of the connection. Numbers only: no names, ids, keys, positions or message text. Nothing is sent on air. The dashboard feed gets a daily summary (`stationHistory`, parameter `historyDays`). In step with openclaw-meshtastic.
+- Radio warnings, off by default. With `radioAlerts` on, the plugin notices when the noise floor rises, reception drops, a node on your list goes quiet or a battery runs low (own node only). It compares the last day (noise) or three days (reception) with the two weeks before (needs `stationHistoryDays` of 14 or more) and writes a line to a local file, which an OpenClaw automation forwards to your chat. One message per fault, a reminder every 7 days, and an all-clear. Nothing is sent on air, no model is called, and no text from the mesh gets into a warning. The operate skill has a setup recipe (radio-warnings-recipe.md). In step with openclaw-meshtastic.
 
 Fixed
 

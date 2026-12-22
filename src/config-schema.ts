@@ -155,6 +155,22 @@ const MeshcoreAccountSchemaBase = z
       })
       .strict()
       .optional(),
+    radioAlerts: z
+      .object({
+        enabled: z.boolean().optional(),
+        noiseRiseDb: z.number().min(0).max(60).optional(),
+        noiseLimitDbm: z.number().min(-150).max(0).optional(),
+        receptionDropPercent: z.number().min(0).max(100).optional(),
+        batteryLowMv: z.number().int().min(0).max(5000).optional(),
+        quietHours: z.number().int().min(1).max(720).optional(),
+        watchNodes: z
+          .array(z.object({ id: z.string().regex(/^!?[0-9a-fA-F]{12,64}$/), label: z.string().max(32).optional() }).strict())
+          .max(50)
+          .optional(),
+        reminderDays: z.number().int().min(0).max(90).optional(),
+      })
+      .strict()
+      .optional(),
     logInboundMessageContent: z.boolean().optional(),
     linkWatchdogSeconds: z.union([z.literal(0), z.number().int().min(60).max(3_600)]).optional(),
     outboundSignedPlain: z.boolean().optional().default(false),

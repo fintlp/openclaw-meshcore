@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildInboundMessage, monitorMeshcoreProvider, resetPositionResyncStateForTests } from "./monitor.js";
 import { setGroupAlertFeedPathForTests } from "./group-alerts.js";
+import { getRadioAlertFeedPath, setRadioAlertsDirForTests } from "./radio-alerts.js";
 import { resolvePubkeyFromDmPrefix } from "./identity-binding.js";
 import {
   DEFAULT_CONTACT_BOOK_EXPIRY_DAYS,
@@ -577,6 +578,32 @@ describe("monitorMeshcoreProvider", () => {
       expect(await settle(monitorPromise)).toBe("pending");
       abortController.abort();
       expect(await settle(monitorPromise)).toBe("resolved");
+    });
+
+    it("writes radio warnings only when switched on, and stops with the account", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "mc-radio-alerts-monitor-"));
+      setRadioAlertsDirForTests(dir);
+      try {
+        const watch = { quietHours: 1, watchNodes: [{ id: "aabbccddeeff", label: "Hilltop" }] };
+        for (const enabled of [false, true]) {
+          const { monitorPromise, abortController } = await startWithFakeClock({
+            linkWatchdogSeconds: 0,
+            radioAlerts: { enabled, ...watch },
+          });
+          await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+          abortController.abort();
+          expect(await settle(monitorPromise)).toBe("resolved");
+          expect(vi.getTimerCount()).toBe(0);
+          expect(existsSync(getRadioAlertFeedPath())).toBe(enabled);
+          vi.useRealTimers();
+        }
+        const lines = readFileSync(getRadioAlertFeedPath(), "utf8").trim().split("\n");
+        expect(lines).toHaveLength(1);
+        expect(JSON.parse(lines[0]!)).toMatchObject({ kind: "quiet", state: "raised", nodeId: "aabbccddeeff" });
+      } finally {
+        setRadioAlertsDirForTests(undefined);
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it("a stop with the watchdog on clears its interval", async () => {
