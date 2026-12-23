@@ -103,6 +103,7 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
 
 ## Documentation
 
+- [docs/FEATURES.md](docs/FEATURES.md): every feature on one page, with its default, its setting and its tests.
 - [docs/QUICKSTART.md](docs/QUICKSTART.md): zero to first mesh DM in ~15 minutes.
 - [docs/USE-CASES.md](docs/USE-CASES.md): the recipe catalog: seven ways to use a mesh-reachable agent, with the config for each.
 - [docs/USAGE.md](docs/USAGE.md): day-2 operation from within OpenClaw: pairing lifecycle, agent-visible node data, group digest monitoring, position admin.

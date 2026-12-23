@@ -43,6 +43,7 @@ const FILES = [
   "src/credit.ts",
   "src/dashboard-method.ts",
   "src/echo-dedupe.ts",
+  "src/features-doc.test.ts",
   "src/link-watchdog.ts",
   "src/mesh-text.ts",
   "src/runtime.ts",
