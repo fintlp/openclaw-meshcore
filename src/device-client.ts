@@ -707,13 +707,18 @@ export async function connectMeshcoreDevice(params: MeshcoreConnectOptions): Pro
       };
       const cleanup = () => {
         connection.off("connected", onConnected);
-        connection.off("error", onError);
         connection.off("disconnected", onClose);
       };
       connection.on("connected", onConnected);
-      connection.on("error", onError);
       connection.on("disconnected", onClose);
-      void connection.connect();
+      // meshcore.js only prints a socket error and then reports a plain
+      // "disconnected", so a refused port looked like a node that dropped the
+      // connection. Read the reason from the socket itself. It exists once
+      // connect() resolves, which is before any network event can arrive. A
+      // connect() that throws must not become an unhandled rejection.
+      connection.connect().then(() => {
+        connection.socket?.once("error", onError);
+      }, onError);
     });
   } catch (error) {
     discardConnection();
