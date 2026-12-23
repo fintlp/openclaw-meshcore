@@ -10,7 +10,7 @@ import {
   resetGroupLogStateForTests,
   setGroupLogPathForTests,
 } from "./group-log.js";
-import { monitorMeshcoreProvider } from "./monitor.js";
+import { monitorMeshcoreProvider, type MeshcoreMonitorOptions } from "./monitor.js";
 import { resetContactBookForTests, setContactBookPathForTests } from "./contact-book.js";
 import { resetNodeStatusStateForTests, setNodeStatusPathForTests } from "./node-status.js";
 import type { CoreConfig } from "./types.js";
@@ -49,11 +49,11 @@ vi.mock("./send.js", async (importOriginal) => ({
 }));
 vi.mock("./runtime.js", () => ({ getMeshcoreRuntime: spies.runtime }));
 
-function hostRuntime() {
+function hostRuntime(childLog = vi.fn()) {
   return {
     config: { current: () => ({ channels: { meshcore: { host: "192.0.2.10" } } }) },
     logging: {
-      getChildLogger: () => ({ info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+      getChildLogger: () => ({ info: childLog, error: vi.fn(), debug: vi.fn() }),
       shouldLogVerbose: () => false,
     },
     channel: {
@@ -115,7 +115,7 @@ const CONFIG = {
   groupAlerts: { enabled: true, keywords: ["sos", "\u{1F44D}"] },
 };
 
-async function start(extra: Record<string, unknown> = {}) {
+async function start(extra: Record<string, unknown> = {}, opts: Partial<MeshcoreMonitorOptions> = {}) {
   const connection = new EventEmitter() as EventEmitter & Record<string, unknown>;
   const sends = { text: vi.fn(), channel: vi.fn() };
   Object.assign(connection, {
@@ -132,6 +132,7 @@ async function start(extra: Record<string, unknown> = {}) {
   const done = monitorMeshcoreProvider({
     config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
     runtime: { log: vi.fn(), error: vi.fn() } as never,
+    ...opts,
   });
   done.catch(() => {});
   await vi.waitFor(() => expect(connection.listenerCount(8)).toBeGreaterThan(0));
@@ -243,5 +244,47 @@ describe("digest isolation", () => {
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({ kind: "reaction", replyToHash: "1a2b", name: "Alpha" });
     expect(log[0]).not.toHaveProperty("emoji");
+  });
+
+  // groupPolicy "disabled" (issue openclaw-meshcore#65): nothing of a group
+  // message gets past the monitor, whatever the other group settings say.
+  describe.each(["digest", "session"])('groupPolicy "disabled" in %s mode', (groupMonitorMode) => {
+    it.each<[string, Record<string, unknown>]>([
+      ["no other group settings", { groups: undefined }],
+      ["a matching groups entry", {}],
+      ["wildcard senders", { groupAllowFrom: ["*"], allowFrom: ["*"], dmPolicy: "open" }],
+      ["a wildcard sender list on the channel", { groups: { "channel:0": { allowFrom: ["*"], requireMention: false } } }],
+      ["a wildcard group", { groupAllowFrom: ["*"], groups: { "*": { allowFrom: ["*"], requireMention: false } } }],
+    ])("drops everything with %s", async (_name, extra) => {
+      const childLog = vi.fn();
+      const host = hostRuntime(childLog);
+      spies.runtime.mockReturnValue(host);
+      const log = vi.fn();
+      const onMessage = vi.fn();
+      const statusSink = vi.fn();
+      const radio = await start(
+        { groupPolicy: "disabled", groupMonitorMode, groupLog: { reactions: true }, logInboundMessageContent: true, ...extra },
+        { onMessage, statusSink, runtime: { log, error: vi.fn() } as never },
+      );
+      radio.text(500, "sos SECRET");
+      radio.text(501, "/status SECRET");
+      radio.react(502, "\u{1F44D}");
+      await radio.stop();
+
+      expectNothingLeft();
+      expect(onMessage).not.toHaveBeenCalled();
+      expect(readGroupLogEntries()).toEqual([]);
+      expect(existsSync(feed)).toBe(false);
+      expect(host.channel.activity.record).not.toHaveBeenCalled();
+      expect(statusSink.mock.calls.some(([patch]) => "lastInboundAt" in patch)).toBe(false);
+      // One line per message, without its text.
+      expect(log.mock.calls.filter(([line]) => String(line).includes("drop group"))).toEqual(
+        Array.from({ length: 3 }, () => ["meshcore: drop group sender channel:0 (policy=disabled)"]),
+      );
+      // The text reached no log line either, although logging it is switched on.
+      const written = JSON.stringify([childLog.mock.calls, vi.mocked(console.log).mock.calls]);
+      expect(written).not.toContain("SECRET");
+      expect(written).not.toContain("inbound group");
+    });
   });
 });

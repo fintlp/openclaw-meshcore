@@ -28,15 +28,15 @@ If "nothing arrives," check this first: before suspecting the plugin, the networ
 
 **MeshOS interop note (verified, MeshOS 1.3.6):** MeshOS handhelds interoperate for adverts and DMs *once the sender is in the node's contacts*, but MeshOS's own auto-add behavior may not populate the **node's** contact list by itself. Add the handheld manually if DMs don't arrive.
 
-## The 35-minute idle reconnect cycle (expected, not a bug)
+## Reconnects on an idle link
 
-On an idle link you may see the TCP connection cycle on an almost perfect **35:00** cadence: drop, immediate reconnect, session continues. This is the **gateway's inactivity watchdog**, not the node and not the plugin:
+A quiet link stays connected. The plugin polls the node every 5 seconds over the local connection, and every frame that comes back counts as activity. Nothing is sent on air for this.
 
-- Any activity on the link resets the clock (the cycle visibly skips busy periods).
-- The plugin's 5-second `getWaitingMessages()` poll keeps the TCP connection itself from ever being socket-idle; the watchdog triggers on a higher inactivity layer.
-- Reconnect is automatic and state (the contact book) is persisted, no action needed.
+- **Versions before 2026.10.11** reconnected almost exactly every 35 minutes on an idle link, because OpenClaw's health check did not see that activity (issue #3). If you still see this pattern, update the plugin.
+- **Reconnects on a current version have another cause.** Common ones are a node reboot, a WiFi drop, or a second companion client such as the phone app, because the node serves one client at a time. The Gateway log shows the reason.
+- **A link that stays open but goes silent** is ended after 300 seconds by the link watchdog (since 2026.12.9, `linkWatchdogSeconds` in the [README](../README.md)), and OpenClaw reconnects.
 
-Filed as issue #3; closed as wontfix-with-docs: this section *is* the documentation.
+The contact book is kept across reconnects, so no action is needed after one.
 
 ## What the plugin learns about your node
 

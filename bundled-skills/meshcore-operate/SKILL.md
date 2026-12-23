@@ -38,7 +38,7 @@ When the owner asks "what can we do?", "what is this good for?" or similar, answ
 | Listen to group channels | "What is going on in the public channel?" | Group monitoring [confirm], receive-only (see Group monitoring) |
 | Daily summary of channel traffic | "Summarize the public channel every evening" | Group log [confirm] plus an automation: recipe sections 1, 2 and 5 |
 | Keyword alerts | "Tell me when someone writes 'help'" | Group log and keywords [confirm] plus an automation: recipe sections 1 to 4 |
-| Station history and trends | "How many stations do we hear per day?" | A daily counts snapshot automation [confirm]; privacy choice (see Mesh questions) |
+| Station history and trends | "How many stations do we hear per day?", "Since when is the noise worse?" | `stationHistoryDays` [confirm] (see Mesh questions). It starts empty when switched on |
 | Be visible on the mesh | "Make our node show up for others" | `advertOnConnect` or `advertIntervalHours` [confirm, airtime] |
 | Being a good neighbour: public station stats | "Can others ask our station for stats?" | `publicStats: true` [confirm, security]: a DM `!stats` gets one line (stations that advertised in 24 h, uptime, own airtime, battery), no agent turn, rate limited. Answers any sender with a unique identity that the DM policy does not drop (pairing and open answer unknown senders, allowlist only listed ones). Off by default; `commandRepliesEnabled: false` also turns it off. Companion firmware has no such reply of its own |
 | Safety check of the setup | "Is my mesh setup safe?" | Nothing: `openclaw security audit`, pairing list, identity checks |
@@ -53,7 +53,7 @@ openclaw channels logs --channel meshcore --lines 200
 openclaw plugins list
 ```
 
-Healthy: status shows meshcore ok. A reconnect roughly every 35 minutes while idle is expected.
+Healthy: status shows meshcore ok. Regular reconnects on an idle link are not normal: versions before 2026.10.11 had them about every 35 minutes, so check the plugin version first, then the gateway log.
 
 Security check: `openclaw security audit` includes plugin findings `channels.meshcore.<account>.dm_agent_tools` and `.dm_agent_reach` (info, because DMs are bound to the sender key), or `.group_agent_tools.<channel>` and `.group_agent_reach.<channel>` (warn). The first pair means mesh traffic reaches an agent that still has shell or file-write tools (`exec`, `process`, `code_execution`, `write`, `edit`, `apply_patch`); the second that it can act outside the mesh (send on other channels with `message`, send into or read other sessions, read files, `nodes`, `computer`, `browser`). Report them to the owner with the agent's name; narrowing that agent's tools (for example `tools.profile: "minimal"`) or routing mesh traffic to a dedicated agent is the owner's decision. To separate approved contacts from the owner's own nodes, follow `{baseDir}/access-tiers.md`. When the owner asks who has access, do its section 5 check. See docs/AGENT-SCOPING.md.
 
@@ -144,6 +144,7 @@ Class: **S** security (who can reach the agent or what it may do), **A** airtime
 | `durability` | on | Keeps pending messages across restarts. `enabled: false` can lose messages; delete the `.sqlite` files to drop the kept copy | P |
 | `contactBookMaxEntries` | `500` | Cap on the stored contact book of other people's nodes | P |
 | `contactBookExpiryDays` | `30` | Days without hearing a contact after which it is removed from the stored contact book (`0` = never). Contacts still in the node's own list stay; pairing, allowlists and the contact's identity-binding history are kept | P |
+| `stationHistoryDays` | `0` | Saves one line of numbers per hour and keeps it this many days, for trends (0 = off). No names or positions | P |
 | `reportFooter` | `true` | One small credit line ("Generated with openclaw-meshcore v<version> for OpenClaw by fintlp", linking the GitHub page) under reports, the widget and maps. `false` leaves it out | - |
 | `transport`, `host`, `port`, `channels` | `"tcp"`, port 5000 | How the gateway reaches the node (TCP is the only transport), and which channel slots it listens on. A wrong value takes the channel down | C |
 | `enabled` | `true` | Switches the whole channel off and on. Off stops receiving and sending on this node | C |
@@ -184,7 +185,7 @@ That answers "which repeaters are around", "who advertised today", "how many hop
 **History: only what OpenClaw recorded.** The node keeps the current state and no message archive. Anything over time (messages per hour, the busiest sender this week, stations per day, trends) needs a record kept by OpenClaw:
 
 - Channel messages: the group log (`meshcore-group-log.jsonl`). It is opt-in, keeps 72 hours by default, and holds nothing from before it was switched on.
-- Station history is not recorded. When the owner wants it, propose an automation that saves a small daily snapshot (for example the count of stations heard in the last 24 hours, by type) to a file in the agent workspace. It is a privacy choice: save counts, not names or positions, unless the owner decides otherwise, and set it up only after an explicit "yes".
+- Station history: off by default. When the owner wants it, set `stationHistoryDays` (for example 90) after an explicit "yes": one line of numbers per hour, no names or positions, nothing on air. Then read the daily summary with `openclaw gateway call meshcore.dashboard.snapshot --params '{"historyDays": 30}'`, field `stationHistory.days`. Days with fewer than 24 `samples` had gaps; say so. There is nothing from before it was switched on.
 
 When asked for a trend with no record, say so plainly, answer with the current state, and offer the recording option.
 
@@ -232,6 +233,7 @@ MeshCore DMs are always encrypted by the node; there is no channel-key fallback.
 - `meshcore-node-status.json`: the own node's identity, position, battery and latest counters (`stats`).
 - `meshcore-group-log.jsonl`: the group digest, only when monitoring is on.
 - `meshcore-group-alerts.jsonl`: keyword hits, only when `groupAlerts` is on (mode 0600). Same fields as the group log plus `keywords` and, after held-back matches, `suppressed`. Append-only hand-off file for the alert automation; deleted and restarted at 256 KiB, when its oldest entry passes `groupLog.retentionHours`, and by `/meshcore_log_clear`.
+- `meshcore-station-history.jsonl`: one line of numbers per hour, only when `stationHistoryDays` is on (mode 0600). No names, ids or positions. See docs/DASHBOARDS.md.
 - `meshcore-airtime-<accountId>.json`: the bot's airtime charges for the last hour (timestamps and milliseconds only). Deleting it resets the budget; do not, except on the owner's decision.
 
 ## Station map and other graphics

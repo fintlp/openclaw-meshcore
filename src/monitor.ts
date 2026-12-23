@@ -7,6 +7,7 @@ import { resolveMeshcoreAccount, type ResolvedMeshcoreAccount } from "./accounts
 import {
   formatMeshcoreOpenChannelWarning,
   resolveMeshcoreAdmittedOpenChannels,
+  resolveMeshcoreRuntimeGroupPolicy,
   type MeshcoreChannelLabel,
 } from "./channel-class.js";
 import { shouldSkipConnectAdvert, startAdvertScheduler } from "./advert-scheduler.js";
@@ -87,6 +88,8 @@ import { SessionSendRateLimitExceededError } from "./session-rate-limit.js";
 import { resolveLinkWatchdogMs, startLinkWatchdog } from "./link-watchdog.js";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
+import { collectStationHistory } from "./station-history-source.js";
+import { resolveStationHistoryDays, startStationHistory } from "./station-history.js";
 
 const CHANNEL_ID = "meshcore" as const;
 
@@ -508,6 +511,7 @@ export function monitorMeshcoreProvider(
     // Shared dispatch path for live intake and durability replay (#48, m4):
     // one builder, identical params, channel filter applied in both modes.
     const allowedChannels = new Set(account.config.channels ?? [0]);
+    const groupsDisabled = resolveMeshcoreRuntimeGroupPolicy({ cfg, account }) === "disabled";
 
     const dmSendReply = async (
       target: string,
@@ -945,6 +949,14 @@ export function monitorMeshcoreProvider(
             return;
           }
 
+          // groupPolicy "disabled" ends here, before the message text can
+          // reach a log, the activity record or a custom onMessage consumer.
+          // handleMeshcoreInbound checks the policy again (replays use it).
+          if (groupsDisabled) {
+            runtime.log?.(`meshcore: drop group sender ${inbound.senderNodeId} (policy=disabled)`);
+            return;
+          }
+
           logger.info(
             formatInboundLogLine({
               accountId: account.accountId,
@@ -1235,6 +1247,16 @@ export function monitorMeshcoreProvider(
       onStationStats: (stats) => updateNodeStationStats(stats, account.accountId),
     });
     unsubscribers.push(stopAirtimeSampler);
+
+    // Station history, off by default: one line of numbers per hour, local file only.
+    unsubscribers.push(
+      startStationHistory({
+        accountId: account.accountId,
+        retentionDays: resolveStationHistoryDays(account.config.stationHistoryDays),
+        collect: (nowMs) => collectStationHistory({ accountId: account.accountId }, nowMs),
+        log: (line) => console.log(line),
+      }),
+    );
 
     opts.statusSink?.({
       connected: true,
