@@ -1,6 +1,6 @@
 # Radio warnings recipe (noise, reception, quiet nodes, battery)
 
-Step-by-step setup for warnings about the radio itself. Every step runs on the gateway host. The plugin compares numbers it already has; an OpenClaw automation delivers the warning. Nothing is sent on the mesh and no airtime is used.
+Step-by-step setup for warnings about the radio itself. Every step runs on the gateway host. The plugin compares numbers it already has; an OpenClaw automation delivers the warning. Nothing is sent on the mesh, with one exception that is off by default: the daily battery question (step 2).
 
 Needs a plugin version with `radioAlerts` (see CHANGELOG) and OpenClaw 2026.10.5 or newer.
 
@@ -14,9 +14,10 @@ Needs a plugin version with `radioAlerts` (see CHANGELOG) and OpenClaw 2026.10.5
 ## 1. Ask the owner (one message)
 
 1. **Where:** which chat, and the target in it (`openclaw channels list` shows what is configured).
-2. **Nodes:** Which nodes to watch, if any: a repeater or room server the owner depends on. Offer the ones from the contact book, by name and id (first 12 characters of the key). Only a node that advertises on its own can be watched; a handheld or companion usually does not, and would be reported as quiet although it works.
-3. **How long a node may be silent:** the general 72 hours, or a value of its own per node.
-4. **Labels:** a short name per watched node, in the owner's own words. Never copy the name a node gives itself: it comes from the mesh, and the label is shown in every warning.
+2. **Nodes:** Which nodes to watch, if any: a repeater or room server the owner depends on. Offer the ones from the contact book, by name and id (first 12 characters of the key). A handheld or companion usually does not advertise on its own and would be reported as quiet although it works, unless it answers the battery question (next point).
+3. **Battery of these nodes:** a MeshCore node tells it only when it is asked on air. Offer `askBattery` for nodes the owner owns, never for someone else's. Say what it costs: one small request a day per node, about 0.4 s on air for the question and the same for the answer, on every hop. It must be allowed on the remote node first (step 2).
+4. **How long a node may be silent:** the general 72 hours, or a value of its own per node.
+5. **Labels:** a short name per watched node, in the owner's own words. Never copy the name a node gives itself: it comes from the mesh, and the label is shown in every warning.
 
 Tell the owner that nodes that are not on the list never cause a warning, and what is checked:
 
@@ -25,7 +26,7 @@ Tell the owner that nodes that are not on the list never cause a warning, and wh
 | Noise | The middle value of the last 24 hours is 6 dB above the usual level of the two weeks before, or at -95 dBm or higher | `noiseRiseDb` (6), `noiseLimitDbm` (-95) |
 | Reception | Undamaged packets in the last 72 hours are half of the usual number or less, and fewer than in any other 72 hours of the two weeks before. With very little traffic (fewer than about 8 packets a day), there is no such warning | `receptionDropPercent` (50) |
 | Quiet node | A watched node was not heard for 72 hours in which the gateway was listening | `quietHours` (72), `watchNodes` (none) |
-| Battery | The own node at 3.50 V or less, three readings in a row. Other nodes do not report their battery without being asked on air, so the plugin does not know it | `batteryLowMv` (3500) |
+| Battery | The own node at 3.50 V or less, three readings in a row. A watched node with `askBattery`: the one reading of the day at 3.50 V or less | `batteryLowMv` (3500), `askBattery` (off) |
 
 A fault is reported once, then every 7 days while it lasts (`reminderDays`, 0 = never), and once when it is over. A changed noise or reception level that stays for 30 days counts as normal from then on. The fixed noise limit still applies. A repeater advertises to the whole mesh about every 47 hours by default, so do not go below 48 for one that is not a direct neighbour.
 
@@ -45,7 +46,17 @@ A limit for a single node goes into its entry; without it the general value coun
 {"id":"aabbccdd1122","label":"Garage","quietHours":168}
 ```
 
-There is no battery setting for a watched node: a MeshCore node sends its battery level only when it is asked on air. Say so when the owner asks for it, and do not poll nodes from an automation.
+**Battery of a watched node [confirm, airtime].** Only after a "yes" that names the node:
+
+```json
+{"id":"aabbccdd1122","label":"Garage","askBattery":true,"batteryLowMv":3400}
+```
+
+- The remote node must allow it, and only its owner can do that. Repeater, room server or sensor: the admin command `setperm <public key of the gateway's node> 1` on that node (1 = read only). A companion: allow base telemetry in its app settings, for everyone or for this contact.
+- The gateway's own node must have the remote node as a contact. A companion also needs the gateway's node as a contact.
+- The plugin asks for the first time about 10 minutes after the restart, one node every 10 minutes. The gateway log then shows `battery of watched node <id>: 3.92 V`, or `no answer`. After `no answer`, check the permission first. The next question goes out 24 hours later; a failed one is not repeated.
+- It never logs in. Never ask the owner for a node password and never put one into the config.
+- The voltage is in `warnings.nodes[].battery` of the dashboard snapshot. Do not poll nodes from an automation.
 
 Leave `stationHistoryDays` alone when it is already 14 or more. Setting `radioAlerts` replaces the whole object, so include every key. 0 switches a single check off (`noiseRiseDb`, `noiseLimitDbm`, `receptionDropPercent`, `batteryLowMv`).
 

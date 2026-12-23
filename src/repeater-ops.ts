@@ -11,7 +11,9 @@
  * allowed on air, and the command surface is DM-admission-gated and
  * group-silent exactly like !ping/!status.
  *
- * Ops are on-demand diagnostics only: never scheduled, never polled.
+ * Ops are on-demand diagnostics only: never scheduled, never polled. The one
+ * scheduled request of the plugin is the opt-in battery question, see
+ * remote-battery.ts.
  */
 import { randomInt } from "node:crypto";
 import { assertAirtimeBudget } from "./airtime-budget.js";
@@ -107,13 +109,13 @@ const NEIGHBOURS_OFFSET = 0;
 const NEIGHBOURS_ORDER_BY_NEWEST_FIRST = 0;
 const NEIGHBOURS_PUBKEY_PREFIX_LENGTH = 8;
 
-function isTimeoutLike(error: unknown): boolean {
+export function isTimeoutLike(error: unknown): boolean {
   // meshcore.js rejects its request helpers with the bare string "timeout"
   // (not an Error) when the estimated round-trip expires.
   return error === "timeout" || error instanceof RepeaterOpsTimeoutError;
 }
 
-async function withOpsTimeout<T>(
+export async function withOpsTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number,
   label: string,
@@ -172,7 +174,7 @@ function targetLabelFor(pubkey: Uint8Array, accountId: string): string {
   return `!${bytesToHex(pubkey.slice(0, 6))}`;
 }
 
-function assertOpsRateLimit(account: ResolvedMeshcoreAccount, scope: string): void {
+export function assertOpsRateLimit(account: ResolvedMeshcoreAccount, scope: string): void {
   const airtime = resolveAccountAirtime(account.accountId, account.config.airtimeBudget);
   assertSendRateLimit({
     accountId: account.accountId,
