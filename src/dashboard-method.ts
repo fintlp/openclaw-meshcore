@@ -26,6 +26,7 @@ export function dashboardAccountsFromConfig(cfg: CoreConfig | undefined): Dashbo
       airtimeBudget: a.config.airtimeBudget,
       groupMonitorMode: a.config.groupMonitorMode,
       groupLogRetentionHours: a.config.groupLog?.retentionHours,
+      stationHistoryDays: a.config.stationHistoryDays,
       reportFooter: a.config.reportFooter,
     }));
   } catch {
@@ -42,6 +43,7 @@ export function handleDashboardRequest(
   try {
     const snapshot = buildDashboardSnapshot(dashboardAccountsFromConfig(loadConfig()), {
       hours: params?.hours,
+      historyDays: params?.historyDays,
       accountId: params?.accountId,
       now,
     });
@@ -84,6 +86,7 @@ export function handleReportRequest(
     }
     const snapshot = buildDashboardSnapshot(accounts, {
       hours: params?.hours,
+      historyDays: params?.historyDays,
       accountId,
       now,
     });

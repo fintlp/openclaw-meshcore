@@ -1,6 +1,9 @@
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
+/** File name of the station history, without account id and extension. */
+export const STATION_HISTORY_BASENAME = "meshcore-station-history";
+
 /**
  * Resolve the directory that persistent plugin state files live in
  * (contact book, node-status snapshot, group log).
