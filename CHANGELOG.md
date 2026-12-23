@@ -8,6 +8,10 @@ canonical source for that text.
 
 ## Unreleased
 
+Security
+
+- groupPolicy "disabled" now drops a channel message as soon as it arrives. The policy already kept such a message away from the agent, the group log and the keyword alerts. But its text was still written to the log when logInboundMessageContent was on, it counted as inbound activity in the channel status, and in session mode code that calls the monitor with its own onMessage handler still received it (the plugin itself does not do that). Now the only trace is one log line per message, without the text. Direct messages and the other group policies do not change. Security-relevant: it changes what is received. Same change in openclaw-meshtastic.
+
 Docs
 
 - NODE-SETUP, QUICKSTART, USAGE and the operate skill no longer say that a reconnect every 35 minutes on an idle link is normal. That was fixed in 2026.10.11 (#3). NODE-SETUP now names the usual causes of a reconnect.

@@ -7,6 +7,7 @@ import { resolveMeshcoreAccount, type ResolvedMeshcoreAccount } from "./accounts
 import {
   formatMeshcoreOpenChannelWarning,
   resolveMeshcoreAdmittedOpenChannels,
+  resolveMeshcoreRuntimeGroupPolicy,
   type MeshcoreChannelLabel,
 } from "./channel-class.js";
 import { shouldSkipConnectAdvert, startAdvertScheduler } from "./advert-scheduler.js";
@@ -510,6 +511,7 @@ export function monitorMeshcoreProvider(
     // Shared dispatch path for live intake and durability replay (#48, m4):
     // one builder, identical params, channel filter applied in both modes.
     const allowedChannels = new Set(account.config.channels ?? [0]);
+    const groupsDisabled = resolveMeshcoreRuntimeGroupPolicy({ cfg, account }) === "disabled";
 
     const dmSendReply = async (
       target: string,
@@ -944,6 +946,14 @@ export function monitorMeshcoreProvider(
                 `[${account.accountId}] skip mesh channel ${meshChannel} (not in allowlist)`,
               );
             }
+            return;
+          }
+
+          // groupPolicy "disabled" ends here, before the message text can
+          // reach a log, the activity record or a custom onMessage consumer.
+          // handleMeshcoreInbound checks the policy again (replays use it).
+          if (groupsDisabled) {
+            runtime.log?.(`meshcore: drop group sender ${inbound.senderNodeId} (policy=disabled)`);
             return;
           }
 
