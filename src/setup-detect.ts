@@ -60,7 +60,7 @@ export function diagnoseMeshcoreProbeFailure(params: {
     };
   }
 
-  if (/socket closed before connected/i.test(error)) {
+  if (/socket closed before connected|(?:dropped|closed) while reading the node state/i.test(error)) {
     return {
       summary: `${target} accepted the connection, then dropped it — the classic busy-slot symptom.`,
       hints: [

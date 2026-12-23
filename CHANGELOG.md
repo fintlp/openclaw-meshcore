@@ -8,10 +8,35 @@ canonical source for that text.
 
 ## Unreleased
 
+Security
+
+- groupPolicy "disabled" now drops a channel message as soon as it arrives. The policy already kept such a message away from the agent, the group log and the keyword alerts. But its text was still written to the log when logInboundMessageContent was on, it counted as inbound activity in the channel status, and in session mode code that calls the monitor with its own onMessage handler still received it (the plugin itself does not do that). Now the only trace is one log line per message, without the text. Direct messages and the other group policies do not change. Security-relevant: it changes what is received. Same change in openclaw-meshtastic.
+
+Added
+
+- Radio warnings, off by default. With `radioAlerts` on, the plugin notices when the noise floor rises, reception drops, a node on your list goes quiet or a battery runs low (own node only). It compares the last day (noise) or three days (reception) with the two weeks before (needs `stationHistoryDays` of 14 or more) and writes a line to a local file, which an OpenClaw automation forwards to your chat. Each listed node can have its own `quietHours` (0 = off); nodes that are not listed never cause a warning. One message per fault, a reminder every 7 days, and an all-clear. The dashboard and the report show open and past warnings and the noise floor over time, and the feed has new fields for a status panel (`warnings`, `history`, `link`). Guide: docs/RADIO-WARNINGS.md. Nothing is sent on air, no model is called, and no text from the mesh gets into a warning. The operate skill has a setup recipe (radio-warnings-recipe.md). In step with openclaw-meshtastic.
+
+Fixed
+
+- A connection the node refuses is now reported with its reason, for example "connect ECONNREFUSED". Before, the reason was lost and the error said that the socket closed before it was connected, so the setup wizard blamed another client on the node's only slot instead of saying that nothing listens on that address and port. The same goes for a host name that cannot be found and other failed connects.
+- The setup wizard gives the hint about the single client slot when a node accepts the connection and then drops it. That error had only the general hints.
+
+Docs
+
+- NODE-SETUP, QUICKSTART, USAGE and the operate skill no longer say that a reconnect every 35 minutes on an idle link is normal. That was fixed in 2026.10.11 (#3). NODE-SETUP now names the usual causes of a reconnect.
+
+## 2026.12.14 - 2026-12-23
+
+Feature and bug fix release, in step with openclaw-meshtastic 2026.12.14. New is an optional station history, which shows how the mesh changes over days and weeks. The command openclaw message send works again on all supported OpenClaw versions. The minimum OpenClaw version stays 2026.10.5.
+
+Upgrade notes
+
+- No configuration change is needed. Stop the gateway, update the plugin and start the gateway again, as described in the README.
+- The station history is off until you set `stationHistoryDays`. Before you go back to an older version, remove this setting first: openclaw config unset channels.meshcore.stationHistoryDays. Older versions refuse a setting they do not know.
+
 Added
 
 - Station history, off by default. With `stationHistoryDays` above 0 the plugin saves one line of numbers per hour and keeps it for that many days, so the owner can ask how the mesh changed over days or weeks: stations heard, noise floor, channel load, received and damaged packets, restarts of the connection. Numbers only: no names, ids, keys, positions or message text. Nothing is sent on air. The dashboard feed gets a daily summary (`stationHistory`, parameter `historyDays`). In step with openclaw-meshtastic.
-- Radio warnings, off by default. With `radioAlerts` on, the plugin notices when the noise floor rises, reception drops, a node on your list goes quiet or a battery runs low (own node only). It compares the last day (noise) or three days (reception) with the two weeks before (needs `stationHistoryDays` of 14 or more) and writes a line to a local file, which an OpenClaw automation forwards to your chat. Each listed node can have its own `quietHours` (0 = off); nodes that are not listed never cause a warning. One message per fault, a reminder every 7 days, and an all-clear. The dashboard and the report show open and past warnings and the noise floor over time, and the feed has new fields for a status panel (`warnings`, `history`, `link`). Guide: docs/RADIO-WARNINGS.md. Nothing is sent on air, no model is called, and no text from the mesh gets into a warning. The operate skill has a setup recipe (radio-warnings-recipe.md). In step with openclaw-meshtastic.
 
 Fixed
 

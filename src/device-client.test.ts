@@ -59,9 +59,15 @@ vi.mock("@liamcottle/meshcore.js", async (importOriginal) => {
 
     async connect() {
       if (fakeMode.mode === "connect-error") {
-        // Simulate a TCP-level connect failure (refused/unreachable): the
-        // socket errors without ever emitting "connected".
-        this.emit("error", new Error("connect ECONNREFUSED"));
+        // Simulate a TCP-level connect failure (refused/unreachable) like the
+        // real library: only the socket carries the reason, the connection
+        // itself then reports a bare "disconnected".
+        const socket = new EventEmitter();
+        Object.assign(this, { socket });
+        setTimeout(() => {
+          socket.emit("error", new Error("connect ECONNREFUSED"));
+          this.emit("disconnected");
+        }, 0);
         return;
       }
       // Emit synchronously so the connect promise resolves immediately.

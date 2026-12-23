@@ -117,6 +117,9 @@ declare module "@liamcottle/meshcore.js" {
 
   export class TCPConnection extends EventEmitter {
     constructor(host: string, port: number);
+    /** The TCP socket; set by the time connect() resolves. */
+    socket?: import("node:net").Socket;
+    /** Resolves when the dial has started, not when the node has answered. */
     connect(): Promise<void>;
     close(): void;
     write(bytes: Uint8Array): Promise<void>;

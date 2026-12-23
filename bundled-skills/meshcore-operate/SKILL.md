@@ -54,7 +54,7 @@ openclaw channels logs --channel meshcore --lines 200
 openclaw plugins list
 ```
 
-Healthy: status shows meshcore ok. A reconnect roughly every 35 minutes while idle is expected.
+Healthy: status shows meshcore ok. Regular reconnects on an idle link are not normal: versions before 2026.10.11 had them about every 35 minutes, so check the plugin version first, then the gateway log.
 
 Security check: `openclaw security audit` includes plugin findings `channels.meshcore.<account>.dm_agent_tools` and `.dm_agent_reach` (info, because DMs are bound to the sender key), or `.group_agent_tools.<channel>` and `.group_agent_reach.<channel>` (warn). The first pair means mesh traffic reaches an agent that still has shell or file-write tools (`exec`, `process`, `code_execution`, `write`, `edit`, `apply_patch`); the second that it can act outside the mesh (send on other channels with `message`, send into or read other sessions, read files, `nodes`, `computer`, `browser`). Report them to the owner with the agent's name; narrowing that agent's tools (for example `tools.profile: "minimal"`) or routing mesh traffic to a dedicated agent is the owner's decision. To separate approved contacts from the owner's own nodes, follow `{baseDir}/access-tiers.md`. When the owner asks who has access, do its section 5 check. See docs/AGENT-SCOPING.md.
 
