@@ -2,6 +2,12 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
+## meshcore-connect 1.6.0 - 2026-12-23
+
+- New: station history (plugin 2026.12.14 and newer). The skill explains the optional record that shows how the mesh changes over days and weeks, how to switch it on after asking the user, what it stores (numbers only) and what to do before going back to an older plugin version.
+- New example asks for trends: "Do we hear more stations than last month?" and "Since when is the noise worse?"
+- Compatibility: use plugin 2026.12.14 or newer for openclaw message send. The command needs a running gateway.
+
 ## meshcore-connect 1.5.0 - 2026-12-20
 
 - Rewritten opening: the skill now shows what the plugin can do once it runs, not only how to connect. New example asks (daily summary, keyword alerts, stations heard, batteries, channel load, map and report) and a "What the user gets" overview: chat by radio, summaries, alerts, station stats, dashboard and report with charts, offline map, access tiers, and the safe defaults.
