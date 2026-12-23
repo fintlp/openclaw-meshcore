@@ -170,6 +170,7 @@ const MeshcoreAccountSchemaBase = z
     publicStats: z.boolean().optional().default(false),
     contactBookMaxEntries: z.number().int().min(0).optional().default(500),
     contactBookExpiryDays: z.number().int().min(0).max(3650).optional().default(30),
+    stationHistoryDays: z.number().int().min(0).max(365).optional().default(0),
     durability: z
       .object({
         enabled: z.boolean().optional(),
@@ -209,6 +210,7 @@ const MeshcoreNamedAccountSchemaBase = MeshcoreAccountSchemaBase.extend({
   publicStats: base.publicStats.unwrap(),
   contactBookMaxEntries: base.contactBookMaxEntries.unwrap(),
   contactBookExpiryDays: base.contactBookExpiryDays.unwrap(),
+  stationHistoryDays: base.stationHistoryDays.unwrap(),
   advertIntervalHours: z.number().min(0).optional().transform((value) => {
     // Same clamp as the root, without the default.
     if (value === undefined || value === 0) return value;

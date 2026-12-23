@@ -5,14 +5,15 @@ import { statSync } from "node:fs";
 import { getGroupLogPath, readGroupLogEntries, type GroupLogEntry } from "./group-log.js";
 import { readNodeStatusSnapshot, type NodeStatusSnapshot } from "./node-status.js";
 import { bytesToHex } from "./protocol.js";
+import { resolveStationHistoryDays, stationHistoryDays, type StationHistoryDay } from "./station-history.js";
 
 /**
  * Read-only dashboard feed (B-50, port of openclaw-meshtastic).
  *
  * One bounded JSON snapshot per call, built from data the plugin already
  * keeps: the node status file (own node, GetStats counters), the contact
- * book (current state), the airtime ledger and the group log (the only
- * history, retentionHours long). Exposed as a gateway method with
+ * book (current state), the airtime ledger and the group log and, when
+ * switched on, the station history (daily numbers). Exposed as a gateway method with
  * operator.read scope and declared as a dashboard data binding in
  * openclaw.plugin.json, so a pinned Control UI widget can refresh it
  * without a model turn.
@@ -24,6 +25,8 @@ import { bytesToHex } from "./protocol.js";
 export const DASHBOARD_METHOD = "meshcore.dashboard.snapshot";
 export const DASHBOARD_MAX_NODES = 50;
 export const DASHBOARD_MAX_HOURS = 168;
+export const DASHBOARD_MAX_HISTORY_DAYS = 90;
+const DEFAULT_HISTORY_DAYS = 30;
 const TOP_SENDERS = 5;
 const MAX_CHANNELS = 16;
 const HOUR_S = 3600;
@@ -38,6 +41,7 @@ export type DashboardAccountInput = {
   airtimeBudget?: unknown;
   groupMonitorMode?: string;
   groupLogRetentionHours?: number;
+  stationHistoryDays?: number;
   reportFooter?: boolean;
 };
 
@@ -98,6 +102,8 @@ export type DashboardAccount = {
     perChannel: Array<{ channel: string; count: number }>;
     topSenders: Array<{ name: string; count: number }>;
   };
+  /** Daily numbers, only when stationHistoryDays is on. */
+  stationHistory?: { retentionDays: number; days: StationHistoryDay[] };
   nodes: DashboardNodeRow[];
 };
 
@@ -301,7 +307,27 @@ export function resolveDashboardHours(raw: unknown, fallback = 72): number {
   return Math.min(DASHBOARD_MAX_HOURS, Math.max(1, Math.floor(n)));
 }
 
-export function buildDashboardAccount(input: DashboardAccountInput, hours: number, nowMs: number): DashboardAccount {
+/** Clamp the requested number of history days to whole days in [1, DASHBOARD_MAX_HISTORY_DAYS]. */
+export function resolveHistoryDays(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+  return Number.isFinite(n) ? Math.min(DASHBOARD_MAX_HISTORY_DAYS, Math.max(1, Math.floor(n))) : DEFAULT_HISTORY_DAYS;
+}
+
+function stationHistory(input: DashboardAccountInput, days: number, nowMs: number): DashboardAccount["stationHistory"] {
+  const retentionDays = resolveStationHistoryDays(input.stationHistoryDays);
+  if (retentionDays === 0) {
+    return undefined;
+  }
+  let rows: StationHistoryDay[] = [];
+  try {
+    rows = stationHistoryDays(input.accountId, days, nowMs);
+  } catch {
+    rows = [];
+  }
+  return { retentionDays, days: rows };
+}
+
+export function buildDashboardAccount(input: DashboardAccountInput, hours: number, nowMs: number, historyDays?: number): DashboardAccount {
   const nowS = Math.floor(nowMs / 1000);
   const status = safe(() => readNodeStatusSnapshot(input.accountId), undefined);
   const selfKey = status?.pubkey?.toLowerCase();
@@ -327,6 +353,10 @@ export function buildDashboardAccount(input: DashboardAccountInput, hours: numbe
     }),
   };
   if (input.name) account.name = input.name;
+  if (historyDays !== undefined) {
+    const history = stationHistory(input, historyDays, nowMs);
+    if (history) account.stationHistory = history;
+  }
   if (status) {
     const s = status.stats;
     account.own = {
@@ -348,7 +378,7 @@ export function buildDashboardAccount(input: DashboardAccountInput, hours: numbe
 
 export function buildDashboardSnapshot(
   accounts: DashboardAccountInput[],
-  opts: { hours?: unknown; accountId?: unknown; now?: number } = {},
+  opts: { hours?: unknown; historyDays?: unknown; accountId?: unknown; now?: number } = {},
 ): DashboardSnapshot {
   const nowMs = opts.now ?? Date.now();
   const hours = resolveDashboardHours(opts.hours);
@@ -358,7 +388,7 @@ export function buildDashboardSnapshot(
     version: 1,
     generatedAt: new Date(nowMs).toISOString(),
     hours,
-    accounts: selected.map((a) => buildDashboardAccount(a, hours, nowMs)),
+    accounts: selected.map((a) => buildDashboardAccount(a, hours, nowMs, resolveHistoryDays(opts.historyDays))),
   };
   const credit = reportCredit(selected);
   if (credit) snapshot.credit = credit;

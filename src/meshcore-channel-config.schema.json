@@ -652,6 +652,12 @@
       "minimum": 0,
       "maximum": 3650
     },
+    "stationHistoryDays": {
+      "default": 0,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 365
+    },
     "accounts": {
       "type": "object",
       "propertyNames": {
@@ -1950,6 +1956,11 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 3650
+        },
+        "stationHistoryDays": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 365
         },
         "advertOnConnect": {
           "type": "boolean"
