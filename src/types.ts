@@ -134,6 +134,8 @@ export type MeshcoreAccountConfig = {
   contactBookMaxEntries?: number;
   /** Days without hearing a contact after which it is removed from the contact book (default 30, 0=never). */
   contactBookExpiryDays?: number;
+  /** Save one line of numbers per hour (stations heard, own radio) and keep it this many days (default 0 = off, max 365). */
+  stationHistoryDays?: number;
   /** Inbound durability: at-least-once delivery across gateway restarts (#48). */
   durability?: Partial<import("./durability.js").DurabilityConfig>;
 };

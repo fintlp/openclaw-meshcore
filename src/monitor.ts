@@ -88,6 +88,8 @@ import { SessionSendRateLimitExceededError } from "./session-rate-limit.js";
 import { resolveLinkWatchdogMs, startLinkWatchdog } from "./link-watchdog.js";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
+import { collectStationHistory } from "./station-history-source.js";
+import { resolveStationHistoryDays, startStationHistory } from "./station-history.js";
 
 const CHANNEL_ID = "meshcore" as const;
 
@@ -1245,6 +1247,16 @@ export function monitorMeshcoreProvider(
       onStationStats: (stats) => updateNodeStationStats(stats, account.accountId),
     });
     unsubscribers.push(stopAirtimeSampler);
+
+    // Station history, off by default: one line of numbers per hour, local file only.
+    unsubscribers.push(
+      startStationHistory({
+        accountId: account.accountId,
+        retentionDays: resolveStationHistoryDays(account.config.stationHistoryDays),
+        collect: (nowMs) => collectStationHistory({ accountId: account.accountId }, nowMs),
+        log: (line) => console.log(line),
+      }),
+    );
 
     opts.statusSink?.({
       connected: true,

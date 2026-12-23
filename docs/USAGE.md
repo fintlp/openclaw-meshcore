@@ -242,6 +242,5 @@ sharing.
 
 Known firmware/dependency behaviors that look like bugs but aren't:
 firmware drops DMs from non-contacts silently, known contacts' positions
-refresh only on connect, MeshOS serves no telemetry, and a ~35-minute idle
-reconnect cycle is expected. All documented with evidence in the README's
+refresh only on connect, and MeshOS serves no telemetry. All documented with evidence in the README's
 Known Limitations and [COMPATIBILITY](COMPATIBILITY.md).

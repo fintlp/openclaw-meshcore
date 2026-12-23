@@ -81,6 +81,36 @@ on your explicit request, sends it only to you, and never answers a mesh DM
 with it. For an interactive web map, ask for a geojson.io link instead
 (docs/USE-CASES.md, recipe 7; `docs/recipes/meshcore-map.py` also writes a Leaflet page); read its privacy note first.
 
+## Station history
+
+The dashboard and the station list show the current state. To answer "since when do we hear less?", the plugin can keep a small history. It is off by default.
+
+```bash
+openclaw config set channels.meshcore.stationHistoryDays 90 --strict-json
+```
+
+Once per hour, while the node is connected, one line goes to `~/.openclaw/state/meshcore-station-history.jsonl` (mode 0600, named accounts `meshcore-station-history.<accountId>.jsonl`):
+
+- `gauges`: `known`, `heard1h`, `heard24h`, `repeaters24h`, `channelPercent`, `txPercent`, `noiseFloorDbm`, `batteryMv`, `linkRestarts`
+- `counters`: `rx` (received, good and damaged), `rxBad` (damaged), `tx` (sent), counted since the node started
+- `uptimeS`: seconds since the node started
+
+A reading the node did not report is left out.
+
+Like the dashboard, `heard1h` and `heard24h` go by the stations' own advert time. Many repeaters advertise only every few hours, so compare days, not single hours.
+
+It holds numbers only: no names, ids, keys, positions or message text. Nothing is sent on air. Lines older than `stationHistoryDays` are removed. Setting it back to 0 stops the recording and keeps the file; delete the file to remove the history.
+
+The feed `meshcore.dashboard.snapshot` returns a summary per UTC day in `stationHistory.days`, oldest first: the lowest, middle and highest value of each gauge, and how much each counter grew that day. A restart of the node is taken into account. `historyDays` sets how many days you get (default 30, at most 90):
+
+```bash
+openclaw gateway call meshcore.dashboard.snapshot --params '{"historyDays": 60}'
+```
+
+- Share of damaged packets on a day: `counters.rxBad / counters.rx`.
+- Restarts of the connection on a day: `linkRestarts.max` minus the `max` of the day before. The number never goes back to 0 and also counts gateway restarts, so a high total alone is not a fault.
+- `samples` below 24 means the gateway or the node was not connected all day. Do not compare such a day with a full one.
+
 ## Look and footer
 
 Report, widget and map share one look: monospace readouts, thin rules, square
