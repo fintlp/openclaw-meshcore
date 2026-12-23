@@ -6,7 +6,14 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
-## Unreleased
+## 2026.12.14 - 2026-12-23
+
+Feature and bug fix release, in step with openclaw-meshtastic 2026.12.14. New is an optional station history, which shows how the mesh changes over days and weeks. The command openclaw message send works again on all supported OpenClaw versions. The minimum OpenClaw version stays 2026.10.5.
+
+Upgrade notes
+
+- No configuration change is needed. Stop the gateway, update the plugin and start the gateway again, as described in the README.
+- The station history is off until you set `stationHistoryDays`. Before you go back to an older version, remove this setting first: openclaw config unset channels.meshcore.stationHistoryDays. Older versions refuse a setting they do not know.
 
 Added
 
