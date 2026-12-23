@@ -20,6 +20,7 @@ Fixed
 Docs
 
 - NODE-SETUP, QUICKSTART, USAGE and the operate skill no longer say that a reconnect every 35 minutes on an idle link is normal. That was fixed in 2026.10.11 (#3). NODE-SETUP now names the usual causes of a reconnect.
+- USAGE names the real limits of the group log: 72 hours and 5 MiB by default. It still said 1000 lines.
 
 ## 2026.12.14 - 2026-12-23
 
