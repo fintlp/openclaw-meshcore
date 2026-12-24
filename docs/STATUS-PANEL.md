@@ -12,9 +12,11 @@ How it works:
 
 1. Install it on the Raspberry Pi. The guide is in that repository.
 2. The setup assistant on the display asks how to read your MeshCore node. Choose **Through OpenClaw**.
-3. The display shows a code, valid once for five minutes. Type the shown command on the computer that runs OpenClaw, then start the sending service as it tells you. From then on, this computer sends a few numbers to the display once a minute.
+3. Pair it by chat. Write to your agent: "Install the skill @fintlp/mesh-station-connect and check if you can connect my mesh station." Then send it a photo of the page with the code, under **Mesh setup**, **OpenClaw**. The code is valid once, for five minutes. The [guide of the station](https://github.com/fintlp/mesh-monitor-station/blob/main/docs/OPENCLAW.md) also has the way with a terminal.
 
-The display cannot reach the gateway or your node. Names of strangers, node ids, positions, keys and message text are not sent. The only names on the display are the labels of your own `watchNodes` list.
+From then on, the computer that runs OpenClaw sends a few numbers to the display once a minute. The display cannot reach the gateway or a node that this plugin uses.
+
+At first it gets only numbers, and the labels of your own `watchNodes` list. You can allow more, one by one, with a switch on the gateway and one at the display: messages of channels, the names of the stations, and a map of the stations around you. It never gets keys, node ids or your direct messages through OpenClaw.
 
 **Do not choose "Network" or "USB cable" for a node that this plugin uses.** A node serves one connection at a time, so the display and the gateway would push each other off.
 

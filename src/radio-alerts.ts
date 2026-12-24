@@ -47,7 +47,13 @@ export type RadioAlertPolicy = {
   };
 };
 
-export type BatteryReading = { value: number; /** Time of the reading; a repeated one counts once. */ at: number };
+export type BatteryReading = {
+  value: number;
+  /** Time of the reading; a repeated one counts once. */
+  at: number;
+  /** Low readings in a row before a warning, when not the usual number. */
+  confirm?: number;
+};
 
 export type RadioReadings = {
   ownBattery?: BatteryReading;
@@ -368,7 +374,7 @@ export function evaluateRadioAlerts(input: {
     }
     apply(`battery:${key}`, {
       kind: "battery",
-      bad: (state.lowBattery[key]?.count ?? 0) >= confirm,
+      bad: (state.lowBattery[key]?.count ?? 0) >= (reading.confirm ?? confirm),
       good: reading.value >= okFor(low),
       text: `battery of ${who} is low: ${format(reading.value)} (warning limit ${format(low)}).`,
       endedText: `battery of ${who} is fine again.`,

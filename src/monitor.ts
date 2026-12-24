@@ -7,6 +7,7 @@ import { resolveMeshcoreAccount, type ResolvedMeshcoreAccount } from "./accounts
 import {
   formatMeshcoreOpenChannelWarning,
   resolveMeshcoreAdmittedOpenChannels,
+  resolveMeshcoreRuntimeGroupPolicy,
   type MeshcoreChannelLabel,
 } from "./channel-class.js";
 import { shouldSkipConnectAdvert, startAdvertScheduler } from "./advert-scheduler.js";
@@ -91,6 +92,7 @@ import { collectStationHistory } from "./station-history-source.js";
 import { resolveStationHistoryDays, startStationHistory } from "./station-history.js";
 import { collectRadioReadings, resolveRadioAlertPolicy } from "./radio-alerts-source.js";
 import { startRadioAlerts } from "./radio-alerts.js";
+import { startRemoteBattery } from "./remote-battery.js";
 
 const CHANNEL_ID = "meshcore" as const;
 
@@ -512,6 +514,7 @@ export function monitorMeshcoreProvider(
     // Shared dispatch path for live intake and durability replay (#48, m4):
     // one builder, identical params, channel filter applied in both modes.
     const allowedChannels = new Set(account.config.channels ?? [0]);
+    const groupsDisabled = resolveMeshcoreRuntimeGroupPolicy({ cfg, account }) === "disabled";
 
     const dmSendReply = async (
       target: string,
@@ -949,6 +952,14 @@ export function monitorMeshcoreProvider(
             return;
           }
 
+          // groupPolicy "disabled" ends here, before the message text can
+          // reach a log, the activity record or a custom onMessage consumer.
+          // handleMeshcoreInbound checks the policy again (replays use it).
+          if (groupsDisabled) {
+            runtime.log?.(`meshcore: drop group sender ${inbound.senderNodeId} (policy=disabled)`);
+            return;
+          }
+
           logger.info(
             formatInboundLogLine({
               accountId: account.accountId,
@@ -1258,6 +1269,17 @@ export function monitorMeshcoreProvider(
         historyDays: resolveStationHistoryDays(account.config.stationHistoryDays),
         policy: resolveRadioAlertPolicy(account.config.radioAlerts),
         collect: (nowMs) => collectRadioReadings(account.accountId, account.config.radioAlerts, nowMs),
+        log: (line) => console.log(line),
+      }),
+    );
+
+    // Battery of the owner's remote nodes, off by default. ON AIR: one small request per listed node and day.
+    unsubscribers.push(
+      startRemoteBattery({
+        account,
+        connection: handle.connection,
+        enabled: account.config.radioAlerts?.enabled === true,
+        nodes: account.config.radioAlerts?.watchNodes,
         log: (line) => console.log(line),
       }),
     );

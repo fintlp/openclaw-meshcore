@@ -178,8 +178,8 @@ What happens:
 Groups are receive-only forever: the send path refuses group targets, in
 code, regardless of policy. What you *can* do is listen:
 
-- `groupPolicy: "disabled"` (default): group traffic is dropped with a log
-  line.
+- `groupPolicy: "disabled"` (default): group traffic is dropped on arrival,
+  with one log line per message that never contains the text.
 - `groupPolicy: "allowlist"` + `groups: { "channel:0": {} }` +
   `groupMonitorMode: "digest"` (default): admitted group messages are
   appended to `meshcore-group-log.jsonl` **without waking an agent per
@@ -242,6 +242,5 @@ sharing.
 
 Known firmware/dependency behaviors that look like bugs but aren't:
 firmware drops DMs from non-contacts silently, known contacts' positions
-refresh only on connect, MeshOS serves no telemetry, and a ~35-minute idle
-reconnect cycle is expected. All documented with evidence in the README's
+refresh only on connect, and MeshOS serves no telemetry. All documented with evidence in the README's
 Known Limitations and [COMPATIBILITY](COMPATIBILITY.md).

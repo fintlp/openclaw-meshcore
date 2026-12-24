@@ -118,7 +118,7 @@ export type MeshcoreAccountConfig = {
     /** At most this many alerts per rolling hour (default 6); further matches are counted, not written. */
     maxPerHour?: number;
   };
-  /** Warnings about the radio itself (default off): numbers go to a feed file, nothing is sent on air. */
+  /** Warnings about the radio itself (default off): numbers go to a feed file. Nothing is sent on air, except for watchNodes[].askBattery. */
   radioAlerts?: {
     enabled?: boolean;
     /** Warn when the noise floor is this many dB above its usual level (default 6, 0 = off). */
@@ -127,7 +127,7 @@ export type MeshcoreAccountConfig = {
     noiseLimitDbm?: number;
     /** Warn when this share of the usual reception is gone (default 50, 0 = off). */
     receptionDropPercent?: number;
-    /** Own node: battery voltage in millivolts at or below which it counts as low (default 3500, 0 = off). */
+    /** Battery voltage in millivolts at or below which it counts as low (default 3500, 0 = off): own node and watched nodes with askBattery. */
     batteryLowMv?: number;
     /** Warn when a watched node was not heard for this many hours (default 72). */
     quietHours?: number;
@@ -137,6 +137,10 @@ export type MeshcoreAccountConfig = {
       label?: string;
       /** For this node instead of the value above; 0 = no such warning for it. */
       quietHours?: number;
+      /** ON AIR, default off: ask this node for its battery voltage once a day. */
+      askBattery?: boolean;
+      /** For this node instead of the value above; 0 = no such warning for it. */
+      batteryLowMv?: number;
     }>;
     /** Remind about an open warning after this many days (default 7, 0 = never). */
     reminderDays?: number;

@@ -191,6 +191,21 @@ export function describeMeshcoreChannelKeyClass(keyClass: MeshcoreChannelKeyClas
 }
 
 /**
+ * The group policy that admission applies: the account's own value, else the
+ * host's rules for a missing one.
+ */
+export function resolveMeshcoreRuntimeGroupPolicy(params: {
+  cfg: CoreConfig;
+  account: ResolvedMeshcoreAccount;
+}): "open" | "allowlist" | "disabled" {
+  return resolveAllowlistProviderRuntimeGroupPolicy({
+    providerConfigPresent: params.cfg.channels?.meshcore !== undefined,
+    groupPolicy: params.account.config.groupPolicy,
+    defaultGroupPolicy: resolveDefaultGroupPolicy(params.cfg),
+  }).groupPolicy;
+}
+
+/**
  * Which listened channels the group policy admits, using the same rules as
  * inbound admission: "disabled" admits none, "open" admits every listened
  * channel, "allowlist" admits channels with an enabled entry (or "*") in the
@@ -201,11 +216,7 @@ export function resolveMeshcoreAdmittedChannelIndexes(params: {
   account: ResolvedMeshcoreAccount;
 }): number[] {
   const { cfg, account } = params;
-  const { groupPolicy } = resolveAllowlistProviderRuntimeGroupPolicy({
-    providerConfigPresent: cfg.channels?.meshcore !== undefined,
-    groupPolicy: account.config.groupPolicy,
-    defaultGroupPolicy: resolveDefaultGroupPolicy(cfg),
-  });
+  const groupPolicy = resolveMeshcoreRuntimeGroupPolicy({ cfg, account });
   if (groupPolicy === "disabled") {
     return [];
   }

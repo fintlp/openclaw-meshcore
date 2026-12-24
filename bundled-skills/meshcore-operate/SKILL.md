@@ -39,7 +39,7 @@ When the owner asks "what can we do?", "what is this good for?" or similar, answ
 | Daily summary of channel traffic | "Summarize the public channel every evening" | Group log [confirm] plus an automation: recipe sections 1, 2 and 5 |
 | Keyword alerts | "Tell me when someone writes 'help'" | Group log and keywords [confirm] plus an automation: recipe sections 1 to 4 |
 | Station history and trends | "How many stations do we hear per day?", "Since when is the noise worse?" | `stationHistoryDays` [confirm] (see Mesh questions). It starts empty when switched on |
-| Radio warnings | "Tell me when reception gets worse", "Tell me when the repeater goes quiet", "Only warn me about my own nodes" | `radioAlerts` and `stationHistoryDays` [confirm] plus an automation: `{baseDir}/radio-warnings-recipe.md` |
+| Radio warnings | "Tell me when reception gets worse", "Tell me when the repeater goes quiet", "Tell me when the battery of my remote node is low", "Only warn me about my own nodes" | `radioAlerts` and `stationHistoryDays` [confirm] plus an automation: `{baseDir}/radio-warnings-recipe.md` |
 | Status panel on the wall | "Can I have a display with the mesh status?" | A Raspberry Pi with a touch display, see "Status panel" |
 | Be visible on the mesh | "Make our node show up for others" | `advertOnConnect` or `advertIntervalHours` [confirm, airtime] |
 | Being a good neighbour: public station stats | "Can others ask our station for stats?" | `publicStats: true` [confirm, security]: a DM `!stats` gets one line (stations that advertised in 24 h, uptime, own airtime, battery), no agent turn, rate limited. Answers any sender with a unique identity that the DM policy does not drop (pairing and open answer unknown senders, allowlist only listed ones). Off by default; `commandRepliesEnabled: false` also turns it off. Companion firmware has no such reply of its own |
@@ -55,7 +55,7 @@ openclaw channels logs --channel meshcore --lines 200
 openclaw plugins list
 ```
 
-Healthy: status shows meshcore ok. A reconnect roughly every 35 minutes while idle is expected.
+Healthy: status shows meshcore ok. Regular reconnects on an idle link are not normal: versions before 2026.10.11 had them about every 35 minutes, so check the plugin version first, then the gateway log.
 
 Security check: `openclaw security audit` includes plugin findings `channels.meshcore.<account>.dm_agent_tools` and `.dm_agent_reach` (info, because DMs are bound to the sender key), or `.group_agent_tools.<channel>` and `.group_agent_reach.<channel>` (warn). The first pair means mesh traffic reaches an agent that still has shell or file-write tools (`exec`, `process`, `code_execution`, `write`, `edit`, `apply_patch`); the second that it can act outside the mesh (send on other channels with `message`, send into or read other sessions, read files, `nodes`, `computer`, `browser`). Report them to the owner with the agent's name; narrowing that agent's tools (for example `tools.profile: "minimal"`) or routing mesh traffic to a dedicated agent is the owner's decision. To separate approved contacts from the owner's own nodes, follow `{baseDir}/access-tiers.md`. When the owner asks who has access, do its section 5 check. See docs/AGENT-SCOPING.md.
 
@@ -141,7 +141,7 @@ Class: **S** security (who can reach the agent or what it may do), **A** airtime
 | `groupLog.retentionHours`, `groupLog.maxBytes` | `72`, 5 MiB | How long the digest keeps strangers' messages on disk | P |
 | `groupLog.reactions` | `false` | Also records emoji reactions on monitored channels in the digest | P |
 | `groupAlerts` | off, no keywords, 6 per hour | Group texts that were logged and contain a keyword go to an alert feed that an owner automation forwards to the owner's chat. Nothing on air, no agent turn | P |
-| `radioAlerts` | off, no watched nodes | Warnings to the owner when the noise rises, reception drops, a node in `watchNodes` goes quiet (72 h) or a battery is low (own node at 3.50 V). Local file only, nothing on air, no agent turn. Limits per node in its `watchNodes` entry: `quietHours`, 0 = no such warning for that node. Unlisted nodes never warn. See `{baseDir}/radio-warnings-recipe.md` | P |
+| `radioAlerts` | off, no watched nodes | Warnings to the owner when the noise rises, reception drops, a node in `watchNodes` goes quiet (72 h) or a battery is low (3.50 V). Local file only, no agent turn. Limits per node in its `watchNodes` entry: `quietHours`, `batteryLowMv`, 0 = no such warning for that node. `askBattery` on an entry (default off) asks that node for its battery once a day, on air [confirm, airtime]. Unlisted nodes never warn. See `{baseDir}/radio-warnings-recipe.md` | P, A |
 | `logInboundMessageContent` | `false` | Puts up to 80 characters of message text into the gateway log | P |
 | `linkWatchdogSeconds` | `300` | Reconnects when the node sends nothing for this long although the connection is open. Local poll only, nothing on air. `0` turns it off | - |
 | `durability` | on | Keeps pending messages across restarts. `enabled: false` can lose messages; delete the `.sqlite` files to drop the kept copy | P |
@@ -239,6 +239,7 @@ MeshCore DMs are always encrypted by the node; there is no channel-key fallback.
 - `meshcore-group-alerts.jsonl`: keyword hits, only when `groupAlerts` is on (mode 0600). Same fields as the group log plus `keywords` and, after held-back matches, `suppressed`. Append-only hand-off file for the alert automation; deleted and restarted at 256 KiB, when its oldest entry passes `groupLog.retentionHours`, and by `/meshcore_log_clear`.
 - `meshcore-station-history.jsonl`: one line of numbers per hour, only when `stationHistoryDays` is on (mode 0600). No names, ids or positions. See docs/DASHBOARDS.md.
 - `meshcore-radio-alerts.jsonl` and `meshcore-radio-alerts-state.json`: radio warnings, only when `radioAlerts` is on (mode 0600). The first is the hand-off file for the automation, started fresh at 64 KiB; the second holds what is open now. Numbers, the watched node ids and the owner's labels; no text from the mesh.
+- `meshcore-remote-battery.json`: last battery question and answer per watched node, only with `askBattery` (mode 0600). Node ids, times and millivolts. Do not delete it: the plugin would ask again at once.
 - `meshcore-airtime-<accountId>.json`: the bot's airtime charges for the last hour (timestamps and milliseconds only). Deleting it resets the budget; do not, except on the owner's decision.
 
 ## Station map and other graphics
@@ -258,9 +259,10 @@ Any other graphic you draw for the owner (charts, status images) uses the same l
 A ready-made project shows status, history and warnings of MeshCore and Meshtastic on a Raspberry Pi with a touch display: https://github.com/fintlp/mesh-monitor-station (guide: docs/STATUS-PANEL.md in the plugin repository). Tell the owner:
 
 - The setup assistant on the display asks how to read each node. For a node that this plugin uses the answer is always "Through OpenClaw", never "Network" or "USB cable": a node serves one connection at a time, so a second one would push the gateway off.
-- The display shows a code. The owner types the shown command on the gateway computer. Do not run it yourself and do not ask for the code: it pairs a new device with this computer [confirm].
+- Pairing is the job of the separate ClawHub skill `mesh-station-connect` (`openclaw skills install @fintlp/mesh-station-connect`) [confirm]. It pairs, checks and disconnects the station by chat, with its own questions to the owner. Without that skill, do not run a pairing command yourself and do not ask for the code on the display.
+- The station gets only numbers at first. Names, channel messages and a map are off until the owner allows each of them. That skill explains it.
 - History and warnings on the panel need `stationHistoryDays` and `radioAlerts`, see `{baseDir}/radio-warnings-recipe.md`.
-- If the panel shows OLD DATA, check on the gateway computer that the sending service runs. LINK DOWN means the plugin lost the node: see Troubleshooting.
+- If the panel shows OLD DATA, the skill `mesh-station-connect` can check the sending. LINK DOWN means the plugin lost the node: see Troubleshooting.
 
 ## Never without the owner's explicit decision
 

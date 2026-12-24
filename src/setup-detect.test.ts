@@ -46,6 +46,17 @@ describe("diagnoseMeshcoreProbeFailure", () => {
     expect(diagnosis.hints.join(" ")).toMatch(/ONE companion client/);
   });
 
+  it.each([
+    "MeshCore connection dropped while reading the node state",
+    "MeshCore connection closed while reading the node state",
+    "read ECONNRESET",
+    "write EPIPE",
+  ])("maps a connection that ends right after the connect to the busy-slot rule: %s", (error) => {
+    const diagnosis = diagnoseMeshcoreProbeFailure({ host: "node.local", port: 5000, error });
+    expect(diagnosis.summary).toMatch(/dropped it/);
+    expect(diagnosis.hints.join(" ")).toMatch(/ONE companion client/);
+  });
+
   it("maps SelfInfo timeouts to the stalled-handshake/busy-slot rule", () => {
     const diagnosis = diagnoseMeshcoreProbeFailure({
       host: "node.local",

@@ -10,9 +10,37 @@ canonical source for that text.
 
 Added
 
+- Battery of your remote nodes, off by default. A MeshCore node tells its battery only when it is asked on air. With `askBattery` on a node in `radioAlerts.watchNodes`, the plugin asks it once a day and warns when the battery is low (`batteryLowMv`, also per node). One small request per node and day, counted in the send limit and the airtime budget, never repeated on a missing answer. The remote node must allow it: a repeater needs the gateway's node on its access list, a companion needs telemetry allowed. The plugin never logs in and stores no password. An answer also counts as heard, so a companion that sends no adverts can be watched.
+- Radio warnings, off by default. With `radioAlerts` on, the plugin notices when the noise floor rises, reception drops, a node on your list goes quiet or a battery runs low (own node, and remote nodes with `askBattery`). It compares the last day (noise) or three days (reception) with the two weeks before (needs `stationHistoryDays` of 14 or more) and writes a line to a local file, which an OpenClaw automation forwards to your chat. Each listed node can have its own `quietHours` (0 = off); nodes that are not listed never cause a warning. One message per fault, a reminder every 7 days, and an all-clear. The dashboard and the report show open and past warnings and the noise floor over time, and the feed has new fields for a status panel (`warnings`, `history`, `link`). Guide: docs/RADIO-WARNINGS.md. Nothing is sent on air except for `askBattery`, no model is called, and no text from the mesh gets into a warning. The operate skill has a setup recipe (radio-warnings-recipe.md). In step with openclaw-meshtastic.
+- Guide for a status panel on the wall: docs/STATUS-PANEL.md, and a short section in the operate skill. It links to the separate project mesh-monitor-station (Raspberry Pi with a touch display) and to the ClawHub skill `mesh-station-connect`, which pairs it by chat. Docs only. In step with openclaw-meshtastic.
+
+## 2026.12.15 - 2026-12-24
+
+Security
+
+- groupPolicy "disabled" now drops a channel message as soon as it arrives. The policy already kept such a message away from the agent, the group log and the keyword alerts. But its text was still written to the log when logInboundMessageContent was on, it counted as inbound activity in the channel status, and in session mode code that calls the monitor with its own onMessage handler still received it (the plugin itself does not do that). Now the only trace is one log line per message, without the text. Direct messages and the other group policies do not change. Security-relevant: it changes what is received. Same change in openclaw-meshtastic.
+
+Fixed
+
+- A connection the node refuses is now reported with its reason, for example "connect ECONNREFUSED". Before, the reason was lost and the error said that the socket closed before it was connected, so the setup wizard blamed another client on the node's only slot instead of saying that nothing listens on that address and port. The same goes for a host name that cannot be found and other failed connects.
+- The setup wizard gives the hint about the single client slot when a node accepts the connection and then drops it. That error had only the general hints. This includes a connection that ends with "read ECONNRESET", as seen on macOS.
+
+Docs
+
+- NODE-SETUP, QUICKSTART, USAGE and the operate skill no longer say that a reconnect every 35 minutes on an idle link is normal. That was fixed in 2026.10.11 (#3). NODE-SETUP now names the usual causes of a reconnect.
+
+## 2026.12.14 - 2026-12-23
+
+Feature and bug fix release, in step with openclaw-meshtastic 2026.12.14. New is an optional station history, which shows how the mesh changes over days and weeks. The command openclaw message send works again on all supported OpenClaw versions. The minimum OpenClaw version stays 2026.10.5.
+
+Upgrade notes
+
+- No configuration change is needed. Stop the gateway, update the plugin and start the gateway again, as described in the README.
+- The station history is off until you set `stationHistoryDays`. Before you go back to an older version, remove this setting first: openclaw config unset channels.meshcore.stationHistoryDays. Older versions refuse a setting they do not know.
+
+Added
+
 - Station history, off by default. With `stationHistoryDays` above 0 the plugin saves one line of numbers per hour and keeps it for that many days, so the owner can ask how the mesh changed over days or weeks: stations heard, noise floor, channel load, received and damaged packets, restarts of the connection. Numbers only: no names, ids, keys, positions or message text. Nothing is sent on air. The dashboard feed gets a daily summary (`stationHistory`, parameter `historyDays`). In step with openclaw-meshtastic.
-- Radio warnings, off by default. With `radioAlerts` on, the plugin notices when the noise floor rises, reception drops, a node on your list goes quiet or a battery runs low (own node only). It compares the last day (noise) or three days (reception) with the two weeks before (needs `stationHistoryDays` of 14 or more) and writes a line to a local file, which an OpenClaw automation forwards to your chat. Each listed node can have its own `quietHours` (0 = off); nodes that are not listed never cause a warning. One message per fault, a reminder every 7 days, and an all-clear. The dashboard and the report show open and past warnings and the noise floor over time, and the feed has new fields for a status panel (`warnings`, `history`, `link`). Guide: docs/RADIO-WARNINGS.md. Nothing is sent on air, no model is called, and no text from the mesh gets into a warning. The operate skill has a setup recipe (radio-warnings-recipe.md). In step with openclaw-meshtastic.
-- Guide for a status panel on the wall: docs/STATUS-PANEL.md, and a short section in the operate skill. It links to the separate project mesh-monitor-station (Raspberry Pi with a touch display). Docs only. In step with openclaw-meshtastic.
 
 Fixed
 

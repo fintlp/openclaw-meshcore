@@ -117,6 +117,9 @@ declare module "@liamcottle/meshcore.js" {
 
   export class TCPConnection extends EventEmitter {
     constructor(host: string, port: number);
+    /** The TCP socket; set by the time connect() resolves. */
+    socket?: import("node:net").Socket;
+    /** Resolves when the dial has started, not when the node has answered. */
     connect(): Promise<void>;
     close(): void;
     write(bytes: Uint8Array): Promise<void>;
@@ -169,6 +172,18 @@ declare module "@liamcottle/meshcore.js" {
       contactPublicKey: Uint8Array,
       extraTimeoutMillis?: number,
     ): Promise<MeshcoreRepeaterStats>;
+
+    /**
+     * Send a request to a remote node and resolve with the bytes of its answer.
+     * Rejects with the bare string "timeout" when the request expires, and with
+     * undefined when the own node refuses it (for example: not a contact).
+     * ON AIR: SendBinaryReq to the target node.
+     */
+    sendBinaryRequest(
+      contactPublicKey: Uint8Array,
+      requestCodeAndParams: Uint8Array,
+      extraTimeoutMillis?: number,
+    ): Promise<Uint8Array>;
 
     /**
      * MeshCore traceroute: fire a trace-path request toward a contact and

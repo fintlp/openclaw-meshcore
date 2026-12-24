@@ -60,7 +60,13 @@ export function diagnoseMeshcoreProbeFailure(params: {
     };
   }
 
-  if (/socket closed before connected/i.test(error)) {
+  // A node that drops a fresh connection shows up as a plain close or as a
+  // reset, depending on the operating system and on what was still in flight.
+  if (
+    /socket closed before connected|(?:dropped|closed) while reading the node state|\b(?:read|write) (?:ECONNRESET|EPIPE)\b/i.test(
+      error,
+    )
+  ) {
     return {
       summary: `${target} accepted the connection, then dropped it — the classic busy-slot symptom.`,
       hints: [
