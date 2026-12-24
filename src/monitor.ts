@@ -72,6 +72,7 @@ import {
   parseMeshcoreChannelIndex,
   parseMeshcoreNodeId,
 } from "./normalize.js";
+import { countPacket, packetKindOf } from "./packet-kinds.js";
 import { bytesToHex, hexToBytes } from "./protocol.js";
 import {
   createDmIdentityEvidence,
@@ -1082,6 +1083,15 @@ export function monitorMeshcoreProvider(
     const guardedOnRx = guardListener("rx", onRx);
     handle.connection.on("rx", guardedOnRx);
     unsubscribers.push(() => handle.connection.off("rx", guardedOnRx));
+
+    // The node reports every packet its radio hears. Only the kind is counted
+    // here, for the dashboard feed; the packet itself is not kept.
+    const guardedOnLogRx = guardListener("receive log", (packet: { raw?: unknown }) => {
+      const kind = packetKindOf(packet?.raw);
+      if (kind) countPacket(account.accountId, kind);
+    });
+    handle.connection.on(Constants.PushCodes.LogRxData, guardedOnLogRx);
+    unsubscribers.push(() => handle.connection.off(Constants.PushCodes.LogRxData, guardedOnLogRx));
 
     // Advert pushes carry full pubkeys (PushCodes.Advert = 0x80 in auto-add mode,
     // PushCodes.NewAdvert = 0x8A in manual-add mode) — cache them so 6-byte DM

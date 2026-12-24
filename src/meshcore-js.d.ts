@@ -6,6 +6,7 @@ declare module "@liamcottle/meshcore.js" {
       SendConfirmed: 0x82;
       Advert: 0x80;
       NewAdvert: 0x8a;
+      LogRxData: 0x88;
       // other push codes may be added as needed
     };
     ResponseCodes: {

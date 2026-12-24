@@ -7,6 +7,7 @@ import { statSync } from "node:fs";
 import { getGroupLogPath, readGroupLogEntries, type GroupLogEntry } from "./group-log.js";
 import { readNodeStatusSnapshot, type NodeStatusSnapshot } from "./node-status.js";
 import { bytesToHex } from "./protocol.js";
+import { packetKinds, type PacketKinds } from "./packet-kinds.js";
 import { readStationHistory, resolveStationHistoryDays, stationHistoryDays, type StationHistoryDay } from "./station-history.js";
 
 /**
@@ -71,6 +72,8 @@ export type DashboardAccount = {
     reconnectCount?: number;
     batteryMv?: number;
     uptimeSeconds?: number;
+    /** LoRa spreading factor of the node. It says how weak a signal it can still read. */
+    spreadingFactor?: number;
     noiseFloor?: number;
     lastRssi?: number;
     lastSnr?: number;
@@ -105,6 +108,8 @@ export type DashboardAccount = {
     perChannel: Array<{ channel: string; count: number }>;
     topSenders: Array<{ name: string; count: number }>;
   };
+  /** Packets of the last 24 hours by kind, counts only. Absent until the first one. */
+  packetKinds?: PacketKinds;
   /** Connection between the gateway and the radio; missing until the first connect. */
   link?: { connected: boolean; since?: string; restarts?: number };
   /** Hourly lines of the station history inside `hours`, oldest first; `days` 0 = off. Only in the dashboard feed. */
@@ -384,6 +389,8 @@ export function buildDashboardAccount(input: DashboardAccountInput, hours: numbe
     }),
   };
   if (input.name) account.name = input.name;
+  const kinds = packetKinds(input.accountId, nowMs);
+  if (kinds) account.packetKinds = kinds;
   if (historyDays !== undefined) {
     const history = stationHistory(input, historyDays, nowMs);
     if (history) account.stationHistory = history;
@@ -404,6 +411,7 @@ export function buildDashboardAccount(input: DashboardAccountInput, hours: numbe
       reconnectCount: status.reconnectCount,
       batteryMv: s?.core?.batteryMv ?? status.batteryMv,
       uptimeSeconds: s?.core?.uptimeSecs,
+      spreadingFactor: status.radio?.sf,
       noiseFloor: s?.radio?.noiseFloor,
       lastRssi: s?.radio?.lastRssi,
       lastSnr: round1(s?.radio?.lastSnr),

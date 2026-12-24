@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildInboundMessage, monitorMeshcoreProvider, resetPositionResyncStateForTests } from "./monitor.js";
+import { packetKinds, resetPacketKindsForTests } from "./packet-kinds.js";
 import { setGroupAlertFeedPathForTests } from "./group-alerts.js";
 import { getRadioAlertFeedPath, setRadioAlertsDirForTests } from "./radio-alerts.js";
 import { setRemoteBatteryDirForTests } from "./remote-battery.js";
@@ -1547,6 +1548,27 @@ describe("monitorMeshcoreProvider", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("counts the kinds of the packets that the node hears", async () => {
+    resetPacketKindsForTests();
+    const handle = createConnection();
+    connectMeshcoreDeviceMock.mockResolvedValue(handle);
+    const monitorPromise = monitorMeshcoreProvider({
+      config: { channels: { meshcore: { host: "192.0.2.10" } } } as CoreConfig,
+      runtime: createRuntimeEnv(),
+    });
+    await vi.waitFor(() => expect(connectMeshcoreDeviceMock).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    handle.connection.emit(0x88, { lastSnr: 5, lastRssi: -90, raw: new Uint8Array([0x11, 0, 1, 2]) });
+    handle.connection.emit(0x88, { lastSnr: 5, lastRssi: -90, raw: new Uint8Array([0x15, 0, 1, 2]) });
+    handle.connection.emit(0x88, { lastSnr: 5, lastRssi: -90, raw: new Uint8Array() });
+    handle.connection.emit(0x88, undefined);
+    expect(packetKinds("default")?.counts).toEqual({ name: 1, text: 1 });
+    handle.connection.emit("disconnected");
+    await monitorPromise.catch(() => {});
+    handle.connection.emit(0x88, { raw: new Uint8Array([0x11, 0]) });
+    expect(packetKinds("default")?.counts).toEqual({ name: 1, text: 1 }); // no longer listening
   });
 
   it("0x80 push does not schedule a contact sync when stored metadata is complete", async () => {
