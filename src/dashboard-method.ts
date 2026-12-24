@@ -27,6 +27,7 @@ export function dashboardAccountsFromConfig(cfg: CoreConfig | undefined): Dashbo
       groupMonitorMode: a.config.groupMonitorMode,
       groupLogRetentionHours: a.config.groupLog?.retentionHours,
       stationHistoryDays: a.config.stationHistoryDays,
+      radioAlerts: a.config.radioAlerts,
       reportFooter: a.config.reportFooter,
     }));
   } catch {

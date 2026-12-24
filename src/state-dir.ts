@@ -4,6 +4,9 @@ import { join } from "node:path";
 /** File name of the station history, without account id and extension. */
 export const STATION_HISTORY_BASENAME = "meshcore-station-history";
 
+/** File name of the radio warning feed and its state file, without account id and extension. */
+export const RADIO_ALERTS_BASENAME = "meshcore-radio-alerts";
+
 /**
  * Resolve the directory that persistent plugin state files live in
  * (contact book, node-status snapshot, group log).

@@ -175,6 +175,18 @@ declare module "@liamcottle/meshcore.js" {
     ): Promise<MeshcoreRepeaterStats>;
 
     /**
+     * Send a request to a remote node and resolve with the bytes of its answer.
+     * Rejects with the bare string "timeout" when the request expires, and with
+     * undefined when the own node refuses it (for example: not a contact).
+     * ON AIR: SendBinaryReq to the target node.
+     */
+    sendBinaryRequest(
+      contactPublicKey: Uint8Array,
+      requestCodeAndParams: Uint8Array,
+      extraTimeoutMillis?: number,
+    ): Promise<Uint8Array>;
+
+    /**
      * MeshCore traceroute: fire a trace-path request toward a contact and
      * resolve with the route the frame took. Rejects with the bare string
      * "timeout" when the request expires. ON AIR: SendTracePath frame, plus
