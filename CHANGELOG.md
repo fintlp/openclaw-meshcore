@@ -8,18 +8,20 @@ canonical source for that text.
 
 ## Unreleased
 
-Security
-
-- groupPolicy "disabled" now drops a channel message as soon as it arrives. The policy already kept such a message away from the agent, the group log and the keyword alerts. But its text was still written to the log when logInboundMessageContent was on, it counted as inbound activity in the channel status, and in session mode code that calls the monitor with its own onMessage handler still received it (the plugin itself does not do that). Now the only trace is one log line per message, without the text. Direct messages and the other group policies do not change. Security-relevant: it changes what is received. Same change in openclaw-meshtastic.
-
 Added
 
 - Radio warnings, off by default. With `radioAlerts` on, the plugin notices when the noise floor rises, reception drops, a node on your list goes quiet or a battery runs low (own node only). It compares the last day (noise) or three days (reception) with the two weeks before (needs `stationHistoryDays` of 14 or more) and writes a line to a local file, which an OpenClaw automation forwards to your chat. Each listed node can have its own `quietHours` (0 = off); nodes that are not listed never cause a warning. One message per fault, a reminder every 7 days, and an all-clear. The dashboard and the report show open and past warnings and the noise floor over time, and the feed has new fields for a status panel (`warnings`, `history`, `link`). Guide: docs/RADIO-WARNINGS.md. Nothing is sent on air, no model is called, and no text from the mesh gets into a warning. The operate skill has a setup recipe (radio-warnings-recipe.md). In step with openclaw-meshtastic.
 
+## 2026.12.15 - 2026-12-24
+
+Security
+
+- groupPolicy "disabled" now drops a channel message as soon as it arrives. The policy already kept such a message away from the agent, the group log and the keyword alerts. But its text was still written to the log when logInboundMessageContent was on, it counted as inbound activity in the channel status, and in session mode code that calls the monitor with its own onMessage handler still received it (the plugin itself does not do that). Now the only trace is one log line per message, without the text. Direct messages and the other group policies do not change. Security-relevant: it changes what is received. Same change in openclaw-meshtastic.
+
 Fixed
 
 - A connection the node refuses is now reported with its reason, for example "connect ECONNREFUSED". Before, the reason was lost and the error said that the socket closed before it was connected, so the setup wizard blamed another client on the node's only slot instead of saying that nothing listens on that address and port. The same goes for a host name that cannot be found and other failed connects.
-- The setup wizard gives the hint about the single client slot when a node accepts the connection and then drops it. That error had only the general hints.
+- The setup wizard gives the hint about the single client slot when a node accepts the connection and then drops it. That error had only the general hints. This includes a connection that ends with "read ECONNRESET", as seen on macOS.
 
 Docs
 
