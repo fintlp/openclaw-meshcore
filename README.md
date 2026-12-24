@@ -587,3 +587,7 @@ Live verification against a dedicated test node (companion server on TCP 5000):
 MIT: see `LICENSE`.
 
 Every runtime dependency the plugin installs uses a permissive licence (all MIT today). CI checks this on every pull request with `npm run licenses`, which reads the licence of each runtime package in `npm-shrinkwrap.json` and fails when a package brings a licence that is not on the allowed list (MIT, ISC, BSD, Apache-2.0 and similar) or has none.
+
+## Support
+
+This plugin is free and stays free. If it is useful to you, you can [buy me a beer](https://github.com/sponsors/fintlp).
