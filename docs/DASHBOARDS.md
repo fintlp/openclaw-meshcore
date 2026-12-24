@@ -126,6 +126,10 @@ openclaw gateway call meshcore.dashboard.snapshot --params '{"historyDays": 60}'
 
 With `radioAlerts` on, the dashboard and the report also show open and past warnings about the radio: more noise, fewer packets, a quiet node or a low battery. Off by default, set per node, no airtime unless a node of yours is asked for its battery (`askBattery`). See [RADIO-WARNINGS.md](RADIO-WARNINGS.md), which also describes the feed for a status panel of your own.
 
+## Status panel on the wall
+
+A Raspberry Pi with a touch display can show the same numbers all day, without access to the gateway. See [STATUS-PANEL.md](STATUS-PANEL.md).
+
 ## Look and footer
 
 Report, widget and map share one look: monospace readouts, thin rules, square
