@@ -15,7 +15,7 @@ Security
 Fixed
 
 - A connection the node refuses is now reported with its reason, for example "connect ECONNREFUSED". Before, the reason was lost and the error said that the socket closed before it was connected, so the setup wizard blamed another client on the node's only slot instead of saying that nothing listens on that address and port. The same goes for a host name that cannot be found and other failed connects.
-- The setup wizard gives the hint about the single client slot when a node accepts the connection and then drops it. That error had only the general hints.
+- The setup wizard gives the hint about the single client slot when a node accepts the connection and then drops it. That error had only the general hints. This includes a connection that ends with "read ECONNRESET", as seen on macOS.
 
 Docs
 
