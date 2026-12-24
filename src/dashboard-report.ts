@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import type { DashboardAccount, DashboardSnapshot } from "./dashboard.js";
+import type { RadioWarnings } from "./radio-alerts.js";
+import type { StationHistoryDay } from "./station-history.js";
 import { pluginStateDir } from "./state-dir.js";
 
 /**
@@ -105,6 +107,67 @@ function tiles(a: DashboardAccount): Array<[string, string, string?]> {
   return out;
 }
 
+/** Noise floor per day: a bar from the lowest to the highest value and a mark at the middle one. Empty without a history. */
+export function svgNoise(days: StationHistoryDay[], width = 560, height = 110): string {
+  const points = days.flatMap((day) => (day.gauges.noiseFloorDbm ? [{ date: day.date, ...day.gauges.noiseFloorDbm }] : []));
+  if (points.length < 2) return "";
+  const pad = { l: 34, b: 18, t: 8 };
+  const low = Math.floor(Math.min(...points.map((p) => p.min)) / 10) * 10;
+  const high = Math.max(low + 10, Math.ceil(Math.max(...points.map((p) => p.max)) / 10) * 10);
+  const base = height - pad.b;
+  const y = (v: number) => (base - ((v - low) / (high - low)) * (base - pad.t)).toFixed(1);
+  const step = (width - pad.l) / points.length;
+  const barW = Math.max(2, Math.min(14, step - 2));
+  const marks = points.map((p, i) => {
+    const x = pad.l + i * step + (step - barW) / 2;
+    const tip = `<title>${escapeHtml(`${p.date}: middle ${p.median}, lowest ${p.min}, highest ${p.max} dBm`)}</title>`;
+    return (
+      `<g>${tip}<rect class="range" x="${x.toFixed(1)}" y="${y(p.max)}" width="${barW.toFixed(1)}" height="${Math.max(1, Number(y(p.min)) - Number(y(p.max))).toFixed(1)}"/>` +
+      `<rect class="bar" x="${x.toFixed(1)}" y="${(Number(y(p.median)) - 1).toFixed(1)}" width="${barW.toFixed(1)}" height="2"/></g>`
+    );
+  });
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="100%" role="img">`,
+    ...[high, low].map((v) => `<line x1="${pad.l}" x2="${width}" y1="${y(v)}" y2="${y(v)}" class="tick"/><text x="${pad.l - 6}" y="${Number(y(v)) + 3}" text-anchor="end">${v}</text>`),
+    ...marks,
+    `<text x="${pad.l}" y="${height - 3}">${escapeHtml(points[0]!.date.slice(5))}</text>`,
+    `<text x="${width}" y="${height - 3}" text-anchor="end">${escapeHtml(points.at(-1)!.date.slice(5))}</text>`,
+    "</svg>",
+  ].join("");
+}
+
+const CHECK_TEXT: Record<string, string> = {
+  off: "off",
+  waiting: "waiting for history",
+  "low-traffic": "too little traffic to judge",
+  ok: "ok",
+  warning: "warning",
+};
+
+/** Open and past radio warnings. Empty while radioAlerts is off. */
+export function warningsSection(warnings: RadioWarnings | undefined, nowS: number): string {
+  if (!warnings?.enabled) return "";
+  const time = (iso: string | undefined) => (iso ? `${iso.slice(0, 16).replace("T", " ")}` : "");
+  const stale = !warnings.checkedAt || nowS - Date.parse(warnings.checkedAt) / 1000 > 1800;
+  const open = warnings.open
+    .map((w) => `<li><b>${escapeHtml(w.text)}</b> <span>since ${escapeHtml(time(w.since))} UTC</span></li>`)
+    .join("");
+  const past = warnings.past
+    .slice(0, 5)
+    .map((w) => `<li>${escapeHtml(w.text)} <span>${escapeHtml(time(w.since))} to ${escapeHtml(time(w.until))} UTC</span></li>`)
+    .join("");
+  const nodes = warnings.nodes.length ? ` · ${warnings.nodes.length} watched ${warnings.nodes.length === 1 ? "node" : "nodes"}` : "";
+  return [
+    `<div class="warn${open ? " open" : ""}"><div class="k">Radio warnings</div>`,
+    open ? `<ul>${open}</ul>` : `<p>No open warning.</p>`,
+    `<p class="note">Noise: ${CHECK_TEXT[warnings.checks.noise] ?? "-"} · reception: ${CHECK_TEXT[warnings.checks.reception] ?? "-"}${nodes}`,
+    stale ? ` · last check ${warnings.checkedAt ? `${escapeHtml(time(warnings.checkedAt))} UTC` : "not yet"}` : "",
+    `</p>`,
+    past ? `<div class="k">Past warnings</div><ul class="past">${past}</ul>` : "",
+    `</div>`,
+  ].join("");
+}
+
 function accountSection(a: DashboardAccount, nowS: number): string {
   const gl = a.groupLog;
   const n = gl.perHour.length;
@@ -129,9 +192,12 @@ function accountSection(a: DashboardAccount, nowS: number): string {
   const senders = gl.topSenders.length
     ? `<p class="note"><span class="k">Most active</span> ${gl.topSenders.map((t) => `${escapeHtml(t.name)} <b>${t.count}</b>`).join(" · ")}</p>`
     : "";
+  const noise = svgNoise(a.stationHistory?.days ?? []);
   return [
     `<section><h2><span class="k">Account</span> ${escapeHtml(a.name || a.accountId)}${a.own ? ` <span class="k">Node</span> ${escapeHtml(a.own.name)}` : ""}</h2>`,
+    warningsSection(a.warnings, nowS),
     `<dl class="ro">${tiles(a).map(([v, l, sub]) => `<div><dt>${escapeHtml(l)}</dt><dd>${readout(v)}${sub ? `<small class="sub">${escapeHtml(sub)}</small>` : ""}</dd></div>`).join("")}</dl>`,
+    noise ? `<figure><figcaption>Noise floor per day, dBm <span>lowest, middle and highest</span></figcaption>${noise}</figure>` : "",
     `<figure><figcaption>${caption}</figcaption>${svgBars(gl.perHour, hourLabels, hourTitles)}</figure>`,
     senders,
     hopKeys.length
@@ -145,9 +211,9 @@ function accountSection(a: DashboardAccount, nowS: number): string {
 }
 
 const STYLE = `
-:root{color-scheme:light dark;--bg:#f6f6f3;--ink:#16181b;--muted:#5d6166;--rule:#d5d5cf;--cell:#fff;--series:#0f766e;
+:root{color-scheme:light dark;--bg:#f6f6f3;--ink:#16181b;--muted:#5d6166;--rule:#d5d5cf;--cell:#fff;--series:#0f766e;--warn:#b42318;
 --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1114;--ink:#e2e5e7;--muted:#8d959e;--rule:#2a3037;--cell:#13171b;--series:#2dd4bf}}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1114;--ink:#e2e5e7;--muted:#8d959e;--rule:#2a3037;--cell:#13171b;--series:#2dd4bf;--warn:#ff8a7a}}
 *{box-sizing:border-box}
 body{margin:0 auto;padding:14px;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);max-width:680px}
 header{border-bottom:2px solid var(--ink);padding-bottom:8px;margin-bottom:4px}
@@ -162,6 +228,10 @@ dt{line-height:1.3}dd{margin:3px 0 0;font:600 22px/1.1 var(--mono);font-variant-
 dd small{font-size:12px;font-weight:400;color:var(--muted);margin-left:3px}dd .sub{display:block;margin:3px 0 0;font-size:11px}
 figure{margin:16px 0 0}figcaption{margin-bottom:4px}figcaption span{text-transform:none;letter-spacing:0;margin-left:6px}
 svg text{fill:var(--muted);font:10px var(--mono)}svg .bar{fill:var(--series)}
+svg .range{fill:var(--series);opacity:.3}
+.warn{margin:12px 0;padding:8px 12px;background:var(--cell);border:1px solid var(--rule);border-left:4px solid var(--series)}
+.warn.open{border-left-color:var(--warn)}.warn.open b{color:var(--warn)}.warn p{margin:4px 0 0}
+.warn ul{margin:4px 0 6px;padding:0;list-style:none}.warn li{margin:3px 0}.warn span,.past{font-size:12px;color:var(--muted)}
 svg .axis{stroke:var(--ink);stroke-width:1}svg .tick{stroke:var(--rule);stroke-dasharray:2 3}
 .note{font-size:12px;color:var(--muted);margin:8px 0 0}.note b{color:var(--ink);font:600 12px var(--mono)}
 .tw{overflow-x:auto;margin-top:14px;border-top:2px solid var(--ink)}

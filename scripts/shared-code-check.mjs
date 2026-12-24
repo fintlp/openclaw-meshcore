@@ -46,6 +46,8 @@ const FILES = [
   "src/features-doc.test.ts",
   "src/link-watchdog.ts",
   "src/mesh-text.ts",
+  "src/radio-alerts.test.ts",
+  "src/radio-alerts.ts",
   "src/runtime.ts",
   "src/session-route.ts",
   "src/shared-code-check.test.ts",
@@ -66,6 +68,8 @@ const DECLARATIONS = {
     "ago",
     "escapeHtml",
     "svgBars",
+    "svgNoise",
+    "warningsSection",
     "writeDashboardReport",
   ],
   "src/durability.ts": [
