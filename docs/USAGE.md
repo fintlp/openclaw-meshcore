@@ -68,7 +68,9 @@ move: issue #21), your agent reads them like any file:
   totals by source. Rewritten automatically whenever the contact book
   changes.
 - `meshcore-group-log.jsonl`: the digest log (see below), one JSON line
-  per admitted group message, rotated at 1000 lines.
+  per admitted group message. By default, entries older than 72 hours are
+  dropped, and the oldest ones too when the file grows past 5 MiB. Both
+  limits can be changed, see [Group log](GROUP-LOG.md).
 
 So "where is node X?", "who has been on the mesh lately?", "what's my
 node's battery/radio state?" are all answerable from these files: the
