@@ -2,6 +2,12 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
+## meshcore-connect 1.7.0 - 2026-12-25
+
+- New: radio warnings (plugin 2026.12.16 and newer). The skill explains the optional messages about noise, reception, quiet nodes and low batteries, that they are off by default, and what to do before going back to an older plugin version.
+- New example asks: "Warn me when reception gets worse" and "Tell me when my hilltop node goes quiet".
+- With askBattery the plugin can ask the user's own remote nodes for their battery once a day. This uses airtime and needs its own yes.
+
 ## meshcore-connect 1.6.0 - 2026-12-23
 
 - New: station history (plugin 2026.12.14 and newer). The skill explains the optional record that shows how the mesh changes over days and weeks, how to switch it on after asking the user, what it stores (numbers only) and what to do before going back to an older plugin version.
