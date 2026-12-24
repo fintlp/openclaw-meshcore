@@ -13,6 +13,10 @@ Added
 - Battery of your remote nodes, off by default. A MeshCore node tells its battery only when it is asked on air. With `askBattery` on a node in `radioAlerts.watchNodes`, the plugin asks it once a day and warns when the battery is low (`batteryLowMv`, also per node). One small request per node and day, counted in the send limit and the airtime budget, never repeated on a missing answer. The remote node must allow it: a repeater needs the gateway's node on its access list, a companion needs telemetry allowed. The plugin never logs in and stores no password. An answer also counts as heard, so a companion that sends no adverts can be watched.
 - Radio warnings, off by default. With `radioAlerts` on, the plugin notices when the noise floor rises, reception drops, a node on your list goes quiet or a battery runs low (own node, and remote nodes with `askBattery`). It compares the last day (noise) or three days (reception) with the two weeks before (needs `stationHistoryDays` of 14 or more) and writes a line to a local file, which an OpenClaw automation forwards to your chat. Each listed node can have its own `quietHours` (0 = off); nodes that are not listed never cause a warning. One message per fault, a reminder every 7 days, and an all-clear. The dashboard and the report show open and past warnings and the noise floor over time, and the feed has new fields for a status panel (`warnings`, `history`, `link`). Guide: docs/RADIO-WARNINGS.md. Nothing is sent on air except for `askBattery`, no model is called, and no text from the mesh gets into a warning. The operate skill has a setup recipe (radio-warnings-recipe.md). In step with openclaw-meshtastic.
 
+Docs
+
+- USAGE names the real limits of the group log: 72 hours and 5 MiB by default. It still said 1000 lines.
+
 ## 2026.12.15 - 2026-12-24
 
 Security
@@ -27,7 +31,6 @@ Fixed
 Docs
 
 - NODE-SETUP, QUICKSTART, USAGE and the operate skill no longer say that a reconnect every 35 minutes on an idle link is normal. That was fixed in 2026.10.11 (#3). NODE-SETUP now names the usual causes of a reconnect.
-- USAGE names the real limits of the group log: 72 hours and 5 MiB by default. It still said 1000 lines.
 
 ## 2026.12.14 - 2026-12-23
 

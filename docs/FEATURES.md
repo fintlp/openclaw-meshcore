@@ -15,7 +15,7 @@ Everything this plugin can do, on one page: what it is, whether it is on, how to
 - [Airtime and flood protection](#airtime-and-flood-protection): airtime budget, flood weighting, send limits, pairing limit, turn budget
 - [Reliability](#reliability): messages survive a restart, link watchdog, crash protection
 - [Your node on the mesh](#your-node-on-the-mesh): adverts, position, public statistics, ping
-- [Monitoring and reports](#monitoring-and-reports): contact book, node status, dashboard, report, map, history, summaries, alerts
+- [Monitoring and reports](#monitoring-and-reports): contact book, node status, dashboard, report, map, history, radio warnings, battery of remote nodes, summaries, alerts
 - [Commands and skills](#commands-and-skills)
 - [Built, but locked](#built-but-locked)
 - [Not possible, on purpose](#not-possible-on-purpose)
@@ -26,7 +26,7 @@ Everything this plugin can do, on one page: what it is, whether it is on, how to
 | --- | --- | --- | --- | --- |
 | Connect over TCP to a node with companion firmware | on, port 5000 | `transport`, `host`, `port` | [Node setup](NODE-SETUP.md) | `transport`, `device-client` |
 | Setup wizard that checks the node before it saves anything | - | `openclaw onboard` | [Quickstart](QUICKSTART.md) | `setup-detect`, `setup-core`, `setup-group-write` |
-| Says why a node refuses the connection **(next)** | on | - | [Changelog](../CHANGELOG.md#unreleased) | `device-client.refused` |
+| Says why a node refuses the connection | on | - | [Changelog](../CHANGELOG.md) | `device-client.refused` |
 | Setup in one line | - | `openclaw channels add meshcore` | [Install](../README.md#install) | `setup-contract` |
 | Node from environment variables | - | `MESHCORE_HOST`, `MESHCORE_PORT` | [Install](../README.md#install) | `setup-contract` |
 | Switch the channel off, for example to use the MeshCore app on the node | on | `enabled` | [One client rule](NODE-SETUP.md#the-one-companion-client-rule) | `config-schema` |
@@ -104,7 +104,7 @@ A message over a limit is refused as a whole, before anything goes on air. Detai
 
 ## Monitoring and reports
 
-All of it reads what the node already knows. Nothing goes on air, and alerts go to your own chats, never to the mesh.
+All of it reads what the node already knows, and nothing goes on air. The one exception is the battery question to your own remote nodes. Alerts go to your own chats, never to the mesh.
 
 | Feature | Default | Setting or command | More | Tests |
 | --- | --- | --- | --- | --- |
@@ -115,6 +115,8 @@ All of it reads what the node already knows. Nothing goes on air, and alerts go 
 | Station report as a picture or PDF | on request | `meshcore.dashboard.report` | [Report](DASHBOARDS.md#station-report) | `dashboard` |
 | Station map, drawn offline | on request | ask the agent | [Map](DASHBOARDS.md#station-map) | `station-map` |
 | Station history: one line of numbers per hour | off | `stationHistoryDays` | [History](DASHBOARDS.md#station-history) | `station-history` |
+| Warn when noise or reception gets worse, a node of yours goes silent, or a battery is low **(next)** | off | `radioAlerts`, noise and reception also need `stationHistoryDays` | [Radio warnings](RADIO-WARNINGS.md) | `radio-alerts`, `radio-alerts-source` |
+| Ask your own remote nodes for their battery once a day. Uses airtime **(next)** | off, a switch per node | `askBattery` and `batteryLowMv` in `radioAlerts.watchNodes` | [Battery of a remote node](RADIO-WARNINGS.md#battery-of-a-remote-node) | `remote-battery` |
 | Summary of the channels, every hour or every evening | off | group log and an automation | [Recipe](../bundled-skills/meshcore-operate/monitor-recipe.md) | `group-log` |
 | Alert when a word is written on a channel | off | `groupAlerts` | [Keyword alerts](GROUP-LOG.md#keyword-alerts-groupalerts-off-by-default) | `group-alerts` |
 | Message text in the gateway log | off | `logInboundMessageContent` | [Config reference](../README.md#config-reference) | `config-schema` |
