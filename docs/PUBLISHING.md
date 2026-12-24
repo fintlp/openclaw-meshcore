@@ -138,6 +138,7 @@ clawhub package moderation-status @fintlp/openclaw-meshcore
 | 2026.12.12 | both clean, verdict benign (run 1 marked MT suspicious: sensor alert note carried the mesh-supplied node name and sensor text into the main session; fixed before release, the note now holds only node id and channel, and scanned again) | both clean |
 | 2026.12.13 | both clean, verdict benign | both clean |
 | 2026.12.14 | both clean, verdict benign | both clean |
+| 2026.12.15 | both clean, verdict benign | both clean |
 
 Add a row for every release.
 
