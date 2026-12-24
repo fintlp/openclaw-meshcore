@@ -15,6 +15,7 @@ import {
 } from "./dashboard.js";
 import { resetGroupLogStateForTests, setGroupLogPathForTests } from "./group-log.js";
 import { resetNodeStatusStateForTests, setNodeStatusPathForTests } from "./node-status.js";
+import { countPacket, resetPacketKindsForTests } from "./packet-kinds.js";
 import { hexToBytes } from "./protocol.js";
 import { collectStationHistory } from "./station-history-source.js";
 import { recordStationHistory, setStationHistoryPathForTests } from "./station-history.js";
@@ -71,6 +72,7 @@ function seed() {
       since: "2026-01-10T10:00:00.000Z",
       reconnectCount: 2,
       position: { lat: 47, lon: 15 },
+      radio: { freq: 869.618, bw: 62.5, sf: 8, cr: { raw: 8, resolved: "4/8" } },
       stats: {
         capturedAt: "2026-01-10T12:25:00.000Z",
         core: { batteryMv: 4100, uptimeSecs: 9000, errors: 0, queueLen: 0 },
@@ -85,7 +87,11 @@ describe("dashboard snapshot", () => {
     seed();
     const a = buildDashboardSnapshot([{ accountId: ACCT }], { now: NOW_MS }).accounts[0]!;
     expect(a.selfId).toBe("111111111111");
-    expect(a.own).toMatchObject({ name: "Gateway", batteryMv: 4100, noiseFloor: -112, lastSnr: 7.3, reconnectCount: 2 });
+    expect(a.own).toMatchObject({ name: "Gateway", batteryMv: 4100, noiseFloor: -112, lastSnr: 7.3, reconnectCount: 2, spreadingFactor: 8 });
+    expect(a.packetKinds).toBeUndefined();
+    countPacket(ACCT, "name", NOW_MS - 7_200_000);
+    expect(buildDashboardSnapshot([{ accountId: ACCT }], { now: NOW_MS }).accounts[0]!.packetKinds).toEqual({ sinceS: 7200, counts: { name: 1 } });
+    resetPacketKindsForTests();
     expect(a.stations).toMatchObject({ total: 3, heard1h: 1, heard24h: 2, withPosition: 1 });
     expect(a.stations.byRole24h).toEqual({ repeater: 1, chat: 1 });
     expect(a.stations.byHops24h).toEqual({ "1": 1, flood: 1 });

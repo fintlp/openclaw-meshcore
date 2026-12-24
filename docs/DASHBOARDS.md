@@ -81,6 +81,16 @@ on your explicit request, sends it only to you, and never answers a mesh DM
 with it. For an interactive web map, ask for a geojson.io link instead
 (docs/USE-CASES.md, recipe 7; `docs/recipes/meshcore-map.py` also writes a Leaflet page); read its privacy note first.
 
+## Packets by kind
+
+`packetKinds` in each account of the feed tells what fills the channel: how many packets of each kind the gateway's node received by radio in the last 24 hours. `sinceS` says how many seconds the counts cover. They are in memory only, so they start again with the gateway. There is no sender, no channel and no content in them.
+
+```json
+{ "sinceS": 86400, "counts": { "name": 412, "text": 96, "confirmation": 58, "path": 31, "request": 22 } }
+```
+
+The kinds are `text`, `name` (adverts), `request` (requests and answers to them), `confirmation`, `path` and `other`. They come from the first byte of each packet, so no key is needed. The node reports everything its radio hears, so a packet that another node repeated counts each time.
+
 ## Station history
 
 The dashboard and the station list show the current state. To answer "since when do we hear less?", the plugin can keep a small history. It is off by default.
