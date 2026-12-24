@@ -6,11 +6,13 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
-## 2026.12.15 - 2026-12-24
+## Unreleased
 
 Added
 
 - The dashboard feed tells what fills the channel: packetKinds has the number of packets of each kind that the node received in the last 24 hours. Counts only, in memory, without sender or content. own.spreadingFactor has the LoRa spreading factor of the node. For later versions of the Mesh Monitor Station.
+
+## 2026.12.15 - 2026-12-24
 
 Security
 
