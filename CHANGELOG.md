@@ -6,6 +6,12 @@ The ClawHub versions page sources its per-release text from the publish
 command's `--changelog` flag (see docs/PUBLISHING.md) — this file is the
 canonical source for that text.
 
+## Unreleased
+
+Added
+
+- Radio warnings, off by default. With `radioAlerts` on, the plugin notices when the noise floor rises, reception drops, a node on your list goes quiet or a battery runs low (own node only). It compares the last day (noise) or three days (reception) with the two weeks before (needs `stationHistoryDays` of 14 or more) and writes a line to a local file, which an OpenClaw automation forwards to your chat. Each listed node can have its own `quietHours` (0 = off); nodes that are not listed never cause a warning. One message per fault, a reminder every 7 days, and an all-clear. The dashboard and the report show open and past warnings and the noise floor over time, and the feed has new fields for a status panel (`warnings`, `history`, `link`). Guide: docs/RADIO-WARNINGS.md. Nothing is sent on air, no model is called, and no text from the mesh gets into a warning. The operate skill has a setup recipe (radio-warnings-recipe.md). In step with openclaw-meshtastic.
+
 ## 2026.12.15 - 2026-12-24
 
 Security

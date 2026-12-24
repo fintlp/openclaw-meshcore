@@ -90,6 +90,8 @@ import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import type { CoreConfig, MeshcoreInboundMessage } from "./types.js";
 import { collectStationHistory } from "./station-history-source.js";
 import { resolveStationHistoryDays, startStationHistory } from "./station-history.js";
+import { collectRadioReadings, resolveRadioAlertPolicy } from "./radio-alerts-source.js";
+import { startRadioAlerts } from "./radio-alerts.js";
 
 const CHANNEL_ID = "meshcore" as const;
 
@@ -1254,6 +1256,18 @@ export function monitorMeshcoreProvider(
         accountId: account.accountId,
         retentionDays: resolveStationHistoryDays(account.config.stationHistoryDays),
         collect: (nowMs) => collectStationHistory({ accountId: account.accountId }, nowMs),
+        log: (line) => console.log(line),
+      }),
+    );
+
+    // Radio warnings, off by default: compares the numbers above, writes to a local feed file only.
+    unsubscribers.push(
+      startRadioAlerts({
+        accountId: account.accountId,
+        enabled: account.config.radioAlerts?.enabled === true,
+        historyDays: resolveStationHistoryDays(account.config.stationHistoryDays),
+        policy: resolveRadioAlertPolicy(account.config.radioAlerts),
+        collect: (nowMs) => collectRadioReadings(account.accountId, account.config.radioAlerts, nowMs),
         log: (line) => console.log(line),
       }),
     );

@@ -17,6 +17,7 @@ import { resetGroupLogStateForTests, setGroupLogPathForTests } from "./group-log
 import { resetNodeStatusStateForTests, setNodeStatusPathForTests } from "./node-status.js";
 import { hexToBytes } from "./protocol.js";
 import { collectStationHistory } from "./station-history-source.js";
+import { getRadioAlertStatePath, emptyRadioAlertState, setRadioAlertsDirForTests } from "./radio-alerts.js";
 import { recordStationHistory, setStationHistoryPathForTests } from "./station-history.js";
 
 const ACCT = "default";
@@ -383,3 +384,65 @@ function addPacketCounters() {
   status.stats.packets = { recv: 30, sent: 4, sentFlood: 1, sentDirect: 3, recvFlood: 20, recvDirect: 10, recvErrors: 20 };
   writeFileSync(file, JSON.stringify(status));
 }
+
+describe("link, hourly history and radio warnings in the feed", () => {
+  beforeEach(() => {
+    setStationHistoryPathForTests(join(dir, "history.jsonl"));
+    setRadioAlertsDirForTests(dir);
+  });
+  afterEach(() => {
+    setStationHistoryPathForTests(undefined);
+    setRadioAlertsDirForTests(undefined);
+  });
+  const feed = (over = {}, hours = 24) =>
+    buildDashboardSnapshot([{ accountId: ACCT, ...over }], { now: NOW_MS, hours }).accounts[0]!;
+
+  it("shows the link to the radio", () => {
+    expect(feed().link).toBeUndefined();
+    writeFileSync(join(dir, "status.json"), JSON.stringify({ name: "Gateway", pubkey: SELF, connectionState: "disconnected", since: "2026-01-10T12:00:00.000Z", reconnectCount: 3 }));
+    expect(feed().link).toEqual({ connected: false, since: "2026-01-10T12:00:00.000Z", restarts: 3 });
+  });
+
+  it("hands out the hourly lines inside the window, oldest first", () => {
+    const line = (hoursAgo: number) =>
+      JSON.stringify({ ts: new Date(NOW_MS - hoursAgo * 3_600_000).toISOString(), gauges: { noiseFloorDbm: -100 - hoursAgo }, counters: { rx: 1 } });
+    writeFileSync(join(dir, "history.jsonl"), [line(30), line(20), line(1), line(-5)].join("\n"));
+    expect(feed().history).toEqual({ days: 0, rows: [] });
+    const { history } = feed({ stationHistoryDays: 90 });
+    expect(history!.days).toBe(90);
+    expect(history!.rows.map((row) => row.gauges.noiseFloorDbm)).toEqual([-120, -101]);
+    expect(Object.keys(history!.rows[0]!)).toEqual(["ts", "gauges"]);
+  });
+
+  it("shows warnings only while they are on, and escapes them in the report", async () => {
+    const { renderDashboardHtml } = await import("./dashboard-report.js");
+    const since = NOW_MS - 7_200_000;
+    const brief = { text: "Noise floor -88 dBm <b>", value: -88, limit: -95, unit: "dBm" };
+    writeFileSync(
+      getRadioAlertStatePath(ACCT),
+      JSON.stringify({
+        ...emptyRadioAlertState(),
+        lastTick: NOW_MS - 60_000,
+        active: { noise: { since, notifiedAt: since, brief, worst: brief } },
+        past: [{ key: "quiet:aabbccdd1122", since, until: NOW_MS - 3_600_000, text: "Hilltop was quiet", value: 80, limit: 72, unit: "h" }],
+        checks: { noise: "warning", reception: "low-traffic" },
+      }),
+    );
+    const report = (over = {}) => renderDashboardHtml(buildDashboardSnapshot([{ accountId: ACCT, ...over }], { now: NOW_MS }));
+    expect(feed().warnings).toMatchObject({ enabled: false, open: [], past: [] });
+    expect(report()).not.toContain("Radio warnings");
+    const radioAlerts = { enabled: true, watchNodes: [{ id: "aabbccdd1122", label: "Hilltop" }] };
+    const { warnings } = feed({ radioAlerts });
+    expect(warnings!.open).toEqual([{ id: `noise@${new Date(since).toISOString()}`, kind: "noise", since: new Date(since).toISOString(), ...brief }]);
+    expect(warnings!.past[0]).toMatchObject({ kind: "quiet", node: { id: "aabbccdd1122", name: "Hilltop" } });
+    const html = report({ radioAlerts });
+    expect(html).toContain("Noise floor -88 dBm &lt;b&gt;");
+    expect(html).toContain("too little traffic to judge");
+    expect(html).toContain("Hilltop was quiet");
+  });
+
+  it("survives a damaged state file", () => {
+    writeFileSync(getRadioAlertStatePath(ACCT), '{"version":1,"active":{"noise":{}},"ended":{},"lowBattery":{},"nodes":{},"past":[],"checks":{}}');
+    expect(feed({ radioAlerts: { enabled: true } }).warnings).toMatchObject({ enabled: true, open: [] });
+  });
+});

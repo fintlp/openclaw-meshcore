@@ -101,6 +101,10 @@ export const meshcoreChannelConfigUiHints = {
     label: "MeshCore Keyword Alerts",
     help: "Default off. When enabled, a group text that was written to the group log and contains one of keywords (case-insensitive, whole words where the script has word boundaries, message text only) is also appended to state/meshcore-group-alerts.jsonl. An OpenClaw automation can follow that file and forward hits to the owner's chat; the plugin itself sends nothing and starts no agent turn. channels limits it to some channel indices. maxPerHour (default 6) caps alerts per rolling hour; held-back matches are counted on the next alert. Needs digest mode and a groupPolicy that admits channel traffic.",
   },
+  radioAlerts: {
+    label: "MeshCore Radio Warnings",
+    help: "Default off. When enabled, the plugin warns when the noise floor rises (noiseRiseDb, default 6, or noiseLimitDbm, default -95), reception drops (receptionDropPercent, default 50), a node in watchNodes is not heard for quietHours (default 72; a repeater advertises to the whole mesh about every 47 hours), or a battery is low. batteryLowMv (default 3500) covers the own node only. Each entry in watchNodes can set its own quietHours (0 = no such warning for that node). Nodes that are not listed never cause a warning. Each warning is one line in state/meshcore-radio-alerts.jsonl, which an OpenClaw automation can forward to the owner's chat; the plugin itself sends nothing, on air or elsewhere, and starts no agent turn. Noise and reception need stationHistoryDays of 14 or more. reminderDays (default 7, 0=never) repeats an open warning.",
+  },
   advertOnConnect: {
     label: "Advert on Connect",
     help: "Send one self-advert immediately after the node connects (default: false). Respect shared airtime — see docs/USAGE.md.",

@@ -39,6 +39,7 @@ When the owner asks "what can we do?", "what is this good for?" or similar, answ
 | Daily summary of channel traffic | "Summarize the public channel every evening" | Group log [confirm] plus an automation: recipe sections 1, 2 and 5 |
 | Keyword alerts | "Tell me when someone writes 'help'" | Group log and keywords [confirm] plus an automation: recipe sections 1 to 4 |
 | Station history and trends | "How many stations do we hear per day?", "Since when is the noise worse?" | `stationHistoryDays` [confirm] (see Mesh questions). It starts empty when switched on |
+| Radio warnings | "Tell me when reception gets worse", "Tell me when the repeater goes quiet", "Only warn me about my own nodes" | `radioAlerts` and `stationHistoryDays` [confirm] plus an automation: `{baseDir}/radio-warnings-recipe.md` |
 | Be visible on the mesh | "Make our node show up for others" | `advertOnConnect` or `advertIntervalHours` [confirm, airtime] |
 | Being a good neighbour: public station stats | "Can others ask our station for stats?" | `publicStats: true` [confirm, security]: a DM `!stats` gets one line (stations that advertised in 24 h, uptime, own airtime, battery), no agent turn, rate limited. Answers any sender with a unique identity that the DM policy does not drop (pairing and open answer unknown senders, allowlist only listed ones). Off by default; `commandRepliesEnabled: false` also turns it off. Companion firmware has no such reply of its own |
 | Safety check of the setup | "Is my mesh setup safe?" | Nothing: `openclaw security audit`, pairing list, identity checks |
@@ -139,6 +140,7 @@ Class: **S** security (who can reach the agent or what it may do), **A** airtime
 | `groupLog.retentionHours`, `groupLog.maxBytes` | `72`, 5 MiB | How long the digest keeps strangers' messages on disk | P |
 | `groupLog.reactions` | `false` | Also records emoji reactions on monitored channels in the digest | P |
 | `groupAlerts` | off, no keywords, 6 per hour | Group texts that were logged and contain a keyword go to an alert feed that an owner automation forwards to the owner's chat. Nothing on air, no agent turn | P |
+| `radioAlerts` | off, no watched nodes | Warnings to the owner when the noise rises, reception drops, a node in `watchNodes` goes quiet (72 h) or a battery is low (own node at 3.50 V). Local file only, nothing on air, no agent turn. Limits per node in its `watchNodes` entry: `quietHours`, 0 = no such warning for that node. Unlisted nodes never warn. See `{baseDir}/radio-warnings-recipe.md` | P |
 | `logInboundMessageContent` | `false` | Puts up to 80 characters of message text into the gateway log | P |
 | `linkWatchdogSeconds` | `300` | Reconnects when the node sends nothing for this long although the connection is open. Local poll only, nothing on air. `0` turns it off | - |
 | `durability` | on | Keeps pending messages across restarts. `enabled: false` can lose messages; delete the `.sqlite` files to drop the kept copy | P |
@@ -185,6 +187,7 @@ That answers "which repeaters are around", "who advertised today", "how many hop
 **History: only what OpenClaw recorded.** The node keeps the current state and no message archive. Anything over time (messages per hour, the busiest sender this week, stations per day, trends) needs a record kept by OpenClaw:
 
 - Channel messages: the group log (`meshcore-group-log.jsonl`). It is opt-in, keeps 72 hours by default, and holds nothing from before it was switched on.
+- Radio warnings ("is anything wrong with the radio?", "what was wrong last week?"): `openclaw gateway call meshcore.dashboard.snapshot`, field `warnings`: `open`, `past`, `checks` and the watched `nodes`. If `enabled` is false, say that nothing is watched and offer the setup. If `checkedAt` is older than 30 minutes, say that nothing was checked since. `link` shows whether the radio is connected.
 - Station history: off by default. When the owner wants it, set `stationHistoryDays` (for example 90) after an explicit "yes": one line of numbers per hour, no names or positions, nothing on air. Then read the daily summary with `openclaw gateway call meshcore.dashboard.snapshot --params '{"historyDays": 30}'`, field `stationHistory.days`. Days with fewer than 24 `samples` had gaps; say so. There is nothing from before it was switched on.
 
 When asked for a trend with no record, say so plainly, answer with the current state, and offer the recording option.
@@ -234,6 +237,7 @@ MeshCore DMs are always encrypted by the node; there is no channel-key fallback.
 - `meshcore-group-log.jsonl`: the group digest, only when monitoring is on.
 - `meshcore-group-alerts.jsonl`: keyword hits, only when `groupAlerts` is on (mode 0600). Same fields as the group log plus `keywords` and, after held-back matches, `suppressed`. Append-only hand-off file for the alert automation; deleted and restarted at 256 KiB, when its oldest entry passes `groupLog.retentionHours`, and by `/meshcore_log_clear`.
 - `meshcore-station-history.jsonl`: one line of numbers per hour, only when `stationHistoryDays` is on (mode 0600). No names, ids or positions. See docs/DASHBOARDS.md.
+- `meshcore-radio-alerts.jsonl` and `meshcore-radio-alerts-state.json`: radio warnings, only when `radioAlerts` is on (mode 0600). The first is the hand-off file for the automation, started fresh at 64 KiB; the second holds what is open now. Numbers, the watched node ids and the owner's labels; no text from the mesh.
 - `meshcore-airtime-<accountId>.json`: the bot's airtime charges for the last hour (timestamps and milliseconds only). Deleting it resets the budget; do not, except on the owner's decision.
 
 ## Station map and other graphics
