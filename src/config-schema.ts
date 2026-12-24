@@ -170,6 +170,8 @@ const MeshcoreAccountSchemaBase = z
                 id: z.string().regex(/^!?[0-9a-fA-F]{12,64}$/),
                 label: z.string().max(32).optional(),
                 quietHours: z.number().int().min(0).max(720).optional(),
+                askBattery: z.boolean().optional(),
+                batteryLowMv: z.number().int().min(0).max(5000).optional(),
               })
               .strict(),
           )

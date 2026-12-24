@@ -74,9 +74,8 @@ describe("radioAlerts settings", () => {
     expect(MeshcoreConfigSchema.parse({ host: "192.0.2.10" }).radioAlerts).toBeUndefined();
     expect(parse({ enabled: true, watchNodes, quietHours: 12, noiseLimitDbm: 0, batteryLowMv: 0 })).toBe(true);
     expect(parse({ enabled: true, quietHours: 0, watchNodes: [{ id: "aabbccdd1122", quietHours: 96 }] })).toBe(true);
-    // a remote battery is not known without a request on air, so there is no such setting
-    expect(parse({ watchNodes: [{ id: "aabbccdd1122", batteryLowMv: 3500 }] })).toBe(false);
-    for (const bad of [{ watchNodes: ["aabbccdd1122"] }, { watchNodes: [{ id: "Garage" }] }, { quietHours: -1 }, { noiseLimitDbm: 10 }, { typo: 1 }]) {
+    expect(parse({ watchNodes: [{ id: "aabbccdd1122", askBattery: true, batteryLowMv: 3300 }] })).toBe(true);
+    for (const bad of [{ watchNodes: ["aabbccdd1122"] }, { watchNodes: [{ id: "Garage" }] }, { quietHours: -1 }, { watchNodes: [{ id: "aabbccdd1122", askBattery: "yes" }] }, { noiseLimitDbm: 10 }, { typo: 1 }]) {
       expect(parse(bad)).toBe(false);
     }
   });
