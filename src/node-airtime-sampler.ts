@@ -51,6 +51,8 @@ export function startNodeAirtimeSampler(params: {
   now?: () => number;
   /** Receives the node's own counters; must not throw (errors are swallowed). */
   onStationStats?: (stats: NodeStationStats) => void;
+  /** Further local questions to the node, asked after the counters so that they never overlap with them. */
+  afterStationStats?: () => Promise<void>;
   statsEvery?: number;
 }): () => void {
   const { connection, accountId } = params;
@@ -110,6 +112,7 @@ export function startNodeAirtimeSampler(params: {
         // Diagnostics only.
       }
     }
+    await params.afterStationStats?.().catch(() => undefined);
   };
 
   const stop = () => {

@@ -110,7 +110,7 @@ All of it reads what the node already knows, and nothing goes on air. The one ex
 | --- | --- | --- | --- | --- |
 | Contact book: stations heard, type, hops, position | on, 30 days, 500 entries | `contactBookExpiryDays`, `contactBookMaxEntries` | [Contact book](../README.md#addressing--the-contact-book) | `contact-book`, `contact-sync`, on air: `heard-stamps` |
 | List of stations without full keys, for agents | on | - | [Discovery](USAGE.md#discovery-surface) | `discovery-summary` |
-| Status of the own node: battery, noise, counters, radio settings | on | - | [What the agent sees](USAGE.md#what-the-agent-can-see-and-do) | `node-status`, `airtime-guards` |
+| Status of the own node: battery, noise, counters, radio settings, GPS | on | - | [What the agent sees](USAGE.md#what-the-agent-can-see-and-do) | `node-status`, `airtime-guards`, `own-gps` |
 | Live dashboard in the Control UI and the apps | on request | `meshcore.dashboard.snapshot` | [Dashboard](DASHBOARDS.md#live-dashboard) | `dashboard`, on air: `dashboard-feed` |
 | Station report as a picture or PDF | on request | `meshcore.dashboard.report` | [Report](DASHBOARDS.md#station-report) | `dashboard` |
 | Station map, drawn offline | on request | ask the agent | [Map](DASHBOARDS.md#station-map) | `station-map` |

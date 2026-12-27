@@ -168,6 +168,29 @@ describe("station statistics poll (B-48)", () => {
     stop();
   });
 
+  it("asks further questions only after the counters, and survives when they fail", async () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    const ask = (name: string, data: Record<string, unknown>) => async () => {
+      order.push(name);
+      return { data };
+    };
+    const stop = startNodeAirtimeSampler({
+      connection: { getStatsRadio: ask("radio", radio), getStatsPackets: ask("packets", packets) },
+      accountId: "st-after",
+      onStationStats: () => order.push("stats"),
+      afterStationStats: async () => {
+        order.push("after");
+        throw new Error("must not break the sampler");
+      },
+      statsEvery: 2,
+      now: () => NOW,
+    });
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(order).toEqual(["radio", "packets", "stats", "after", "radio", "radio", "packets", "stats", "after"]);
+    stop();
+  });
+
   it("keeps radio stats and the airtime counter when core/packets fail, and stops asking after three failures", async () => {
     vi.useFakeTimers();
     const getStatsRadio = vi.fn(async () => ({ data: radio }));

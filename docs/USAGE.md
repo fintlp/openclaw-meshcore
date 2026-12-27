@@ -55,6 +55,12 @@ move: issue #21), your agent reads them like any file:
   the firmware reports it), each group only when the firmware answers it,
   plus `capturedAt`. The counters restart at zero when the node reboots.
   It is the latest reading only, not a history.
+  `gps` is what the node says about its GPS, read at the same time and also
+  without airtime: `mode` (`on`, `off`, `none`), and while it is on `lat` and
+  `lon` (exact to about 10 m), `altitude` and `capturedAt`. Without `altitude`
+  the node had no fix since its start, and the position is the stored one. The
+  firmware does not tell satellites, speed or direction. Firmware that does
+  not answer is not asked again until the next connection.
 - `meshcore-advert-contacts.json`: the contact book: every known peer's
   full pubkey, advert name, last-seen timestamp, and advertised GPS
   position. Persisted across restarts. Contacts not heard for

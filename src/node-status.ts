@@ -62,6 +62,20 @@ export type NodeStatusSnapshot = {
    * every 5 minutes while connected; counters reset when the node reboots.
    */
   stats?: NodeStationStats;
+  /** What the node says about its GPS, refreshed together with `stats`. Missing on firmware that does not tell it. */
+  gps?: NodeGps;
+};
+
+export type NodeGps = {
+  /** "none": the node has no GPS, or its firmware found none. */
+  mode: "on" | "off" | "none";
+  /** Decimal degrees, exact to about 10 m. Only while the GPS is on. */
+  lat?: number;
+  lon?: number;
+  /** Metres. Missing until the first fix since the node started; the position is then the stored one. */
+  altitude?: number;
+  /** ISO 8601 time of this reading. */
+  capturedAt: string;
 };
 
 /** Node counters from GetStats. Every group is optional: older firmware may lack some. */
@@ -303,6 +317,9 @@ export function writeNodeStatusSnapshot(
   if (prior.stats !== undefined) {
     snapshot.stats = prior.stats;
   }
+  if (prior.gps !== undefined) {
+    snapshot.gps = prior.gps;
+  }
   bestEffortWriteJson(getNodeStatusPath(accountId), snapshot);
 }
 
@@ -349,6 +366,14 @@ export function updateNodeStationStats(stats: NodeStationStats, accountId?: stri
   const next: Partial<NodeStatusSnapshot> = { ...current, stats };
   if (stats.core) next.batteryMv = stats.core.batteryMv;
   bestEffortWriteJson(getNodeStatusPath(accountId), next);
+}
+
+/** Store what the node says about its GPS. Skipped while no SelfInfo snapshot exists yet. */
+export function updateNodeGps(gps: NodeGps, accountId?: string): void {
+  const current = readSnapshot(accountId);
+  if (current.pubkey !== undefined) {
+    bestEffortWriteJson(getNodeStatusPath(accountId), { ...current, gps });
+  }
 }
 
 /** @internal Read the persisted snapshot for tests/debugging. */
