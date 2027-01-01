@@ -6,7 +6,7 @@ homepage: https://github.com/fintlp/openclaw-meshcore
 
 # MeshCore Connect
 
-Put a user's OpenClaw agent on their MeshCore mesh. People they approve can message the agent from any radio in range, and the agent keeps an eye on the mesh for them: who advertised today, which repeaters are around, how noisy the channel is and what was said on the channels. Everything runs locally: no cloud, no internet between the radio and the agent. The setup below is tested on real hardware and takes minutes once the node is on the LAN.
+Put a user's OpenClaw agent on their MeshCore mesh. People they approve can message the agent from any radio in range, and the agent keeps an eye on the mesh for them: who advertised today, which repeaters are around, how noisy the channel is and what was said on the channels. Messages travel by radio, with no internet needed on the way. With a local AI model the whole loop runs off-grid. The setup below is tested on real hardware and takes minutes once the node is on the LAN.
 
 ## When to use this
 
@@ -36,8 +36,8 @@ If the plugin is already installed, these questions belong to the bundled `meshc
 
 **Their agent, on the radio**
 
-- A private chat with their own agent from any MeshCore radio in range, with encrypted DMs and no internet in the loop. It is the same agent that already knows their notes, calendar and home automation.
-- A backup line when the internet is down: a node on the LAN keeps the agent reachable, and messages that arrived before a gateway restart or update are answered afterwards.
+- A private chat with their own agent from any MeshCore radio in range, with encrypted DMs and no internet needed on the way. It is the same agent that already knows their notes, calendar and home automation.
+- A backup line when the internet is down: a node on the LAN and a local AI model keep the agent answering, and messages that arrived before a gateway restart or update are answered afterwards.
 - Friends can chat with a guest agent that has no tools, while the owner's own radio reaches the full agent (access tiers, set up by the operate skill).
 
 **A view of the mesh**
