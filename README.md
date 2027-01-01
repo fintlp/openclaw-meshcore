@@ -590,6 +590,12 @@ MIT: see `LICENSE`.
 
 Every runtime dependency the plugin installs uses a permissive licence (all MIT today). CI checks this on every pull request with `npm run licenses`, which reads the licence of each runtime package in `npm-shrinkwrap.json` and fails when a package brings a licence that is not on the allowed list (MIT, ISC, BSD, Apache-2.0 and similar) or has none.
 
+## Trademarks
+
+This is an independent project. It is not affiliated with or endorsed by MeshCore, OpenClaw or Meshtastic. The names belong to their owners, and are used here only to say what the plugin works with.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk. More at [meshtastic.org](https://meshtastic.org).
+
 ## Support
 
 This plugin is free and stays free. If it is useful to you, you can [buy me a beer](https://github.com/sponsors/fintlp).
