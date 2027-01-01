@@ -139,8 +139,11 @@ clawhub package moderation-status @fintlp/openclaw-meshcore
 | 2026.12.13 | both clean, verdict benign | both clean |
 | 2026.12.14 | both clean, verdict benign | both clean |
 | 2026.12.15 | both clean, verdict benign | both clean |
+| 2026.12.16 | both clean, verdict benign (the first MT run ended with a model timeout and was repeated) | both clean; MT only a day after the upload, because ClawHub's scanner first ended several times without a verdict (openclaw/clawhub#5442). The dependency check gave no result for both |
 
 Add a row for every release.
+
+If ClawHub's checks end as `failed` without a finding (`clawhub package publication @fintlp/openclaw-meshcore --version <VERSION>` shows the state), the failed attempt keeps the version number, and a second publish of the same version is refused. Do not raise the version: open an issue in openclaw/clawhub with the attempt id. ClawHub can repeat the checks on the original upload.
 
 ## Release rules (issue #62; verified 2026-11-18)
 
@@ -148,7 +151,7 @@ Add a row for every release.
 
 1. **Tag the exact tested commit.** Never "tag HEAD": take the SHA that was live-tested and tag that explicitly.
 2. **Build in a clean worktree whose folder is named `openclaw-meshcore`.** The bundler derives an identifier from the folder name. Verified: the same commit built in a folder called `other-name` differs from the `openclaw-meshcore` build in exactly one file, `dist/index.js` (`openclaw_meshcore_default` vs `other_name_default`). That is cosmetic, but it breaks a byte-exact comparison.
-3. **Compare the built `dist/` with the code that was live-tested** (`diff -r`) before publishing. Expect zero differences.
+3. **Compare the built `dist/` with the code that was live-tested** (`diff -r`) before publishing. Expect zero differences. Compare the unpacked content, not the checksum of the `.tgz`: `npm pack` on Linux and on macOS compresses the same files differently. Do not build in a folder that a cloud service syncs (for example iCloud Drive): copies such as `index 2.js` can appear in `dist/`.
 4. **Publish before later docs changes reach `main`.** Docs-only commits landing between the tested commit and the publish ship in the package (the README is part of it) and make the published artifact differ from the tested one.
 5. **Send one direct message from the terminal, on a real node, before every release.** Run the release build in a gateway that is connected to a test node and send to another node of your own: `openclaw message send --channel meshcore --target '!<64-hex-public-key>' --message "Release test, no reply needed."`. It must report the message as sent, and the gateway log must show no reconnect. CI (`npm run cli-smoke`) checks that the command loads the plugin and goes through the gateway, but it has no radio. From 2026.12.9 to 2026.12.13 the command failed on some OpenClaw versions and setups, and no release step noticed it.
 
