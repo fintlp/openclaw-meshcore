@@ -42,7 +42,7 @@ If the plugin is already installed, these questions belong to the bundled `meshc
 
 **A view of the mesh**
 
-- **Summaries:** "what happened today?" gets a real answer. Hourly or daily digests of the channels the user chooses to log (main topics, active stations, anything urgent, other languages translated), sent to their own WhatsApp, Telegram or other chat, or by email if the agent has a mail tool.
+- **Summaries:** "what happened today?" gets a real answer. Hourly or daily digests of the channels the user chooses to log (main topics, active stations, anything urgent, other languages translated), sent to their own WhatsApp, Telegram or other chat. A separate agent writes them, because the messages come from strangers.
 - **Keyword alerts:** a note to the owner's chat as soon as someone writes "help", "emergency" or any word they pick (at most 6 alerts per hour).
 - **Station stats:** who advertised in the last hour or today, which contacts are repeaters, hops to each station, and the own node's battery, uptime, noise floor, last RSSI and SNR, airtime and packet counters.
 - **Dashboard and reports:** a live dashboard in the Control UI and the OpenClaw apps, refreshed every minute, or a station report with charts (stations heard, channel traffic per hour, channel use, the bot's airtime budget) sent as an image to any chat or email.
@@ -128,7 +128,7 @@ When the user asks "what can I do with this now?", offer two or three of these, 
 4. **Mesh questions on demand:** "who advertised today?", "which repeaters are around?", "how noisy is the channel?". Answered from the node's own data, no setting change, no airtime.
 5. **Dashboard, report and map:** a live dashboard in the Control UI or the OpenClaw apps, a station report with charts as an image for any chat, and an offline station map (see "Node map on demand").
 6. **Emergency / backup channel:** add `sendRetry.enabled: true`. Durability (on by default) replays undispatched messages after gateway updates or crashes, at-least-once, so a restart mid-turn can duplicate a reply. Honest limits: nothing is received while the gateway itself is down, and a follow-up queued behind a busy session is only as durable as the host process.
-7. **Unattended-node / repeater monitor:** `groupMonitorMode: "digest"` plus `groupPolicy: "allowlist"`; the agent answers questions about what the digest log heard. The native status commands stay default-deny.
+7. **Unattended-node / repeater monitor:** `groupMonitorMode: "digest"` plus `groupPolicy: "allowlist"`; a summary automation tells what the digest log heard. The native status commands stay default-deny.
 8. **Field-expedition hub:** a base-camp gateway; approve each handheld once (pairing) and the hub answers everyone by DM.
 9. **Festival / event bot:** pairing-gated, and it can never spam the public channel. That boundary is code, not a promise.
 10. **Cross-channel bridge:** a mesh DM can trigger effects on the agent's other channels (WhatsApp, notes, reminders). Never for unpaired strangers, and the other channels' policies still apply.
