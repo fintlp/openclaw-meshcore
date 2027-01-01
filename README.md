@@ -4,12 +4,12 @@
 
 # openclaw-meshcore
 
-**An AI agent on your mesh.** This plugin connects your [OpenClaw](https://docs.openclaw.ai) gateway to a MeshCore LoRa node and puts your agent on the radio: reachable by direct message from any node in range, with no internet anywhere in the loop.
+**An AI agent on your mesh.** This plugin connects your [OpenClaw](https://docs.openclaw.ai) gateway to a MeshCore LoRa node and puts your agent on the radio: reachable by direct message from any node in range. Your message travels by radio, with no internet needed on the way. Add a local AI model and the whole loop runs off-grid.
 
 ## What you can do with it
 
 - **Off-grid messaging assistant.** Your agent (the same one that knows your notes, your calendar, your home automation) answering DMs from a €25 LoRa handheld with zero internet in the path. Mesh in, answers out.
-- **Emergency / backup channel.** When the internet dies, the mesh doesn't. A node in the attic keeps your agent reachable when everything else is dark.
+- **Emergency / backup channel.** When the internet dies, the mesh doesn't. A node in the attic and a local AI model keep your agent answering when everything else is dark.
 - **Repeater-site and unattended-node monitor.** Put a node somewhere remote and ask it how it's doing: battery and radio state where the node answers, plus the mesh traffic it has heard.
 - **Field-expedition comms hub.** A gateway at base camp, handhelds in the field. Everyone DMs the hub; the hub answers in DM: weather, schedules, "where is everybody."
 - **A daily briefing of your mesh.** "What happened on the mesh today?" gets a real answer. Your agent summarizes the channels you choose to log, every hour or every evening, translates what came in other languages, and sends it to your WhatsApp, Telegram or other chat (or by email, if your agent has a mail tool). Logging is off until you turn it on, and it keeps other people's messages for 72 hours at most.
