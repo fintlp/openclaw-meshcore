@@ -8,6 +8,10 @@ canonical source for that text.
 
 ## Unreleased
 
+Added
+
+- The status file of the own node tells what it says about its GPS: on, off or none, and while it is on the position and altitude (`gps` in meshcore-node-status.json). Two questions on the connection to the node about every 5 minutes, nothing on air. For the page GPS of the Mesh Monitor Station, where it is off by default.
+
 ## 2026.12.16 - 2026-12-31
 
 Upgrade notes

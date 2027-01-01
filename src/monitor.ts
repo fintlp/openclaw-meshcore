@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Constants } from "@liamcottle/meshcore.js";
 import { startNodeAirtimeSampler } from "./node-airtime-sampler.js";
+import { createOwnGpsReader } from "./own-gps.js";
 import { resolveLoggerBackedRuntime } from "openclaw/plugin-sdk/extension-shared";
 import type { ChannelAccountSnapshot } from "openclaw/plugin-sdk/status-helpers";
 import { resolveMeshcoreAccount, type ResolvedMeshcoreAccount } from "./accounts.js";
@@ -62,7 +63,7 @@ import {
 import { cleanMeshName, cleanMeshText } from "./mesh-text.js";
 import type { MeshcoreReaction } from "./reaction.js";
 import { isOutboundEcho, rememberOutboundEcho } from "./echo-dedupe.js";
-import { readNodeStatusSnapshot, updateNodeStationStats, updateNodeStatusOps } from "./node-status.js";
+import { readNodeStatusSnapshot, updateNodeGps, updateNodeStationStats, updateNodeStatusOps } from "./node-status.js";
 import { handleMeshcoreInbound } from "./inbound.js";
 import { DEFAULT_DURABILITY_CONFIG, type DurabilityStore } from "./durability.js";
 import {
@@ -1258,6 +1259,11 @@ export function monitorMeshcoreProvider(
       accountId: account.accountId,
       log: (line) => console.log(line),
       onStationStats: (stats) => updateNodeStationStats(stats, account.accountId),
+      afterStationStats: createOwnGpsReader({
+        connection: handle.connection as unknown as Parameters<typeof createOwnGpsReader>[0]["connection"],
+        publicKey: handle.selfInfo?.publicKey,
+        onGps: (gps) => updateNodeGps(gps, account.accountId),
+      }),
     });
     unsubscribers.push(stopAirtimeSampler);
 
