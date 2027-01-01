@@ -132,6 +132,7 @@ When the user asks "what can I do with this now?", offer two or three of these, 
 8. **Field-expedition hub:** a base-camp gateway; approve each handheld once (pairing) and the hub answers everyone by DM.
 9. **Festival / event bot:** pairing-gated, and it can never spam the public channel. That boundary is code, not a promise.
 10. **Cross-channel bridge:** a mesh DM can trigger effects on the agent's other channels (WhatsApp, notes, reminders). Never for unpaired strangers, and the other channels' policies still apply.
+11. **A touch display on the wall:** [Mesh Monitor Station](https://github.com/fintlp/mesh-monitor-station), a separate project for a Raspberry Pi with a touch display. It shows stations heard, noise and warnings, and, if the user allows it, channel messages and a map. The user builds the station first. Then the skill `@fintlp/mesh-station-connect` connects it by chat.
 
 Before suggesting 1, 8, 9 or 10, point the user at [docs/AGENT-SCOPING.md](https://github.com/fintlp/openclaw-meshcore/blob/main/docs/AGENT-SCOPING.md): a mesh DM opens a full agent session, so decide which tools mesh peers may use. With plugin 2026.12.10 or newer, the bundled operate skill can set this up step by step: ask the agent to "set up access tiers". Approved contacts then chat with a guest agent that has no tools, and only the user's own nodes reach the main agent.
 
