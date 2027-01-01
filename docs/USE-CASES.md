@@ -21,7 +21,7 @@ Your agent (same one that knows your notes, calendar, home automation) answering
 
 ## 2. Emergency / backup channel
 
-When the internet dies, the mesh does not. A powered node in the attic keeps the agent reachable when everything else is dark.
+When the internet dies, the mesh does not. A powered node in the attic and a local AI model keep the agent answering when everything else is dark.
 
 ~~~jsonc
 {
