@@ -52,6 +52,13 @@ describe("dashboard feed", () => {
       .toEqual(["nodes[0].lat", "nodes[1].x (looks like a key)", "nodes[2].y (looks like a key)", "own.publicKey"]);
   });
 
+  it("lets the packet count and the plugin's own warning pass, but no message text", () => {
+    const warning = { kind: "noise", text: "Noise floor -90 dBm" };
+    expect(privateFields({ packetKinds: { counts: { text: 7 } }, warnings: { open: [warning], past: [warning] } })).toEqual([]);
+    expect(privateFields({ messages: [{ text: "hello" }], warnings: { nodes: [{ text: "x" }], open: [{ text: "ab".repeat(32) }] } }))
+      .toEqual(["messages[0].text", "warnings.nodes[0].text", "warnings.open[0].text (looks like a key)"]);
+  });
+
   it("spots a plugin that failed to register", () => {
     expect(pluginErrors("ok\n PluginDashboardDeclarationError: binding x\nfine")).toEqual(["PluginDashboardDeclarationError: binding x"]);
   });

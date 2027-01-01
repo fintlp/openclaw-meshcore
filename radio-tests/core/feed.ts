@@ -52,6 +52,8 @@ export function readFeedResult(res: CliResult, accountId: string): FeedResult {
 }
 
 const PRIVATE_FIELD = /^(lat|lon|lng|latitude|longitude|latitudeI|longitudeI|advLat|advLon|position|publicKey|publicKeyHex|pubkey|privateKey|psk|text|message)$/i;
+/** The packet count per kind has a "text" entry, a plain number. A radio warning is a line the plugin writes itself, from numbers and the owner's own labels. */
+const WARNING_TEXT = /(^|\.)warnings\.(open|past)\[\d+\]\.text$/;
 
 /** Field paths that must not be in the feed: positions, keys, message text. */
 export function privateFields(value: unknown, path = ""): string[] {
@@ -62,6 +64,7 @@ export function privateFields(value: unknown, path = ""): string[] {
   if (!value || typeof value !== "object") return [];
   return Object.entries(value).flatMap(([key, v]) => {
     const at = path ? `${path}.${key}` : key;
+    if (WARNING_TEXT.test(at) || (/^text$/i.test(key) && typeof v === "number")) return privateFields(v, at);
     return PRIVATE_FIELD.test(key) && v !== null && v !== undefined ? [at] : privateFields(v, at);
   });
 }

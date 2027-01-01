@@ -4,12 +4,12 @@
 
 # openclaw-meshcore
 
-**An AI agent on your mesh.** This plugin connects your [OpenClaw](https://docs.openclaw.ai) gateway to a MeshCore LoRa node and puts your agent on the radio: reachable by direct message from any node in range, with no internet anywhere in the loop.
+**An AI agent on your mesh.** This plugin connects your [OpenClaw](https://docs.openclaw.ai) gateway to a MeshCore LoRa node and puts your agent on the radio: reachable by direct message from any node in range. Your message travels by radio, with no internet needed on the way. Add a local AI model and the whole loop runs off-grid.
 
 ## What you can do with it
 
 - **Off-grid messaging assistant.** Your agent (the same one that knows your notes, your calendar, your home automation) answering DMs from a €25 LoRa handheld with zero internet in the path. Mesh in, answers out.
-- **Emergency / backup channel.** When the internet dies, the mesh doesn't. A node in the attic keeps your agent reachable when everything else is dark.
+- **Emergency / backup channel.** When the internet dies, the mesh doesn't. A node in the attic and a local AI model keep your agent answering when everything else is dark.
 - **Repeater-site and unattended-node monitor.** Put a node somewhere remote and ask it how it's doing: battery and radio state where the node answers, plus the mesh traffic it has heard.
 - **Field-expedition comms hub.** A gateway at base camp, handhelds in the field. Everyone DMs the hub; the hub answers in DM: weather, schedules, "where is everybody."
 - **A daily briefing of your mesh.** "What happened on the mesh today?" gets a real answer. Your agent summarizes the channels you choose to log, every hour or every evening, translates what came in other languages, and sends it to your WhatsApp, Telegram or other chat (or by email, if your agent has a mail tool). Logging is off until you turn it on, and it keeps other people's messages for 72 hours at most.
@@ -18,6 +18,7 @@
 - **Station and network statistics.** Ask in plain words: who advertised today, which repeaters are around, how many hops to a station, how noisy is the channel, how much did we transmit, how is the battery. The answers come from your node and its contact book, with zero airtime. Opt in, and other mesh users can DM `!stats` for a one-line station summary.
 - **Node map on demand.** Ask "show me the mesh" on WhatsApp or Telegram and get a map of every station your gateway knows: your gateway in the centre, distance rings and bearings, colour by last heard. It is drawn offline (no map tiles, no network), and the agent sends it as an image or PDF. Zero airtime. An interactive geojson.io link is there too, on request. See [docs/DASHBOARDS.md](docs/DASHBOARDS.md).
 - **Dashboard and station reports with charts.** A live dashboard in the Control UI and the OpenClaw apps, or a station report sent as an image or PDF to any chat or email: stations heard, channel use, the bot's airtime budget and channel traffic per hour. Read-only, no positions or keys. See [docs/DASHBOARDS.md](docs/DASHBOARDS.md).
+- **A touch display on the wall.** The separate project [Mesh Monitor Station](https://github.com/fintlp/mesh-monitor-station) turns a Raspberry Pi with a touch display into a screen for your mesh: stations heard, noise and warnings and, if you allow it, channel messages and a map. It gets them from this plugin, through OpenClaw. See [docs/STATUS-PANEL.md](docs/STATUS-PANEL.md).
 - **Festival / mesh-community bot.** A pairing-gated assistant on your event's mesh. New contacts get a pairing challenge, you approve the ones you know, and the bot never spams the public channel: it can't, see below.
 
 One thing shapes all of these: **the agent listens on group channels but never speaks on them.** Receive-only is enforced in the code, not in the AI's instructions, and everything two-way happens in DMs. That is deliberate, and it is what makes this plugin a good mesh citizen: the full story is in the safety section below, and honestly, it is worth the read.
@@ -33,6 +34,8 @@ The whole path is shorter than most people's first LoRa evening:
 1. **Get a board.** A Heltec WiFi LoRa 32 (V3 or V4, ~€20–30) is the verified path; any ESP32 board with a MeshCore companion build works.
 2. **Flash the MeshCore companion firmware with WiFi**: the build that speaks the Companion Protocol over TCP (port 5000). Set your region's band, name your node, put it on your LAN.
 3. **Install the plugin and run the guided setup:** `openclaw plugins install clawhub:@fintlp/openclaw-meshcore` then `openclaw onboard` (choose MeshCore). The wizard **probes the node before writing anything** (with targeted fixes for the classic traps, including the one-client busy slot) and reads the node's identity (name, hardware, firmware, battery) as proof. Prefer one-liners? `openclaw channels add meshcore --host <node-ip>` works too (`--dm-policy pairing|allowlist|open|disabled` also available). Keep the defaults (`dmPolicy: "pairing"`, groups receive-only). `openclaw plugins inspect` will show Trust `provenance-invalid` for community ClawHub plugins: that is expected, not a fault (details in [docs/PUBLISHING.md](docs/PUBLISHING.md)).
+
+   Prefer to be guided by chat? Tell your OpenClaw agent: "Install the skill @fintlp/meshcore-connect and connect my MeshCore node."
 4. **Send yourself a DM** from a second device: a handheld, or a phone app paired to another node. Watch your agent answer. Over LoRa.
 
 Two gotchas cost real evenings, so they live at the top of the quickstart instead of the bottom: the node serves **one companion client at a time** (do node admin with the gateway channel disabled, the wizard's probe will fight the phone app for the slot, so disconnect it first), and current firmware **silently drops DMs from senders not in the node's contact list** (enable auto-add, or add your peer on the node itself). Five minutes of reading saves the evening: [docs/QUICKSTART.md](docs/QUICKSTART.md).
@@ -589,6 +592,12 @@ Live verification against a dedicated test node (companion server on TCP 5000):
 MIT: see `LICENSE`.
 
 Every runtime dependency the plugin installs uses a permissive licence (all MIT today). CI checks this on every pull request with `npm run licenses`, which reads the licence of each runtime package in `npm-shrinkwrap.json` and fails when a package brings a licence that is not on the allowed list (MIT, ISC, BSD, Apache-2.0 and similar) or has none.
+
+## Trademarks
+
+This is an independent project. It is not affiliated with or endorsed by MeshCore, OpenClaw or Meshtastic. The names belong to their owners, and are used here only to say what the plugin works with.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk. More at [meshtastic.org](https://meshtastic.org).
 
 ## Support
 
