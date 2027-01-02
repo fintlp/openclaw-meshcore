@@ -86,7 +86,7 @@ Size guide: a MeshCore channel text is at most about 160 bytes, so a log line is
 
 ## Getting a summary
 
-The log holds text from strangers. An agent that can run commands, send messages or read your files should not read it, because a message can try to give it orders. So do not ask your main agent to open the file. Use the summary automation (see "Summaries and alerts in a chat"): a separate agent without other abilities writes the summary, and it goes to your chat. It can run on a schedule or once, when you ask "what happened on the mesh today?".
+The log holds text from strangers. An agent that can run commands, send messages or read your files should not read it, because a message can try to give it orders. So do not ask your main agent to open the file. Use the summary automation (see "Summaries and alerts in a chat"): the plugin picks and cleans the messages, a model call without tools, files or memory writes the summary, and it goes to your chat. Your main agent does not get it to read. It can run on a schedule or once, when you ask "what happened on the mesh today?".
 
 - Times in the log are UTC. The summary uses your time zone.
 - Entries with `kind` `"reaction"` are emoji reactions, not messages.
@@ -131,7 +131,7 @@ The feed is never rewritten in place, so `tail -F` follows it without replaying 
 
 The bundled operate skill has a step-by-step recipe (`bundled-skills/meshcore-operate/monitor-recipe.md`) that your agent follows to set up, test, change and remove:
 
-- a summary automation on your schedule (a separate agent that can only read files writes it, and it goes to the chat you choose),
+- a summary automation on your schedule (a model call without tools writes it, and it goes to the chat you choose),
 - an alert automation (a stream that follows the alert feed and a small script that forwards each hit, with no model call; without the message text unless you choose it, because the alert also lands in the history of that chat),
 - a daily reminder when stored messages are waiting to be cleared (only without summaries).
 

@@ -42,7 +42,7 @@ If the plugin is already installed, these questions belong to the bundled `meshc
 
 **A view of the mesh**
 
-- **Summaries:** "what happened today?" gets a real answer. Hourly or daily digests of the channels the user chooses to log (main topics, active stations, anything urgent, other languages translated), sent to their own WhatsApp, Telegram or other chat. A separate agent writes them, because the messages come from strangers.
+- **Summaries:** "what happened today?" gets a real answer. Hourly or daily digests of the channels the user chooses to log (main topics, active stations, anything urgent, other languages translated), sent to their own WhatsApp, Telegram or other chat. From the plugin version after 2026.12.16 a model call without tools writes them, because the messages come from strangers.
 - **Keyword alerts:** a note to the owner's chat as soon as someone writes "help", "emergency" or any word they pick (at most 6 alerts per hour).
 - **Station stats:** who advertised in the last hour or today, which contacts are repeaters, hops to each station, and the own node's battery, uptime, noise floor, last RSSI and SNR, airtime and packet counters.
 - **Dashboard and reports:** a live dashboard in the Control UI and the OpenClaw apps, refreshed every minute, or a station report with charts (stations heard, channel traffic per hour, channel use, the bot's airtime budget) sent as an image to any chat or email.

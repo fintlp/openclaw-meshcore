@@ -10,6 +10,7 @@ canonical source for that text.
 
 Security
 
+- Channel summaries: new gateway method meshcore.channel.summary (operator.admin). The plugin picks and cleans the logged messages, and one isolated model call without tools, files or memory writes the summary. Plain code then removes links, attachment lines and chat commands. Before, an agent run read the log file itself and could open other files. If OpenClaw cannot make such a call, there is no summary. Works with OpenClaw 2026.10.5 and newer. Before you go back to an older plugin version, switch your earlier summary job on again (see the recipe).
 - Channel summaries: the recipe in the operate skill now gives the summary job to a separate agent. Before, the finished summary was added to the history of your main agent, although it is made from strangers' messages. The option to send summaries by email is gone. A job that you already have keeps running as it is: ask your agent to move it to the new recipe. The recipe also has the way back.
 
 Added

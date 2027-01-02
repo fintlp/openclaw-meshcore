@@ -117,7 +117,7 @@ All of it reads what the node already knows, and nothing goes on air. The one ex
 | Station history: one line of numbers per hour | off | `stationHistoryDays` | [History](DASHBOARDS.md#station-history) | `station-history` |
 | Warn when noise or reception gets worse, a node of yours goes silent, or a battery is low | off | `radioAlerts`, noise and reception also need `stationHistoryDays` | [Radio warnings](RADIO-WARNINGS.md) | `radio-alerts`, `radio-alerts-source` |
 | Ask your own remote nodes for their battery once a day. Uses airtime | off, a switch per node | `askBattery` and `batteryLowMv` in `radioAlerts.watchNodes` | [Battery of a remote node](RADIO-WARNINGS.md#battery-of-a-remote-node) | `remote-battery` |
-| Summary of the channels, every hour or every evening | off | group log and an automation | [Recipe](../bundled-skills/meshcore-operate/monitor-recipe.md) | `group-log` |
+| Summary of the channels, every hour or every evening | off | group log and an automation with `meshcore.channel.summary` (next) | [Recipe](../bundled-skills/meshcore-operate/monitor-recipe.md) | `group-log`, `channel-summary` |
 | Alert when a word is written on a channel | off | `groupAlerts` | [Keyword alerts](GROUP-LOG.md#keyword-alerts-groupalerts-off-by-default) | `group-alerts` |
 | Message text in the gateway log | off | `logInboundMessageContent` | [Config reference](../README.md#config-reference) | `config-schema` |
 | Credit line under reports and maps | on | `reportFooter` | [Footer](DASHBOARDS.md#look-and-footer) | `dashboard`, `station-map` |

@@ -4,7 +4,7 @@ Skills in this folder are published to ClawHub separately from the plugin, with 
 
 ## Unreleased
 
-- Security: channel summaries are written by a separate agent and go to a chat only. The email option is gone, because one run would read strangers' messages and could send mail.
+- Security: channel summaries are written by a model call without tools (plugin versions after 2026.12.16) and go to a chat only. The email option is gone, because one run would read strangers' messages and could send mail.
 
 ## meshcore-connect 1.7.2 - 2027-01-02
 

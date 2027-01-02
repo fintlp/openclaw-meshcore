@@ -40,6 +40,8 @@ const FILES = [
   "scripts/shared-code-check.mjs",
   "src/channel-api.ts",
   "src/channel-runtime.ts",
+  "src/channel-summary.test.ts",
+  "src/channel-summary.ts",
   "src/credit.ts",
   "src/dashboard-method.ts",
   "src/echo-dedupe.ts",
