@@ -101,6 +101,9 @@ describe("step 2: the model call", () => {
     expect(complete).toHaveBeenCalledTimes(1);
     const call = (complete.mock.calls as unknown as Array<[Record<string, any>]>)[0]![0];
     expect(call.execution.mode).toBe("isolated-agent-runtime");
+    // Models that always reason count their thinking as output and need time.
+    expect(call.maxTokens).toBeGreaterThanOrEqual(16_000);
+    expect(call.execution.timeoutMs).toBe(300_000);
     expect(call.messages).toHaveLength(1);
     expect(JSON.parse(call.messages[0].content)[0].text).toBe(ATTACK);
     expect(call.systemPrompt).not.toContain(ATTACK);

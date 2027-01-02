@@ -33,7 +33,14 @@ export const MAX_SUMMARY_INPUT_CHARS = 60_000;
 const MAX_MESSAGE_CHARS = 400;
 const MAX_SENDER_CHARS = 40;
 const MAX_OUTPUT_CHARS = 3000;
-const MODEL_TIMEOUT_MS = 120_000;
+/**
+ * Room for the model's output. Models that always reason count their thinking
+ * here too, so a limit near the length of the summary leaves no room for it.
+ * MAX_OUTPUT_CHARS limits what is sent.
+ */
+const MODEL_MAX_TOKENS = 32_000;
+/** Long enough for a model that reasons for a while. The script in the recipe waits a little longer. */
+const MODEL_TIMEOUT_MS = 300_000;
 
 export type SummaryMessage = {
   time: string;
@@ -206,7 +213,7 @@ export async function summarizeChannelLog(params: {
       messages: [{ role: "user", content: JSON.stringify(input.messages) }],
       systemPrompt: buildSummaryPrompt(options),
       purpose: "meshcore.channel-summary",
-      maxTokens: 1500,
+      maxTokens: MODEL_MAX_TOKENS,
       execution: { mode: "isolated-agent-runtime", timeoutMs: MODEL_TIMEOUT_MS },
     });
   } catch (err) {

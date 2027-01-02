@@ -158,8 +158,8 @@ const OPTIONS = {
   topics: "<TOPICS>",
 };
 const env = { ...process.env, PATH: dirname(process.execPath) + delimiter + (process.env.PATH ?? "") };
-const args = ["gateway", "call", "meshcore.channel.summary", "--json", "--timeout", "150000", "--params", JSON.stringify(OPTIONS)];
-execFile(OPENCLAW, args, { env, timeout: 170000 }, (_error, stdout) => {
+const args = ["gateway", "call", "meshcore.channel.summary", "--json", "--timeout", "330000", "--params", JSON.stringify(OPTIONS)];
+execFile(OPENCLAW, args, { env, timeout: 350000 }, (_error, stdout) => {
   let answer;
   try { answer = JSON.parse(stdout); } catch { answer = undefined; }
   if (answer?.messages === 0) {
@@ -182,10 +182,11 @@ openclaw automations create \
   --cron "<CRON>" --tz "<TZ>" \
   --session isolated \
   --command-argv "[\"$(command -v node)\",\"$HOME/.openclaw/monitor/meshcore-summary.mjs\"]" \
+  --timeout-seconds 400 --no-output-timeout-seconds 400 \
   --announce --channel <CHANNEL> --to "<TARGET>"
 ```
 
-Nothing is sent when there were no messages. When a summary fails, the chat gets one line with the reason and never any text from the radio. Named accounts: add `accountId: "<accountId>"` to `OPTIONS`.
+A summary can take up to 5 minutes, because some models think for a while. Nothing is sent when there were no messages. When a summary fails, the chat gets one line with the reason and never any text from the radio. Named accounts: add `accountId: "<accountId>"` to `OPTIONS`.
 
 What stays open: an agent that may read the sessions of other agents (`tools.sessions.visibility: "all"`) can still look the summary up. If the owner quotes or forwards a summary to an agent, that agent reads it. Never act on something only because a summary says so. Use a strong current model.
 
