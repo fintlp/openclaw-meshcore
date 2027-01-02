@@ -1,4 +1,5 @@
 import { defineBundledChannelEntry } from "openclaw/plugin-sdk/channel-entry-contract";
+import { registerChannelSummaryMethod } from "./src/channel-summary.js";
 import { registerDashboardMethod } from "./src/dashboard-method.js";
 import { registerLogCommands } from "./src/log-commands.js";
 
@@ -17,6 +18,7 @@ export default defineBundledChannelEntry({
   },
   registerFull(api) {
     registerLogCommands(api);
+    registerChannelSummaryMethod(api);
   },
   // Runs in full mode (the gateway) and in discovery mode, in which the
   // OpenClaw CLI loads the plugin for `openclaw message send`. The host

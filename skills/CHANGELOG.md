@@ -2,6 +2,10 @@
 
 Skills in this folder are published to ClawHub separately from the plugin, with their own semantic versions. They are not part of the plugin package. The publish flow is in docs/PUBLISHING.md, section "Publishing the skills". Keep each section plain: its text is the `--changelog` for the ClawHub release.
 
+## Unreleased
+
+- Security: channel summaries are written by a model call without tools (plugin versions after 2026.12.16) and go to a chat only. The email option is gone, because one run would read strangers' messages and could send mail.
+
 ## meshcore-connect 1.7.2 - 2027-01-02
 
 - New suggestion: a touch display on the wall with the separate project Mesh Monitor Station, connected by the skill mesh-station-connect.

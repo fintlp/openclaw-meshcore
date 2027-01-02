@@ -12,7 +12,7 @@
 - **Emergency / backup channel.** When the internet dies, the mesh doesn't. A node in the attic and a local AI model keep your agent answering when everything else is dark.
 - **Repeater-site and unattended-node monitor.** Put a node somewhere remote and ask it how it's doing: battery and radio state where the node answers, plus the mesh traffic it has heard.
 - **Field-expedition comms hub.** A gateway at base camp, handhelds in the field. Everyone DMs the hub; the hub answers in DM: weather, schedules, "where is everybody."
-- **A daily briefing of your mesh.** "What happened on the mesh today?" gets a real answer. Your agent summarizes the channels you choose to log, every hour or every evening, translates what came in other languages, and sends it to your WhatsApp, Telegram or other chat (or by email, if your agent has a mail tool). Logging is off until you turn it on, and it keeps other people's messages for 72 hours at most.
+- **A daily briefing of your mesh.** "What happened on the mesh today?" gets a real answer. You get a summary of the channels you choose to log, every hour or every evening, with messages in other languages translated, in your WhatsApp, Telegram or other chat. It is written by a model call without any tools, because the messages come from strangers. Logging is off until you turn it on, and it keeps other people's messages for 72 hours at most.
 - **Keyword alerts.** A message to your own chat as soon as someone writes "help", "emergency" or any word you pick on a logged channel. At most 6 alerts an hour, so it never turns into noise.
 - **Radio warnings.** Your agent's chat gets a message when the noise rises, reception drops, a node you own goes quiet or a battery runs low. You choose per node what you want to hear about. Off by default. No airtime, unless you let it ask your own remote nodes for their battery once a day. See [docs/RADIO-WARNINGS.md](docs/RADIO-WARNINGS.md).
 - **Station and network statistics.** Ask in plain words: who advertised today, which repeaters are around, how many hops to a station, how noisy is the channel, how much did we transmit, how is the battery. The answers come from your node and its contact book, with zero airtime. Opt in, and other mesh users can DM `!stats` for a one-line station summary.
@@ -70,7 +70,7 @@ One privacy note as well: if your node advertises a GPS position, that position 
 The most important safety property of this plugin is that **the agent can never transmit to a group channel**, and this does not depend on the AI's behavior, mood, or instructions. It is enforced in three independent layers:
 
 1. **In the code.** The plugin's send path refuses every group-addressed message, unconditionally, no matter what any config file or any agent says. This is covered by automated tests, and removing it would take a deliberate code change.
-2. **In the defaults.** Group monitoring is **opt-in** and starts `disabled`, no group traffic is admitted or recorded at all. If you deliberately enable it, the default is **digest mode**: public-channel traffic is quietly written to a log file and no agent session is started per message. Your agent can summarize the chatter when *you* ask: it never chimes in on its own.
+2. **In the defaults.** Group monitoring is **opt-in** and starts `disabled`, no group traffic is admitted or recorded at all. If you deliberately enable it, the default is **digest mode**: public-channel traffic is quietly written to a log file and no agent session is started per message. You can have it summarized when *you* ask: no agent chimes in on its own.
 3. **In your agent's instructions (recommended).** Give your agent a standing rule to never reply on mesh group channels. It is belt and suspenders on top of layer 1: cheap insurance in case a future code change ever misbehaves.
 
 Why so strict? Because LoRa airtime is a shared commons. Every transmission on a public channel is heard by everyone and occupies the frequency for everyone. A chatty agent would not just embarrass you: it would degrade the mesh for every other user in range. Being a good mesh citizen is part of the design.
@@ -116,7 +116,7 @@ For the operator-level detail (trust model, per-group tool policies, hardened ex
   If `/meshcore-operate` is missing after install: `openclaw doctor --fix` run before `channels.meshcore` was configured switches the skill off, and it stays off after you configure the channel (host behaviour). Turn it back on with `openclaw config set skills.entries.meshcore-operate.enabled true --strict-json`, then restart the gateway.
 - [skills/meshcore-connect](skills/meshcore-connect/SKILL.md): the onboarding skill on ClawHub (`@fintlp/meshcore-connect`), published separately ([skills/CHANGELOG.md](skills/CHANGELOG.md)).
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md): verified firmware/software matrix and interop quirks.
-- [docs/GROUP-LOG.md](docs/GROUP-LOG.md): the group digest log: format, retention and size limits, and how to have your agent summarize it.
+- [docs/GROUP-LOG.md](docs/GROUP-LOG.md): the group digest log: format, retention and size limits, and how to get a summary.
 - [docs/DASHBOARDS.md](docs/DASHBOARDS.md): the live dashboard, station reports and the offline station map, with commands, options and the footer setting.
 - [docs/STATUS-PANEL.md](docs/STATUS-PANEL.md): a touch display on the wall with status, history and warnings (Raspberry Pi).
 - [docs/AGENT-SCOPING.md](docs/AGENT-SCOPING.md): what a mesh-reachable agent can do, and how to bound it.
@@ -221,7 +221,7 @@ Group monitoring is **opt-in**: the default `groupPolicy: "disabled"` drops ever
 - `groupPolicy: "disabled"` (default): drop all group traffic with a log line.
 - `groupPolicy: "allowlist"`: admit only the groups listed under `groups` (for example `groups: { "channel:0": {} }`).
 - `groupPolicy: "open"`: admit every broadcast channel the node hears. The gateway logs a startup warning recommending `"allowlist"`; for receive-only digest monitoring that warning is expected (see [docs/AGENT-SCOPING.md](docs/AGENT-SCOPING.md)).
-- `groupMonitorMode: "digest"` (default): admitted messages are appended as JSON lines to `~/.openclaw/state/meshcore-group-log.jsonl` and **no agent session is woken** per message. Ask your agent "what has the mesh been saying?" when you want a summary.
+- `groupMonitorMode: "digest"` (default): admitted messages are appended as JSON lines to `~/.openclaw/state/meshcore-group-log.jsonl` and **no agent session is woken** per message. For a summary, set up the summary automation (docs/GROUP-LOG.md): your main agent should not read the log itself.
 - `groupMonitorMode: "session"`: routes each admitted group message to an agent session like a DM. Replies still never transmit. Use only with a tool-restricted agent (see the safety section above).
 
 #### Open channels
@@ -246,7 +246,7 @@ Example digest line:
 ```
 
 - Entries older than `groupLog.retentionHours` (default 72) are dropped, and the file is kept under `groupLog.maxBytes` (default 5 MiB) by dropping the oldest entries. The file is readable by the gateway user only (mode 0600).
-- [docs/GROUP-LOG.md](docs/GROUP-LOG.md) has the full format, the limits and how to have your agent summarize the log.
+- [docs/GROUP-LOG.md](docs/GROUP-LOG.md) has the full format, the limits and how to get a summary.
 - **Privacy:** the digest stores the **full text** of admitted group messages, on disk, in plain JSON. This is more content than the gateway log keeps when `logInboundMessageContent` is disabled: treat the file as sensitive.
 - **Upgrading?** Digest is the default for every deployment, including existing ones. If you relied on group messages reaching agent sessions, set `groupMonitorMode: "session"` explicitly after upgrading.
 

@@ -51,7 +51,7 @@ A node on a hill (or in the attic) you can interrogate: how is it doing, what do
 }
 ~~~
 
-- **Can:** keep a digest log of heard channel traffic that you can ask the agent to summarize, and answer your DMs about it (a full agent session per paired peer). The native `!status` / `!neighbours` / `!rstatus` / `!trace` commands are default-deny in this release, so they do not answer: see README "DM commands".
+- **Can:** keep a digest log of heard channel traffic that a summary automation can summarize for you, and answer your DMs about it (a full agent session per paired peer). The native `!status` / `!neighbours` / `!rstatus` / `!trace` commands are default-deny in this release, so they do not answer: see README "DM commands".
 - **Cannot:** manage a repeater that refuses remote ops (firmware-dependent); transmit to the channel it monitors, the plugin never transmits to a group in any policy or mode.
 - **Note:** group monitoring is opt-in (default `groupPolicy: "disabled"`); this recipe deliberately enables it in digest mode. The digest stores full message text on disk in plain JSON: treat `meshcore-group-log.jsonl` as sensitive.
 - **Read next:** README "DM commands"; telemetry roadmap is issue #13.
